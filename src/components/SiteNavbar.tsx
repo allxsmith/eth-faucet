@@ -32,6 +32,7 @@ export function SiteNavbar({ dark, onDarkChange }: SiteNavbarProps) {
           <Navbar.Item href="#stats">Stats</Navbar.Item>
           <Navbar.Item href="#rules">Rules</Navbar.Item>
           <Navbar.Item href="#faq">FAQ</Navbar.Item>
+          <Navbar.Item href="#privacy">Privacy</Navbar.Item>
           <Navbar.Item href={SITE.repoUrl} target="_blank" rel="noopener">
             GitHub
           </Navbar.Item>

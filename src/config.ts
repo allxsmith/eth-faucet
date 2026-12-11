@@ -7,18 +7,24 @@
 export const SITE = {
   name: 'Cosmic Whale Faucet',
   network: 'Sepolia',
-  /** Placeholder: ETH per claim. The plan suggests 1 ETH. */
+  /** ETH per claim. Keep in step with DROP_ETH in wrangler.toml. */
   dropEth: 1,
-  /** Placeholder: total ETH the faucet may send in a day. */
+  /**
+   * Placeholder: ETH the faucet may send in any 24 hours, everyone together
+   * (250 claims at 1 ETH). Keep in step with DAILY_CAP_ETH in wrangler.toml.
+   */
   dailyCapEth: 250,
-  /** Hours between claims for one address or IP. */
+  /** Hours between claims for one GitHub, X or ENS account. */
   cooldownHours: 24,
   /**
    * Placeholder: address people can send leftover Sepolia ETH back to.
    * Empty until the vault exists; the footer hides the copy button while empty.
    */
   donateAddress: '',
-  /** Where the PoWFaucet server lives. Empty means demo mode (no ETH sent). */
+  /**
+   * Where the faucet API lives, normally "/api" on the same site (the worker
+   * serves both). Empty means demo mode: sign-in is pretend and no ETH is sent.
+   */
   faucetApiUrl: import.meta.env.VITE_FAUCET_API_URL ?? '',
   repoUrl: 'https://github.com/allxsmith/eth-faucet',
 } as const;
