@@ -1,4 +1,4 @@
-# eth-faucet
+# Cosmic Whale Faucet
 
 A Sepolia ETH faucet whose every screen is built with
 [bestax](https://bestax.io), the open-source React component library for Bulma.

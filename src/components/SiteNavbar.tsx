@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Icon, Navbar, Switch, Tag } from '@allxsmith/bestax-bulma';
+import { Navbar, Switch, Tag } from '@allxsmith/bestax-bulma';
 import { LINKS, SITE } from '../config';
 import { withUtm } from '../lib/utm';
+import { WhaleMark } from './CosmicWhale';
 
 interface SiteNavbarProps {
   dark: boolean;
@@ -16,7 +17,7 @@ export function SiteNavbar({ dark, onDarkChange }: SiteNavbarProps) {
     <Navbar hasShadow aria-label="Main navigation">
       <Navbar.Brand>
         <Navbar.Item href="#top">
-          <Icon name="faucet-drip" textColor="primary" aria-hidden="true" />
+          <WhaleMark />
           <strong className="ml-2">{SITE.name}</strong>
         </Navbar.Item>
         <Navbar.Burger

@@ -5,7 +5,7 @@
  * (see docs/open-questions.md). Change them here and every section follows.
  */
 export const SITE = {
-  name: 'bestax Sepolia faucet',
+  name: 'Cosmic Whale Faucet',
   network: 'Sepolia',
   /** Placeholder: ETH per claim. The plan suggests 1 ETH. */
   dropEth: 1,

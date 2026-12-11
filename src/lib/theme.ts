@@ -6,14 +6,11 @@ const STORAGE_KEY = 'theme';
 const isColorMode = (value: unknown): value is ColorMode =>
   value === 'light' || value === 'dark';
 
-/** The scheme the index.html script wrote, or else the OS preference. */
+/** The scheme the index.html script wrote, or else dark: the cosmic theme's home. */
 export function initialColorMode(): ColorMode {
-  if (typeof document === 'undefined') return 'light';
+  if (typeof document === 'undefined') return 'dark';
   const written = document.documentElement.getAttribute('data-theme');
-  if (isColorMode(written)) return written;
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches
-    ? 'dark'
-    : 'light';
+  return isColorMode(written) ? written : 'dark';
 }
 
 export function saveColorMode(mode: ColorMode) {

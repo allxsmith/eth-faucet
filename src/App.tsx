@@ -49,7 +49,18 @@ export default function App({ client = defaultFaucet }: AppProps) {
 
   return (
     <ConfigProvider iconLibrary="fa">
-      <Theme isRoot colorMode={mode}>
+      <Theme
+        isRoot
+        colorMode={mode}
+        primaryH="176"
+        primaryS="70%"
+        primaryL="45%"
+        linkH="226"
+        linkS="88%"
+        linkL="66%"
+        schemeH="228"
+        schemeS="38%"
+      >
         <SiteNavbar dark={mode === 'dark'} onDarkChange={setDark} />
         <main>
           <HeroSection>

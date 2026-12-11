@@ -2,27 +2,30 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/bestax.svg" />
+    <link rel="icon" type="image/svg+xml" href="/whale.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Free Sepolia ETH in real-sized drops. Built with bestax."
+      content="Cosmic Whale Faucet: free Sepolia ETH in real-sized drops. Built with bestax."
     />
-    <title>bestax Sepolia faucet</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+    <title>Cosmic Whale Faucet</title>
     <script>
       // Bulma's scheme on <html> before the first paint: the saved choice,
-      // or else the OS preference. The app saves under the same key.
+      // or else dark, the cosmic theme's home. The app saves under the same key.
       (() => {
         let saved = null;
         try {
           saved = localStorage.getItem('theme');
         } catch {
-          // Storage is blocked, so fall back to the OS preference.
+          // Storage is blocked, so fall back to dark.
         }
-        const dark =
-          saved === 'light' || saved === 'dark'
-            ? saved === 'dark'
-            : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const dark = saved !== 'light';
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
       })();
     </script>

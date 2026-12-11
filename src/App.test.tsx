@@ -22,7 +22,7 @@ describe('App', () => {
   it('renders all ten sections', () => {
     render(<App client={instantFaucet} />);
     expect(screen.getByRole('navigation', { name: /main navigation/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /real-sized sepolia drops/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /spouted from the deep/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /claim 1 sepolia eth/i })).toBeInTheDocument();
     for (const name of [/faucet at a glance/i, /activity/i, /recent claims/i, /rules and limits/i, /faq/i]) {
       expect(screen.getByRole('heading', { name })).toBeInTheDocument();

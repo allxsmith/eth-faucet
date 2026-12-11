@@ -4,6 +4,8 @@ import react from '@vitejs/plugin-react';
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Relative asset paths, so the build runs from any folder or preview host.
+  base: './',
   plugins: [react()],
   test: {
     environment: 'jsdom',
