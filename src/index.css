@@ -1,0 +1,6 @@
+/* App-specific styles. Most styling comes from bestax and Bulma. */
+
+.verify-placeholder {
+  border: 1px dashed currentColor;
+  opacity: 0.8;
+}
