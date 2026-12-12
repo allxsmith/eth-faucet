@@ -36,8 +36,8 @@ They stay across deploys. Until they're set the page loads but claims fail.
 | `FINGERPRINT_SECRET` | `openssl rand -hex 32`. Never change it: that resets every cooldown |
 | `SESSION_SECRET` | `openssl rand -hex 32` |
 | `FAUCET_PRIVATE_KEY` | A fresh hot-wallet key used only here, holding a little Sepolia ETH |
-| `SEPOLIA_RPC_URL` | Sepolia RPC endpoint (Alchemy, Infura, QuickNode…) |
-| `MAINNET_RPC_URL` | Mainnet RPC endpoint, ENS reads only. Unset hides ENS sign-in |
+| `SEPOLIA_RPC_URL` | Sepolia RPC endpoint (Infura, below) |
+| `MAINNET_RPC_URL` | Mainnet RPC endpoint (Infura, below), ENS reads only. Unset hides ENS sign-in |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub OAuth App, callback `https://cosmicwhale.dev/api/auth/github/callback` |
 | `X_CLIENT_ID`, `X_CLIENT_SECRET` | X OAuth 2.0 Web App, callback `https://cosmicwhale.dev/api/auth/x/callback`. Unset hides X sign-in |
 
@@ -47,16 +47,18 @@ Everything runs on Cloudflare: the Worker serves the page and `/api`, D1 holds
 the 24-hour claim fingerprints, and a Cron Trigger clears old rows hourly. No
 servers, containers or nodes.
 
-The two RPC URLs can stay inside Cloudflare too, with its **Ethereum Gateway**
-(Web3 page in the dashboard). It supports Sepolia and mainnet and the methods
-the worker uses (`eth_sendRawTransaction`, `eth_getTransactionCount`,
-`eth_feeHistory`, `eth_estimateGas`, `eth_call`, `eth_chainId`). It's a paid
-add-on with usage-based billing (500,000 requests included). A gateway is a
-hostname on your zone, for example `eth.cosmicwhale.dev`, so the secrets would
-be `https://eth.cosmicwhale.dev/v1/sepolia` and `…/v1/mainnet`. A gateway
-hostname is public, so anyone who finds it can spend its requests: block it
-with a WAF rule except for this worker, or keep the name unguessable.
-Not yet tried against the real gateway.
+The two RPC URLs are the one piece Cloudflare can't host: its Ethereum
+Gateway (Web3 page in the dashboard) showed "no longer accepting new signups"
+on Dec 12, 2026. Use a free Infura key instead: one key covers Sepolia and
+mainnet, and the free tier's credits reset every day at midnight UTC, so a busy
+day stops it until then rather than billing you.
 
-If you'd rather not subscribe, a free Alchemy or Infura key gives both
-networks from one account.
+1. Sign up at Infura and open the API key it makes for you.
+2. Under the key's endpoints, make sure **Ethereum Mainnet** and **Sepolia**
+   are turned on.
+3. Set the worker secrets, with your key in place of `<KEY>`:
+
+| Name | Value |
+| --- | --- |
+| `SEPOLIA_RPC_URL` | `https://sepolia.infura.io/v3/<KEY>` |
+| `MAINNET_RPC_URL` | `https://mainnet.infura.io/v3/<KEY>` |
