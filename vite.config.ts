@@ -8,8 +8,24 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   test: {
-    environment: 'jsdom',
-    setupFiles: ['./src/test/setup.ts'],
-    css: false,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'site',
+          include: ['src/**/*.test.{ts,tsx}'],
+          environment: 'jsdom',
+          setupFiles: ['./src/test/setup.ts'],
+          css: false,
+        },
+      },
+      {
+        test: {
+          name: 'worker',
+          include: ['worker/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
+    ],
   },
 });

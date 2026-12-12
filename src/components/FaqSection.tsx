@@ -20,8 +20,23 @@ export function FaqSection() {
           <Collapses.Collapse trigger="Why are there limits?">
             <Content>
               So the faucet lasts. A daily cap of {SITE.dailyCapEth} ETH and one
-              claim per address every {SITE.cooldownHours} hours keep it
+              claim per account every {SITE.cooldownHours} hours keep it
               running for months.
+            </Content>
+          </Collapses.Collapse>
+          <Collapses.Collapse trigger="Why do I need a paid account or a .eth name?">
+            <Content>
+              Free accounts cost nothing to make by the thousand, so bots would
+              drain the faucet. GitHub Pro, a paid X subscription or a
+              registered .eth name each cost real money, which keeps it fair.
+              ENS subnames don't count, because they're free to make.
+            </Content>
+          </Collapses.Collapse>
+          <Collapses.Collapse trigger="Do you know which wallet I sent to?">
+            <Content>
+              We don't store it. We keep only a one-way fingerprint of your
+              account and the time, for 24 hours, and never next to a wallet
+              address. <a href="#privacy">What we keep, in full</a>.
             </Content>
           </Collapses.Collapse>
           <Collapses.Collapse trigger="Can I send ETH back?">

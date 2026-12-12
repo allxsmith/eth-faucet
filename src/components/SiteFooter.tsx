@@ -46,10 +46,9 @@ export function SiteFooter() {
               </a>
               .
             </p>
-            {/* Placeholder wording: match it to the backend's real retention once chosen. */}
             <p className="has-text-grey is-size-7">
-              Privacy: the faucet keeps your address and IP only as long as it
-              needs to enforce the claim limits.
+              Privacy: we keep a one-way account fingerprint for 24 hours and
+              never store your wallet address. <a href="#privacy">Details</a>
             </p>
           </Column>
         </Columns>

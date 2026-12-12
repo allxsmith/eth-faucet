@@ -20,7 +20,7 @@ export function RulesSection() {
         </Title>
         <Message color="info" title="Why limits?">
           A daily cap keeps the faucet running for months instead of days, and
-          the per-address limit keeps bots from draining it.
+          asking for a paid account or a .eth name keeps bots from draining it.
         </Message>
         <Columns>
           <Column>
@@ -28,25 +28,27 @@ export function RulesSection() {
               <DescriptionList.Item label="Drop size" value={`${SITE.dropEth} ETH`} />
               <DescriptionList.Item
                 label="How often"
-                value={`Once every ${SITE.cooldownHours} hours per address and per IP`}
+                value={`Once every ${SITE.cooldownHours} hours per GitHub, X or ENS account`}
+              />
+              <DescriptionList.Item
+                label="Who can claim"
+                value="GitHub Pro accounts, X accounts with a paid subscription, and owners of a .eth name (not subnames)"
               />
               <DescriptionList.Item
                 label="Daily cap"
                 value={`${SITE.dailyCapEth} ETH for everyone together`}
               />
-              <DescriptionList.Item
-                label="Blocked"
-                value="VPNs and hosting IPs, contract addresses, wallets that already hold a lot of Sepolia ETH"
-              />
             </DescriptionList>
           </Column>
           <Column>
             <Timeline>
-              <Timeline.Item title="Enter your address">
-                A Sepolia address or an ENS name.
+              <Timeline.Item title="Verify">
+                Sign in with GitHub Pro or a paid X account, or sign with the
+                wallet that owns your .eth name.
               </Timeline.Item>
-              <Timeline.Item title="Pass the check">
-                A quick captcha so the faucet knows you're a person.
+              <Timeline.Item title="Enter your address">
+                Any Sepolia address or ENS name. It doesn't have to be the
+                wallet you signed with.
               </Timeline.Item>
               <Timeline.Item title="Get your ETH">
                 The faucet sends it and links the transaction on Etherscan.

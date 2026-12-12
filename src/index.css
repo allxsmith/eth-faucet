@@ -67,8 +67,3 @@ html[data-theme='dark'] body {
     radial-gradient(1px 1px at 330px 40px, rgb(255 210 122 / 0.3) 90%, transparent);
   background-size: 380px 220px;
 }
-
-.verify-placeholder {
-  border: 1px dashed currentColor;
-  opacity: 0.8;
-}
