@@ -4,6 +4,7 @@ import {
   createWalletClient,
   getAddress,
   http,
+  HttpRequestError,
   isAddress,
   keccak256,
   parseEther,
@@ -56,32 +57,49 @@ export interface Broadcaster {
 
 const ACCEPTED = /already known|known transaction|already imported/i;
 
-function rpcAnswer(error: unknown): string | null {
-  if (!(error instanceof BaseError)) return null;
-  const rpc = error.walk(cause => cause instanceof RpcRequestError);
-  return rpc instanceof RpcRequestError ? `${rpc.shortMessage} ${rpc.details}` : null;
-}
-
 /**
- * True when the node answered and turned the transaction down (insufficient
- * funds, fee too low and so on), so it was not sent. False when there was no
- * clear answer (timeout, HTTP error, dropped connection) or the answer means
- * the node may already have it.
+ * What a failed broadcast tells us.
+ * - `has_it`: the node already has this transaction.
+ * - `nonce_used`: the nonce was used, by this transaction or another one.
+ * - `refused`: the node answered and turned it down (insufficient funds, fee
+ *   too low, a 4xx from the RPC provider), so it was not sent.
+ * - `lost`: no clear answer (a timeout, a 5xx, a dropped connection). It may
+ *   have gone out.
  */
-export function nodeRefused(error: unknown): boolean {
-  const answer = rpcAnswer(error);
-  return answer !== null && !ACCEPTED.test(answer) && !/nonce too low/i.test(answer);
+export type BroadcastAnswer = 'has_it' | 'nonce_used' | 'refused' | 'lost';
+
+export function readBroadcastError(error: unknown): BroadcastAnswer {
+  if (!(error instanceof BaseError)) return 'lost';
+  let answer: string | null = null;
+  const rpc = error.walk(cause => cause instanceof RpcRequestError);
+  if (rpc instanceof RpcRequestError) {
+    answer = `${rpc.shortMessage} ${rpc.details}`;
+  } else {
+    // Some providers send JSON-RPC errors with a 4xx status. A 4xx (other than
+    // a request timeout) means the request was turned away, not handled.
+    const http = error.walk(cause => cause instanceof HttpRequestError);
+    if (http instanceof HttpRequestError && http.status && http.status >= 400 && http.status < 500 && http.status !== 408) {
+      answer = `${http.details}`;
+    }
+  }
+  if (answer === null) return 'lost';
+  if (ACCEPTED.test(answer)) return 'has_it';
+  if (/nonce too low/i.test(answer)) return 'nonce_used';
+  return 'refused';
 }
 
-function nodeHasIt(error: unknown): boolean {
-  const answer = rpcAnswer(error);
-  return answer !== null && ACCEPTED.test(answer);
+async function lookUp(chain: Broadcaster, hash: Hex): Promise<boolean | null> {
+  try {
+    return await chain.isKnown(hash);
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Signs first, so the transaction hash is known before anything is sent. A
- * failed broadcast is `not_sent` only when the node clearly refused it. With
- * no clear answer it sends the same signed bytes once more (one signed
+ * failed broadcast is `not_sent` only when the node clearly didn't take it.
+ * With no clear answer it sends the same signed bytes once more (one signed
  * transaction can only be paid once) and looks the hash up. If that still
  * doesn't settle it, the result is `unknown`.
  */
@@ -94,31 +112,42 @@ export async function sendSafely(chain: Broadcaster, to: `0x${string}`, wei: big
     return { status: 'not_sent' };
   }
   const hash = keccak256(signed);
+  const sent = { status: 'sent', hash } as const;
+  const notSent = () => {
+    chain.resetNonce();
+    return { status: 'not_sent' } as const;
+  };
 
   try {
     await chain.broadcast(signed);
-    return { status: 'sent', hash };
+    return sent;
   } catch (error) {
-    if (nodeHasIt(error)) return { status: 'sent', hash };
-    if (nodeRefused(error)) {
-      chain.resetNonce();
-      return { status: 'not_sent' };
+    const answer = readBroadcastError(error);
+    if (answer === 'has_it') return sent;
+    if (answer === 'refused') return notSent();
+    if (answer === 'nonce_used') {
+      // First time these bytes went out, so another transaction (from another
+      // worker instance) took the nonce. Check, in case the RPC retried for us.
+      return (await lookUp(chain, hash)) ? sent : notSent();
     }
   }
 
   // No clear answer. Sending the same signed bytes again can't pay twice.
+  let again: BroadcastAnswer;
   try {
     await chain.broadcast(signed);
-    return { status: 'sent', hash };
+    return sent;
   } catch (error) {
-    if (nodeHasIt(error)) return { status: 'sent', hash };
+    again = readBroadcastError(error);
   }
-  try {
-    if (await chain.isKnown(hash)) return { status: 'sent', hash };
-  } catch {
-    // Still no answer.
-  }
-  // If it never went out, the next send must not leave a gap in the nonces.
+  if (again === 'has_it') return sent;
+  const known = await lookUp(chain, hash);
+  if (known) return sent;
+  // A pending or mined copy would have been "already known" or "nonce too low",
+  // so a plain refusal means the first try never reached the node.
+  if (again === 'refused' && known === false) return notSent();
+  // "nonce too low" here can mean the first try was mined and the lookup is
+  // behind, so the claim is kept. Reset in case it never went out.
   chain.resetNonce();
   return { status: 'unknown' };
 }

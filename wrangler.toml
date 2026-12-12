@@ -26,7 +26,8 @@ DAILY_CAP_ETH = "250"
 ENS_DAILY_CAP_ETH = "25"
 # Spending caps per UTC day. X bills each account lookup (about $0.01), so
 # 500 lookups is at most about $5 a day. ENS checks read mainnet through the
-# RPC key (up to 3 calls each).
+# RPC key (up to 3 calls each). Set any of these three to "0" to switch
+# that way in off for the day.
 X_DAILY_LOOKUPS = "500"
 ENS_DAILY_CHECKS = "3000"
 # GITHUB_PAID_PLANS = "pro,micro,small,medium,large"
@@ -45,7 +46,9 @@ database_id = "02b4e55d-bc0f-4745-a8e4-c4910d651e13"
 migrations_dir = "worker/migrations"
 
 # Per-visitor limit on /api/auth/* (GitHub and X start and callback, ENS
-# challenge and verify): 10 requests a minute, counted per Cloudflare location.
+# challenge and verify): 20 requests a minute, counted per Cloudflare location.
+# A sign-in through GitHub or X makes two of them, and people behind one
+# shared IP (an office, a campus) count together.
 # The key is a keyed hash of the IP, never the IP. namespace_id is any number
 # not used by another rate limiter in this Cloudflare account.
 [[ratelimits]]
@@ -53,7 +56,7 @@ name = "AUTH_RATE_LIMITER"
 namespace_id = "4201"
 
   [ratelimits.simple]
-  limit = 10
+  limit = 20
   period = 60
 
 [triggers]

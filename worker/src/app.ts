@@ -6,6 +6,7 @@ import { ethToWei, type Payout, type SendResult } from './payout';
 import {
   authorizeUrl,
   fetchAccount,
+  LookupBudgetSpent,
   isConfigured,
   isOAuthProvider,
   PROVIDERS,
@@ -108,9 +109,10 @@ function backToSite(env: Env, params: Record<string, string>, cookies: string[] 
   return new Response(null, { status: 302, headers });
 }
 
-function numberSetting(value: string | undefined, fallback: number): number {
+function numberSetting(value: string | undefined, fallback: number, allowZero = false): number {
+  if (value === undefined || value.trim() === '') return fallback;
   const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  return Number.isFinite(parsed) && (parsed > 0 || (allowZero && parsed === 0)) ? parsed : fallback;
 }
 
 /** Defaults for the limits added after the security review (Dec 2026). */
@@ -122,15 +124,15 @@ export function limits(env: Env) {
   const dropEth = numberSetting(env.DROP_ETH, 1);
   const dailyCapEth = numberSetting(env.DAILY_CAP_ETH, 250);
   const maxClaims = Math.max(1, Math.floor(dailyCapEth / dropEth));
-  const ensDailyCapEth = numberSetting(env.ENS_DAILY_CAP_ETH, DEFAULT_ENS_DAILY_CAP_ETH);
+  const ensDailyCapEth = numberSetting(env.ENS_DAILY_CAP_ETH, DEFAULT_ENS_DAILY_CAP_ETH, true);
   return {
     dropEth,
     dailyCapEth,
     maxClaims,
     /** Claims per UTC day with an ENS sign-in, never more than the overall cap. */
     ensMaxClaims: Math.min(maxClaims, Math.floor(ensDailyCapEth / dropEth)),
-    xDailyLookups: Math.floor(numberSetting(env.X_DAILY_LOOKUPS, DEFAULT_X_DAILY_LOOKUPS)),
-    ensDailyChecks: Math.floor(numberSetting(env.ENS_DAILY_CHECKS, DEFAULT_ENS_DAILY_CHECKS)),
+    xDailyLookups: Math.floor(numberSetting(env.X_DAILY_LOOKUPS, DEFAULT_X_DAILY_LOOKUPS, true)),
+    ensDailyChecks: Math.floor(numberSetting(env.ENS_DAILY_CHECKS, DEFAULT_ENS_DAILY_CHECKS, true)),
   };
 }
 
@@ -170,7 +172,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     }
     if (await overRateLimit(request, env)) {
       log('rate_limited');
-      return backToSite(env, { auth: 'busy', provider: name });
+      return backToSite(env, { auth: 'busy', provider: name }, [cookie(OAUTH_COOKIE, '', 0)]);
     }
     return step === 'start'
       ? startSignIn(name, env, now)
@@ -376,17 +378,20 @@ async function finishSignIn(
     return backToSite(env, { auth: 'error', provider }, [clearOAuth]);
   }
 
-  // Each X lookup is billed, and it has to happen before we know the account,
-  // so a daily budget caps what X sign-in can cost.
-  if (provider === 'x' && !(await deps.store.take('x_lookups', utcDay(now), limits(env).xDailyLookups))) {
-    log('x_budget');
-    return backToSite(env, { auth: 'busy', provider }, [clearOAuth]);
-  }
+  // Each X account lookup is billed, and it has to happen before we know the
+  // account, so a daily budget caps what X sign-in can cost. It is counted
+  // only after a good token exchange, so made-up codes can't use it up.
+  const beforeBilledLookup =
+    provider === 'x' ? () => deps.store.take('x_lookups', utcDay(now), limits(env).xDailyLookups) : undefined;
 
   let account;
   try {
-    account = await fetchAccount(provider, env, code, saved.verifier, deps.fetch);
-  } catch {
+    account = await fetchAccount(provider, env, code, saved.verifier, deps.fetch, { beforeBilledLookup });
+  } catch (error) {
+    if (error instanceof LookupBudgetSpent) {
+      log('x_budget');
+      return backToSite(env, { auth: 'busy', provider }, [clearOAuth]);
+    }
     log('provider_failed');
     return backToSite(env, { auth: 'error', provider }, [clearOAuth]);
   }

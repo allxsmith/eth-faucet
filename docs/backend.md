@@ -95,7 +95,7 @@ name ties them together on-chain. The page suggests a different address.
 | ETH per UTC day through ENS sign-in | `ENS_DAILY_CAP_ETH` and `SITE.ensDailyCapEth` | 25 (25 claims) |
 | Billed X lookups per UTC day | `X_DAILY_LOOKUPS` | 500 (about $5) |
 | ENS mainnet checks per UTC day | `ENS_DAILY_CHECKS` | 3000 (each runs up to 3 reads) |
-| Sign-in requests per visitor | `AUTH_RATE_LIMITER` in wrangler.toml | 10 a minute, per Cloudflare location |
+| Sign-in requests per visitor | `AUTH_RATE_LIMITER` in wrangler.toml | 20 a minute, per Cloudflare location |
 
 Keep the worker vars and `src/config.ts` in step; the page shows the config
 values.

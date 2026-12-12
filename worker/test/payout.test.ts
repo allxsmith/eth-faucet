@@ -1,6 +1,6 @@
 import { BaseError, HttpRequestError, keccak256, RpcRequestError, TimeoutError, type Hex } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
-import { nodeRefused, sendSafely, type Broadcaster } from '../src/payout';
+import { readBroadcastError, sendSafely, type Broadcaster } from '../src/payout';
 
 const TO = '0x1234567890abcdef1234567890ABCDEF12345678' as const;
 const SIGNED: Hex = '0x02f86c0180843b9aca00';
@@ -38,14 +38,22 @@ function chain(answers: (Error | 'ok')[], options: { known?: boolean | Error; si
   return fake;
 }
 
-describe('nodeRefused', () => {
-  it('is true only when the node answered with a refusal', () => {
-    expect(nodeRefused(refused('insufficient funds for gas * price + value'))).toBe(true);
-    expect(nodeRefused(refused('already known'))).toBe(false);
-    expect(nodeRefused(refused('nonce too low'))).toBe(false);
-    expect(nodeRefused(timeout())).toBe(false);
-    expect(nodeRefused(new HttpRequestError({ status: 504, url: RPC_URL }))).toBe(false);
-    expect(nodeRefused(new Error('socket hang up'))).toBe(false);
+describe('readBroadcastError', () => {
+  it('reads what the node said, and treats no clear answer as lost', () => {
+    expect(readBroadcastError(refused('insufficient funds for gas * price + value'))).toBe('refused');
+    expect(readBroadcastError(refused('already known'))).toBe('has_it');
+    expect(readBroadcastError(refused('nonce too low'))).toBe('nonce_used');
+    expect(readBroadcastError(timeout())).toBe('lost');
+    expect(readBroadcastError(new HttpRequestError({ status: 504, url: RPC_URL }))).toBe('lost');
+    expect(readBroadcastError(new HttpRequestError({ status: 408, url: RPC_URL }))).toBe('lost');
+    expect(readBroadcastError(new Error('socket hang up'))).toBe('lost');
+  });
+
+  it('reads JSON-RPC errors that a provider sends with a 4xx status', () => {
+    const http = (status: number, details: string) => new HttpRequestError({ status, details, url: RPC_URL });
+    expect(readBroadcastError(http(400, '{"code":-32000,"message":"insufficient funds"}'))).toBe('refused');
+    expect(readBroadcastError(http(400, '{"code":-32000,"message":"already known"}'))).toBe('has_it');
+    expect(readBroadcastError(http(429, 'Too Many Requests'))).toBe('refused');
   });
 });
 
@@ -68,6 +76,18 @@ describe('sendSafely', () => {
     expect(await sendSafely(fake, TO, 1n)).toEqual({ status: 'not_sent' });
     expect(fake.broadcasts).toHaveLength(1);
     expect(fake.resetNonce).toHaveBeenCalled();
+  });
+
+  it('is not sent when another send took the nonce first', async () => {
+    const fake = chain([refused('nonce too low')], { known: false });
+    expect(await sendSafely(fake, TO, 1n)).toEqual({ status: 'not_sent' });
+    expect(fake.isKnown).toHaveBeenCalledWith(HASH);
+    expect(fake.resetNonce).toHaveBeenCalled();
+  });
+
+  it('is not sent when the resend is refused and the node has never seen it', async () => {
+    const fake = chain([timeout(), refused('insufficient funds for gas * price + value')], { known: false });
+    expect(await sendSafely(fake, TO, 1n)).toEqual({ status: 'not_sent' });
   });
 
   it('counts "already known" as sent', async () => {
@@ -98,5 +118,10 @@ describe('sendSafely', () => {
     expect(lost.resetNonce).toHaveBeenCalled();
     const lookupFails = chain([timeout(), timeout()], { known: timeout() });
     expect(await sendSafely(lookupFails, TO, 1n)).toEqual({ status: 'unknown' });
+    // After a lost answer, "nonce too low" may mean the first try was mined.
+    const maybeMined = chain([timeout(), refused('nonce too low')], { known: false });
+    expect(await sendSafely(maybeMined, TO, 1n)).toEqual({ status: 'unknown' });
+    const refusedNoLookup = chain([timeout(), refused('insufficient funds')], { known: timeout() });
+    expect(await sendSafely(refusedNoLookup, TO, 1n)).toEqual({ status: 'unknown' });
   });
 });

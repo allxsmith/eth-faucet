@@ -57,9 +57,11 @@ function setup(options: {
   const sent: { to: string; wei: bigint }[] = [];
   /** How the next payouts go. Tests may change it. */
   const state = { payout: options.payout ?? 'sent' };
-  const providerFetch = vi.fn(async (input: string | URL | Request) => {
+  const providerFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('access_token') || url.includes('oauth2/token')) {
+      // A made-up code fails the (free) token exchange.
+      if (String(init?.body).includes('code=made-up')) return Response.json({ error: 'invalid_grant' }, { status: 400 });
       return Response.json({ access_token: 'provider-token' });
     }
     if (url === 'https://api.github.com/user') {
@@ -301,6 +303,7 @@ describe('limits from the security review', () => {
     expect(back.origin).toBe(SITE);
     expect(back.searchParams.get('auth')).toBe('busy');
     expect(app.logs).toContain('rate_limited');
+    expect(app.jar.has('__Host-cwf_oauth')).toBe(false);
     expect(app.xLookups()).toBe(0);
     expect(limiter.keys.length).toBeGreaterThan(0);
     for (const key of limiter.keys) expect(key).not.toContain(IP);
@@ -328,6 +331,24 @@ describe('limits from the security review', () => {
     app.advance(86_400);
     expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
     expect(app.xLookups()).toBe(2);
+  });
+
+  it("doesn't count made-up codes against the X budget, since X doesn't bill them", async () => {
+    const app = setup({ env: { X_DAILY_LOOKUPS: '1' } });
+    for (let i = 0; i < 3; i++) {
+      const start = await app.request('/api/auth/x/start');
+      const state = new URL(start.headers.get('Location')!).searchParams.get('state')!;
+      const back = await app.request(`/api/auth/x/callback?code=made-up&state=${state}`);
+      expect(new URL(back.headers.get('Location')!).searchParams.get('auth')).toBe('error');
+    }
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+  });
+
+  it('switches a way in off for the day when its limit is set to 0', async () => {
+    const app = setup({ ensOwner: owner.address, env: { ENS_DAILY_CAP_ETH: '0', X_DAILY_LOOKUPS: '0' } });
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('busy');
+    const challenge = await app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address });
+    expect(challenge.status).toBe(429);
   });
 
   it('caps ENS mainnet checks per day', async () => {
