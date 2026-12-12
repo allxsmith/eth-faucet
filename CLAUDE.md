@@ -27,9 +27,10 @@ backend.
   Storybook at `/storybook/`, on a separate, assets-only Worker
   (`wrangler.preview.toml`) with no database, cron or secrets. A comment on
   the PR keeps the links current. `pr-preview.yml` builds the PR with no
-  secrets; `pr-preview-deploy.yml` and `pr-preview-cleanup.yml` run from
-  `main` and are the only preview steps that get the Cloudflare token. Keep
-  it that way: never give secrets to a job that runs PR code, and never add
+  secrets; `pr-preview-deploy.yml` runs from `main`, deploys or deletes the
+  preview, and is the only preview step that gets the Cloudflare token. Keep
+  it that way: never give secrets to a job that runs PR code, never use
+  `pull_request_target` (GitHub blocks it on public repos), and never add
   bindings, secrets or routes to `wrangler.preview.toml`.
 
 ## Commands

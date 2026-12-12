@@ -33,14 +33,14 @@ Pull requests from this repo get a preview on a separate Worker,
 That Worker only serves files: the site built in demo mode and its Storybook
 at `/storybook/`. It has no D1 database, cron or secrets.
 
-It takes three workflows, so the Cloudflare token never meets the PR's code:
+It takes two workflows, so the Cloudflare token never meets the PR's code:
 
-- `pr-preview.yml` builds the PR with no secrets and uploads the files.
-- `pr-preview-deploy.yml` runs from `main` after that, puts the files on the
-  preview Worker with the same two repository secrets, and keeps one comment
-  on the PR current with the links.
-- `pr-preview-cleanup.yml` runs from `main` when a PR closes and deletes its
-  preview.
+- `pr-preview.yml` builds the PR with no secrets and uploads the files and
+  the PR number. When a PR closes, it uploads only the PR number.
+- `pr-preview-deploy.yml` runs from `main` after that and checks the number
+  against GitHub. For an open PR it puts the files on the preview Worker with
+  the same two repository secrets and keeps one comment on the PR current
+  with the links. For a closed PR it deletes the preview.
 
 The deploy step makes the Worker on its first run. The account needs a
 workers.dev subdomain (Workers & Pages shows it; Cloudflare asks you to pick

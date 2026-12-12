@@ -2,11 +2,15 @@ name: PR preview deploy
 
 # Step 2 of the PR previews. Runs after "PR preview" finishes, always with
 # the workflow and wrangler.preview.toml from main, never the PR's code. The
-# only thing taken from the PR is the built static files, which Wrangler
-# uploads without running. They go to a separate, assets-only Worker
-# (wrangler.preview.toml) with no D1, no cron and no secrets, at
+# only things taken from the PR run are its built static files, which
+# Wrangler uploads without running, and the PR number, which is checked
+# against GitHub before use.
+#
+# For an open PR it puts the files on a separate, assets-only Worker
+# (wrangler.preview.toml: no D1, no cron, no secrets), at
 #   pr-<number>-cosmic-whale-faucet-preview.<account subdomain>.workers.dev
-# Then one comment on the PR is kept current with the links.
+# and keeps one comment on the PR current with the links. For a closed PR it
+# deletes that preview.
 #
 # Uses the same two repository secrets as deploy.yml. Changes to this file
 # only take effect once they're on main.
@@ -42,34 +46,49 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Find the pull request
+      - name: Download the PR number
+        uses: actions/download-artifact@v4
+        with:
+          name: pr-event
+          path: ${{ runner.temp }}/pr-event
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Check the pull request
         id: pr
         run: |
-          number="$(jq -r '.workflow_run.pull_requests[0].number // empty' "$GITHUB_EVENT_PATH")"
+          number="$(head -c 12 "$RUNNER_TEMP/pr-event/number" | tr -d '[:space:]')"
           if ! [[ "$number" =~ ^[0-9]+$ ]]; then
-            echo "No pull request for this run."
-            echo "current=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "No valid PR number." >&2
+            exit 1
           fi
-          # Only deploy the newest build of an open, same-repo PR.
           pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${number}")"
           state="$(jq -r .state <<< "$pr")"
           head_sha="$(jq -r .head.sha <<< "$pr")"
           head_repo="$(jq -r .head.repo.full_name <<< "$pr")"
           author="$(jq -r .user.login <<< "$pr")"
-          if [ "$state" != open ] || [ "$head_sha" != "$RUN_HEAD_SHA" ] \
-            || [ "$head_repo" != "$GITHUB_REPOSITORY" ] || [ "$author" = "dependabot[bot]" ]; then
-            echo "PR #${number} is closed, from elsewhere or has a newer push. Skipping."
-            echo "current=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          # The PR must be the one this run built: same head commit, this repo.
+          if [ "$head_repo" != "$GITHUB_REPOSITORY" ] || [ "$author" = "dependabot[bot]" ]; then
+            echo "PR #${number} is from elsewhere. Skipping."
+            echo "mode=skip" >> "$GITHUB_OUTPUT"
+          elif [ "$head_sha" != "$RUN_HEAD_SHA" ]; then
+            echo "PR #${number} has a newer push. Skipping."
+            echo "mode=skip" >> "$GITHUB_OUTPUT"
+          elif [ "$state" = closed ]; then
+            echo "mode=cleanup" >> "$GITHUB_OUTPUT"
+          elif [ "$BUILD_CONCLUSION" = success ]; then
+            echo "mode=deploy" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=failed" >> "$GITHUB_OUTPUT"
           fi
           echo "number=${number}" >> "$GITHUB_OUTPUT"
-          echo "current=true" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BUILD_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+
+      # Open PR: deploy and comment the links.
       - name: Download the built site
-        if: steps.pr.outputs.current == 'true' && github.event.workflow_run.conclusion == 'success'
+        if: steps.pr.outputs.mode == 'deploy'
         uses: actions/download-artifact@v4
         with:
           name: preview-site
@@ -78,7 +97,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Deploy the preview
         id: deploy
-        if: steps.pr.outputs.current == 'true' && github.event.workflow_run.conclusion == 'success'
+        if: steps.pr.outputs.mode == 'deploy'
         run: |
           set -o pipefail
           output="$(npx --yes wrangler@${WRANGLER_VERSION} preview \
@@ -121,10 +140,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Say so on the PR if the preview failed
         if: >-
-          always() && steps.pr.outputs.current == 'true' &&
-          (github.event.workflow_run.conclusion != 'success' || steps.deploy.outcome == 'failure')
+          always() &&
+          (steps.pr.outputs.mode == 'failed' ||
+           (steps.pr.outputs.mode == 'deploy' && steps.deploy.outcome != 'success'))
         run: |
-          if [ "$BUILD_CONCLUSION" != success ]; then
+          if [ "$MODE" = failed ]; then
             where="$BUILD_RUN_URL"
           else
             where="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
@@ -137,8 +157,45 @@ jobs:
           } > "$RUNNER_TEMP/comment.md"
           bash .github/scripts/upsert-preview-comment.sh "$RUNNER_TEMP/comment.md"
         env:
+          MODE: ${{ steps.pr.outputs.mode }}
           PR_NUMBER: ${{ steps.pr.outputs.number }}
           RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          BUILD_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           BUILD_RUN_URL: ${{ github.event.workflow_run.html_url }}
+          GH_TOKEN: ${{ github.token }}
+
+      # Closed PR: delete its preview.
+      - name: Delete the preview
+        if: steps.pr.outputs.mode == 'cleanup'
+        run: |
+          set +e
+          output="$(npx --yes wrangler@${WRANGLER_VERSION} preview delete \
+            --config wrangler.preview.toml \
+            --name "pr-${PR_NUMBER}" \
+            --skip-confirmation 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ]; then
+            if grep -qi "not found\|does not exist\|no preview" <<< "$output"; then
+              echo "There was no preview to delete."
+            else
+              exit "$status"
+            fi
+          fi
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Update the PR comment
+        if: steps.pr.outputs.mode == 'cleanup'
+        run: |
+          {
+            echo "<!-- pr-preview -->"
+            echo "### Preview"
+            echo
+            echo "This PR is closed, so its preview was removed."
+          } > "$RUNNER_TEMP/comment.md"
+          bash .github/scripts/upsert-preview-comment.sh "$RUNNER_TEMP/comment.md" --update-only
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
           GH_TOKEN: ${{ github.token }}
