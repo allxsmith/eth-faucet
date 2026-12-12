@@ -85,7 +85,8 @@ export interface Env {
   /**
    * "true" to ask for a Cloudflare Turnstile human check on every claim. With
    * it on and TURNSTILE_SITE_KEY or TURNSTILE_SECRET_KEY unset, claims are
-   * refused with `human_check_unavailable` until both are set. Default off.
+   * refused with `human_check_not_set_up` until both are set. Default off.
+   * When on, ENS sign-in and X sign-in need a passed check too.
    */
   REQUIRE_TURNSTILE?: string;
   /** Turnstile widget's site key (public; the page reads it from /api/status). */
@@ -110,4 +111,22 @@ export interface Env {
   BLOCKED_ASNS?: string;
   /** "true" to refuse Tor exit nodes (Cloudflare reports their country as T1). */
   BLOCK_TOR?: string;
+
+  /**
+   * Most gas one payout may use. A plain transfer takes 21,000; a recipient
+   * contract that needs more is refused before anything is signed. Default
+   * 60000.
+   */
+  MAX_PAYOUT_GAS?: string;
+  /** Highest fee per gas a payout may pay, in gwei. Above it, payouts wait. Default 50. */
+  MAX_FEE_GWEI?: string;
+  /** "true" stops every sign-in and payout at once (the kill switch). */
+  FAUCET_PAUSED?: string;
+  /**
+   * Mainnet balance checks on receiving wallets per UTC day, a budget of its
+   * own so ENS sign-in traffic can't use it up. Default 3000.
+   */
+  WALLET_DAILY_CHECKS?: string;
+  /** The share of WALLET_DAILY_CHECKS one visitor may use per UTC day. Default 10. */
+  WALLET_CHECKS_PER_VISITOR?: string;
 }

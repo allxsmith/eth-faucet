@@ -29,7 +29,12 @@ is sent.
      have no owner.
 
    Before any of these, a sign-in from a network in `BLOCKED_ASNS` or from Tor
-   (`BLOCK_TOR`) is refused (`/?auth=network`). After a GitHub or X account
+   (`BLOCK_TOR`) is refused (`/?auth=network`). X and ENS sign-in also need a
+   Turnstile token with the `signin` action, because each try costs an X
+   lookup or mainnet reads: X sends it as `?human=` on
+   `/api/auth/x/start` (`/?auth=human` when it fails, `/?auth=busy` when
+   Cloudflare doesn't answer), ENS as `turnstileToken` in the challenge body
+   (`human_check_failed`). GitHub costs nothing per try and skips it. After a GitHub or X account
    passes, its `created_at` (from the same lookup, no extra call) must be at
    least `MIN_ACCOUNT_AGE_DAYS` old (`/?auth=too-new`); the date isn't kept.
    ENS names get no age check: no single mainnet read gives a name's
@@ -41,6 +46,7 @@ is sent.
    provider, the fingerprint and a 15-minute expiry. Nothing is stored.
 4. **Claim.** `POST /api/claim` with `{ "recipient": "0x… or name.eth" }`.
    The worker:
+   - refuses everything while `FAUCET_PAUSED="true"` (`faucet_paused`);
    - refuses a browser that still holds a valid "already claimed" cookie
      (`browser_cooldown`, see below);
    - refuses networks in `BLOCKED_ASNS` and Tor (`network_blocked`), read
@@ -59,8 +65,9 @@ is sent.
      ENS check from the day's budget (`name_lookup_busy` when it's gone), and
      with no `MAINNET_RPC_URL` only `0x` addresses are accepted. The zero
      address is refused;
-   - reads the receiving wallet's mainnet balance, taking one ENS check from
-     the day's budget (`wallet_check_busy`), and refuses wallets holding less
+   - reads the receiving wallet's mainnet balance, taking one wallet check
+     from its own daily budget (`WALLET_DAILY_CHECKS`, `wallet_check_busy`),
+     so a run on ENS checks can't stop claims, and refuses wallets holding less
      than `MIN_MAINNET_BALANCE_ETH` (`wallet_needs_mainnet_eth`) or when the
      read fails (`wallet_check_unavailable`). The balance isn't kept;
    - takes ENS's own daily share for an ENS session (below);
@@ -71,7 +78,12 @@ is sent.
      `DAILY_CAP_ETH / DROP_ETH` claims of anyone fall in that window.
 
    Then it sends `DROP_ETH` from the hot wallet and returns the tx hash to the
-   browser. If any step refuses, a store write fails, or the node clearly
+   browser. Before signing, the prepared transaction must need no more than
+   `MAX_PAYOUT_GAS` gas (default 60,000) and pay no more than `MAX_FEE_GWEI`
+   per gas (default 50). A recipient that needs more gas (a contract that
+   burns gas when it's paid) gets `recipient_needs_too_much_gas`; fees above
+   the ceiling give `network_fees_high`. Both happen before anything is sent,
+   so the claim is given back. If any step refuses, a store write fails, or the node clearly
    refuses the send, everything taken so far is given back. The session
    cookie is cleared after a claim, and an "already claimed" cookie is set
    for 24 hours.
@@ -113,6 +125,16 @@ ENS sign-in stop before they start (`/?auth=browser`, or 429
 `browser_cooldown` for ENS), so no X lookup or ENS check is spent on it. It's
 a hint, not the gate: clearing cookies gets past it, and the server-side checks above are what
 actually stop a second payout.
+
+### Pause switch
+
+`FAUCET_PAUSED="true"` (wrangler.toml, or Cloudflare dashboard > Workers >
+cosmic-whale-faucet > Settings > Variables for a faster stop) turns off every
+sign-in and payout. `/api/status` says `paused: true` and the page shows a
+"paused for maintenance" notice; GitHub and X come back with
+`/?auth=paused`, the ENS challenge and claims return 503 `faucet_paused`.
+Nothing is counted or spent while paused. A deploy puts the wrangler.toml
+value back.
 
 ### Paused when the faucet is empty
 
@@ -239,7 +261,12 @@ name ties them together on-chain. The page suggests a different address.
 | Mainnet balance of the receiving wallet | `MIN_MAINNET_BALANCE_ETH` and `SITE.minMainnetBalanceEth` | at least 0.001 ETH |
 | GitHub and X account age | `MIN_ACCOUNT_AGE_DAYS` and `SITE.minAccountAgeDays` | at least 30 days |
 | Networks refused | `BLOCKED_ASNS`, `BLOCK_TOR` | cloud hosts, VPN-heavy hosts, Tor |
-| Human check on claims | `REQUIRE_TURNSTILE`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | on; claims pause until the keys are set |
+| Human check on claims and X and ENS sign-in | `REQUIRE_TURNSTILE`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | on; these pause until the keys are set |
+| Gas per payout | `MAX_PAYOUT_GAS` | 60,000 |
+| Fee per gas per payout | `MAX_FEE_GWEI` | 50 gwei |
+| Emergency stop | `FAUCET_PAUSED` | "false" |
+| Mainnet wallet checks per UTC day | `WALLET_DAILY_CHECKS` | 3000 (one read each) |
+| Wallet checks per visitor per UTC day | `WALLET_CHECKS_PER_VISITOR` | 10 |
 | ETH per UTC day through ENS sign-in | `ENS_DAILY_CAP_ETH` and `SITE.ensDailyCapEth` | 25 (25 claims) |
 | Billed X lookups per UTC day | `X_DAILY_LOOKUPS` | 500 (about $5) |
 | ENS mainnet checks per UTC day | `ENS_DAILY_CHECKS` | 3000 (each runs up to 3 reads) |
@@ -283,8 +310,13 @@ Known gaps, fine for a start:
   VPN or residential proxy. AS 8075 (Microsoft) also covers some office
   networks; drop it from `BLOCKED_ASNS` if that bites. Cloudflare's Tor flag
   depends on its own IP data.
-- The mainnet balance check uses the ENS check budget, so a busy ENS day
-  can also pause claims with `wallet_check_busy` until midnight UTC.
+- The mainnet balance check has its own budget, but someone with many IPs
+  can still use up `WALLET_DAILY_CHECKS` (300 visitors at 10 each) and pause
+  claims with `wallet_check_busy` until midnight UTC. Each check needs a
+  signed-in session and a Turnstile token, so that's slow and costly to do.
+- The mainnet balance check only shows that the wallet holds
+  0.001 ETH now. The same ETH can be moved between wallets to pass for each,
+  one wallet a day; account and wallet cooldowns still apply.
 - GitHub Education gives students and teachers Pro for free; the API can't
   tell them from paying accounts.
 - A 5-letter .eth name costs about $5 a year, less than GitHub Pro or X
@@ -330,9 +362,9 @@ For local work, put the same names in `.dev.vars` (git ignores it), set
 | Method and path | What it does |
 | --- | --- |
 | `GET /api/status` | Enabled sign-ins, whether a claim session is open, limits |
-| `GET /api/auth/{github,x}/start` | Redirects to the provider's sign-in |
+| `GET /api/auth/{github,x}/start` | Redirects to the provider's sign-in (X needs `?human=<Turnstile token>`) |
 | `GET /api/auth/{github,x}/callback` | Checks the account, back to `/?auth=…#claim` |
-| `POST /api/auth/ens/challenge` | `{ name, address }` → `{ message }` to sign |
+| `POST /api/auth/ens/challenge` | `{ name, address, turnstileToken }` → `{ message }` to sign |
 | `POST /api/auth/ens/verify` | `{ signature }` → starts a claim session |
 | `POST /api/claim` | `{ recipient, turnstileToken }` → `{ txHash, amountEth }` |
 | `POST /api/sign-out` | Ends the claim session (same-site only) |
@@ -346,13 +378,17 @@ Errors added for the limits: `rate_limited` and `ens_busy` (429, try later),
 name lookups are used up), `network_blocked` (403), `human_check_failed`
 (403), `human_check_unavailable` (502), `human_check_not_set_up` (503),
 `wallet_needs_mainnet_eth` (403, with `minMainnetEth`), `wallet_check_busy`
-(429), `wallet_check_unavailable` (502/503), `faucet_empty` (503), `payout_unconfirmed`
+(429), `wallet_check_unavailable` (502/503), `faucet_empty` (503), `faucet_paused`
+(503), `recipient_needs_too_much_gas` (400), `network_fees_high` (503),
+`payout_unconfirmed`
 (502, the send may have gone out, so the claim is kept). A sign-in that hits a
 limit comes back as `/?auth=busy&provider=…` (wait a minute),
 `/?auth=limit&provider=…` (today's limit, for this visitor or everyone),
 `/?auth=empty&provider=…` (the faucet is out of ETH),
 `/?auth=network&provider=…` (VPN, Tor or cloud network),
-`/?auth=too-new&provider=…` (account under `MIN_ACCOUNT_AGE_DAYS`) or
+`/?auth=too-new&provider=…` (account under `MIN_ACCOUNT_AGE_DAYS`),
+`/?auth=human&provider=x` (the human check didn't pass),
+`/?auth=paused&provider=…` (the pause switch is on) or
 `/?auth=browser&provider=…&next=…` (this browser claimed in the last 24
 hours).
 

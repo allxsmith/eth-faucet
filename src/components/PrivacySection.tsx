@@ -124,8 +124,8 @@ export function PrivacySection() {
                   read and dropped, never kept.
                 </li>
                 <li>
-                  A human check from Cloudflare Turnstile on the claim button.
-                  Cloudflare runs it in your browser under its own privacy
+                  A human check from Cloudflare Turnstile on the claim button,
+                  and before X and ENS sign-in. Cloudflare runs it in your browser under its own privacy
                   policy; we send Cloudflare only the check's one-time answer,
                   not your IP.
                 </li>

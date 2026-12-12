@@ -45,6 +45,8 @@ function loadTurnstile(): Promise<TurnstileApi> {
 
 interface TurnstileBoxProps {
   siteKey: string;
+  /** What the check is for; the worker checks it matches. Default 'claim'. */
+  action?: 'claim' | 'signin';
   /** Called with a fresh token, or null when it expires or fails. */
   onToken: (token: string | null) => void;
   /** Change it to get a new check (a token works once). */
@@ -56,7 +58,7 @@ interface TurnstileBoxProps {
  * worker asks for it. Its token goes with the claim; the worker checks it
  * with Cloudflare.
  */
-export function TurnstileBox({ siteKey, onToken, resetKey }: TurnstileBoxProps) {
+export function TurnstileBox({ siteKey, action = 'claim', onToken, resetKey }: TurnstileBoxProps) {
   const box = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
   const tokenHandler = useRef(onToken);
@@ -71,7 +73,7 @@ export function TurnstileBox({ siteKey, onToken, resetKey }: TurnstileBoxProps) 
         if (cancelled || !box.current) return;
         widget.current = api.render(box.current, {
           sitekey: siteKey,
-          action: 'claim',
+          action,
           theme: 'auto',
           callback: token => tokenHandler.current(token),
           'expired-callback': () => tokenHandler.current(null),
@@ -85,7 +87,7 @@ export function TurnstileBox({ siteKey, onToken, resetKey }: TurnstileBoxProps) 
       if (widget.current && window.turnstile) window.turnstile.remove(widget.current);
       widget.current = null;
     };
-  }, [siteKey]);
+  }, [siteKey, action]);
 
   useEffect(() => {
     if (resetKey > 0 && widget.current && window.turnstile) {

@@ -35,11 +35,15 @@ ENS_DAILY_CHECKS = "3000"
 # two checks. People behind one shared IP share these.
 X_LOOKUPS_PER_VISITOR = "5"
 ENS_CHECKS_PER_VISITOR = "40"
+# The claim's own mainnet balance read has its own daily budget, so using up
+# the ENS checks can't stop claims (and the other way round).
+WALLET_DAILY_CHECKS = "3000"
+WALLET_CHECKS_PER_VISITOR = "10"
 # GITHUB_PAID_PLANS = "pro,micro,small,medium,large"
 
 # Who can claim. Keep the first two in step with src/config.ts.
 # The wallet being paid must hold at least this much ETH on Ethereum mainnet
-# (one mainnet read per claim, counted in ENS_DAILY_CHECKS). "0" turns it off.
+# (one mainnet read per claim, counted in WALLET_DAILY_CHECKS). "0" turns it off.
 MIN_MAINNET_BALANCE_ETH = "0.001"
 # GitHub and X accounts younger than this many days can't claim. "0" turns it
 # off. ENS names have no age check (see docs/backend.md).
@@ -55,12 +59,29 @@ MIN_ACCOUNT_AGE_DAYS = "30"
 BLOCKED_ASNS = "16509,14618,396982,8075,14061,16276,24940,63949,20473,31898,45102,51167,12876,9009,60068,212238,136787,36352,8100"
 # Refuse Tor exits (Cloudflare marks them with country "T1").
 BLOCK_TOR = "true"
-# Cloudflare Turnstile human check on the claim. With this "true" and either
-# key missing, claims stop with "human check not set up" until both are set
-# (see docs/deploy.md). Set "false" to run without the check.
+# Cloudflare Turnstile human check on the claim, and on X and ENS sign-in
+# (each X lookup costs money, each ENS check reads mainnet). GitHub sign-in
+# costs nothing per try and skips it. With this "true" and either key missing,
+# claims and X and ENS sign-in stop with "human check not set up" until both
+# are set (see docs/deploy.md). Set "false" to run without the check.
 REQUIRE_TURNSTILE = "true"
 # The widget's public site key, from Cloudflare dashboard > Turnstile.
 TURNSTILE_SITE_KEY = "0x4AAAAAAGsUxAUT9bYNUsUm"
+
+# What one payout may cost. A plain transfer uses 21,000 gas; smart wallets
+# need a little more. A recipient that needs more than MAX_PAYOUT_GAS (a
+# contract that burns gas when paid) is refused, and the claim is given back.
+# When Sepolia's fee per gas is above MAX_FEE_GWEI, payouts wait (the claim
+# is given back) instead of overpaying.
+MAX_PAYOUT_GAS = "60000"
+MAX_FEE_GWEI = "50"
+
+# Emergency stop. "true" turns off every sign-in and payout and shows a
+# "paused for maintenance" notice. Change it here and merge, or for a faster
+# stop set it in Cloudflare dashboard > Workers > cosmic-whale-faucet >
+# Settings > Variables (the next deploy puts this file's value back).
+FAUCET_PAUSED = "false"
+
 # Public Blockscout API the page's recent payouts are read from (no key).
 # BLOCKSCOUT_API_URL = "https://eth-sepolia.blockscout.com/api/v2"
 

@@ -80,7 +80,10 @@ export type ClaimOutcome =
   | 'name_lookup_busy'
   | 'network_blocked'
   | 'human_check_not_set_up'
-  | 'wallet_needs_mainnet_eth';
+  | 'wallet_needs_mainnet_eth'
+  | 'faucet_paused'
+  | 'recipient_needs_too_much_gas'
+  | 'network_fees_high';
 
 /** What the fake server does for an ENS sign-in. */
 export type EnsOutcome =
@@ -111,6 +114,8 @@ export interface FakeFaucetOptions {
   delayMs?: number;
   /** What the live numbers do. Defaults to 'ready'. */
   stats?: StatsOutcome;
+  /** The status says the faucet is paused (its kill switch). */
+  paused?: boolean;
 }
 
 const never = <T>() => new Promise<T>(() => {});
@@ -125,6 +130,7 @@ export function fakeFaucet({
   statusPending = false,
   isDemo = false,
   delayMs = 300,
+  paused = false,
   stats = 'ready',
 }: FakeFaucetOptions = {}): FaucetClient {
   let signedIn: Provider | null = initial;
@@ -133,7 +139,7 @@ export function fakeFaucet({
     status: () =>
       statusPending
         ? never()
-        : Promise.resolve({ providers, signedIn: signedIn ? { provider: signedIn } : null }),
+        : Promise.resolve({ providers, signedIn: signedIn ? { provider: signedIn } : null, paused }),
     // GitHub and X leave the page in real life; here the sign-in just works.
     startSignIn: async provider => {
       signedIn = provider;

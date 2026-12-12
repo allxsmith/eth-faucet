@@ -115,10 +115,16 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
             {notice.text}
           </Notification>
         )}
+        {status.paused && (
+          <Notification color="warning" isLight role="status">
+            The faucet is paused for maintenance, so sign-ins and claims are off. Please check back soon.
+          </Notification>
+        )}
         <SignInPanel
           client={client}
           providers={status.providers}
           signedIn={signedIn}
+          siteKey={siteKey}
           onChange={() => {
             setNotice(null);
             refresh();

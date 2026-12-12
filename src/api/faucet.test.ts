@@ -24,6 +24,22 @@ describe('createHttpFaucet', () => {
     expect(request).toHaveBeenCalledWith({ method: 'personal_sign', params: ['0x6869', '0xabc'] });
   });
 
+  it('sends the sign-in human check token with the ENS challenge', async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        bodies.push(JSON.parse(String(init.body)));
+        return Response.json(url.endsWith('/challenge') ? { message: 'hi' } : { ok: true });
+      })
+    );
+    const request = vi.fn(async ({ method }: { method: string }) =>
+      method === 'eth_requestAccounts' ? ['0xabc'] : '0xsig'
+    );
+    await createHttpFaucet('/api', () => ({ request })).signInWithEns('whale.eth', 'human-token');
+    expect(bodies[0]).toEqual({ name: 'whale.eth', address: '0xabc', turnstileToken: 'human-token' });
+  });
+
   it('says a wallet is needed when there is none', async () => {
     await expect(createHttpFaucet('/api', () => undefined).signInWithEns('whale.eth')).rejects.toThrow(
       /needs a browser wallet/
@@ -56,6 +72,9 @@ describe('createHttpFaucet', () => {
       wallet_needs_mainnet_eth: /a little ETH on Ethereum mainnet/,
       wallet_check_unavailable: /mainnet balance couldn.t be checked/,
       wallet_check_busy: /wallet checks are used up/,
+      faucet_paused: /paused for maintenance/,
+      recipient_needs_too_much_gas: /regular wallet address/,
+      network_fees_high: /fees are unusually high/,
     };
     for (const [code, text] of Object.entries(codes)) {
       vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: code }, { status: 429 })));
@@ -88,7 +107,7 @@ describe('createHttpFaucet', () => {
     expect(error.message).toMatch(/at least 0\.001 ETH on Ethereum mainnet/);
   });
 
-  it('passes on the Turnstile site key from the status', async () => {
+  it('passes on the Turnstile site key and the pause switch from the status', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => Response.json({ providers: ['github'], signedIn: null, turnstileSiteKey: '0xsite' }))
@@ -97,7 +116,13 @@ describe('createHttpFaucet', () => {
       providers: ['github'],
       signedIn: null,
       turnstileSiteKey: '0xsite',
+      paused: false,
     });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ providers: ['github'], signedIn: null, turnstileSiteKey: null, paused: true }))
+    );
+    await expect(createHttpFaucet('/api').status()).resolves.toMatchObject({ paused: true });
   });
 
   it('reads the live numbers, and fails cleanly on a bad answer', async () => {

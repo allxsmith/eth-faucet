@@ -3,11 +3,20 @@ name: Deploy to Cloudflare
 # Builds the site and worker on GitHub, then pushes them to Cloudflare with
 # Wrangler. Runs on every push to main, or by hand from the Actions tab.
 #
-# Needs two repository secrets (Settings > Secrets and variables > Actions):
+# Two jobs, so the Cloudflare token never sits next to the project's
+# dependencies:
+#   build   installs, checks, builds the site and bundles the worker. No secrets.
+#   deploy  takes those built files and uploads them. It installs none of the
+#           project's packages and runs none of their code; only the pinned
+#           Wrangler runs here.
+#
+# The deploy job uses the "production" environment (Settings > Environments),
+# which holds the two secrets and only lets main use them:
 #   CLOUDFLARE_API_TOKEN   API token, see docs/deploy.md for its permissions
 #   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account id
-# The worker's own secrets (hot wallet key, OAuth secrets, RPC URLs) are NOT
-# here: they live on the worker in Cloudflare and survive every deploy.
+# A workflow on any other branch can't read them. The worker's own secrets
+# (hot wallet key, OAuth secrets, RPC URLs) are NOT here: they live on the
+# worker in Cloudflare and survive every deploy.
 
 on:
   push:
@@ -26,7 +35,7 @@ env:
   WRANGLER_SEND_METRICS: "false"
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,13 +53,43 @@ jobs:
         run: npm run build
         env:
           VITE_FAUCET_API_URL: /api
+      - name: Bundle the worker (no upload)
+        run: |
+          npx --yes wrangler@${WRANGLER_VERSION} deploy --dry-run --outdir worker-dist
+          test -s worker-dist/index.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deploy-bundle
+          path: |
+            dist
+            worker-dist
+          retention-days: 1
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      # For wrangler.toml and the migrations only. Nothing from the repo is
+      # installed or run.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: deploy-bundle
+          path: .
       - name: Apply D1 migrations
         run: npx --yes wrangler@${WRANGLER_VERSION} d1 migrations apply cosmic-whale-faucet --remote
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Deploy the worker and site
-        run: npx --yes wrangler@${WRANGLER_VERSION} deploy
+        run: npx --yes wrangler@${WRANGLER_VERSION} deploy worker-dist/index.js --no-bundle
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
