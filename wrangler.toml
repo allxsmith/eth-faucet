@@ -18,16 +18,22 @@ run_worker_first = ["/api/*"]
 [vars]
 # Your site's public address, no trailing slash. OAuth callbacks go to
 # $SITE_URL/api/auth/github/callback and $SITE_URL/api/auth/x/callback.
-SITE_URL = "https://faucet.example.com"
+SITE_URL = "https://cosmicwhale.dev"
 DROP_ETH = "1"
 DAILY_CAP_ETH = "250"
 # GITHUB_PAID_PLANS = "pro,micro,small,medium,large"
 
+# cosmicwhale.dev is a Cloudflare zone in the same account. Custom Domain:
+# Cloudflare makes the DNS record and certificate on deploy.
+[[routes]]
+pattern = "cosmicwhale.dev"
+custom_domain = true
+
 [[d1_databases]]
 binding = "DB"
 database_name = "cosmic-whale-faucet"
-# Replace with the id that `npx wrangler d1 create cosmic-whale-faucet` prints.
-database_id = "00000000-0000-0000-0000-000000000000"
+# Created in the Cloudflare account on Dec 12, 2026 (location hint: eastern North America).
+database_id = "02b4e55d-bc0f-4745-a8e4-c4910d651e13"
 migrations_dir = "worker/migrations"
 
 [triggers]

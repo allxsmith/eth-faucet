@@ -93,11 +93,10 @@ Known gaps, fine for a start:
 
 ## Setup (all yours to do)
 
-1. **Cloudflare.** `npx wrangler login`, then
-   `npx wrangler d1 create cosmic-whale-faucet` and paste the id into
-   `wrangler.toml`. Apply the table:
-   `npx wrangler d1 migrations apply cosmic-whale-faucet --remote`.
-   Set `SITE_URL` in `wrangler.toml` to the real address.
+1. **Cloudflare.** Done for cosmicwhale.dev: the D1 database
+   `cosmic-whale-faucet` exists, its id and `SITE_URL` are in `wrangler.toml`,
+   and GitHub Actions applies migrations and deploys on every push to main.
+   See `docs/deploy.md` for the two GitHub secrets that workflow needs.
 2. **GitHub OAuth App** (Settings, Developer settings, OAuth Apps, not a
    GitHub App: GitHub App user tokens don't return `plan`). Callback URL:
    `$SITE_URL/api/auth/github/callback`. Free.
@@ -119,7 +118,8 @@ Known gaps, fine for a start:
      changing it resets every cooldown.
    - `FAUCET_PRIVATE_KEY`, `SEPOLIA_RPC_URL`, `MAINNET_RPC_URL`
    - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `X_CLIENT_ID`, `X_CLIENT_SECRET`
-7. **Build and deploy.** `VITE_FAUCET_API_URL=/api npm run build`, then
+7. **Build and deploy.** Push to main, or run "Deploy to Cloudflare" from the
+   Actions tab. By hand: `VITE_FAUCET_API_URL=/api npm run build`, then
    `npx wrangler deploy`.
 
 For local work, put the same names in `.dev.vars` (git ignores it), set
