@@ -142,10 +142,16 @@ describe('GitHub and X sign-in', () => {
     expect((await app.claim(WALLET)).status).toBe(200);
   });
 
-  it('lets a paid X account claim', async () => {
-    const app = setup({ xSubscription: 'Basic' });
+  it('lets an X Premium account claim', async () => {
+    const app = setup({ xSubscription: 'Premium' });
     expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
     expect((await app.claim(WALLET)).status).toBe(200);
+  });
+
+  it('turns away X Basic, which is paid but not Premium', async () => {
+    const app = setup({ xSubscription: 'Basic' });
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('not-paid');
+    expect((await app.claim(WALLET)).status).not.toBe(200);
   });
 
   it('turns away free accounts', async () => {

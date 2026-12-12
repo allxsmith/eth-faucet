@@ -12,11 +12,11 @@ interface SignInPanelProps {
 
 const BUTTONS: Record<Provider, { label: string; icon: string }> = {
   github: { label: 'GitHub Pro', icon: 'github' },
-  x: { label: 'Paid X', icon: 'x-twitter' },
+  x: { label: 'X Premium', icon: 'x-twitter' },
   ens: { label: 'ENS name', icon: 'ethereum' },
 };
 
-/** Step 1 of a claim: prove a paid GitHub or X account, or own a .eth name. */
+/** Step 1 of a claim: prove GitHub Pro or X Premium, or own a .eth name. */
 export function SignInPanel({ client, providers, signedIn, onChange, onError }: SignInPanelProps) {
   const [ensOpen, setEnsOpen] = useState(false);
   const [ensName, setEnsName] = useState('');

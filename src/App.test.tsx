@@ -54,7 +54,7 @@ describe('App', () => {
   it('offers GitHub, X and ENS sign-in, and keeps the claim shut until then', async () => {
     render(<App client={instantFaucet()} />);
     expect(await screen.findByRole('button', { name: /github pro/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /paid x/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /x premium/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /ens name/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /send me/i })).toBeDisabled();
     expect(screen.getByLabelText(/sepolia address or ens name/i)).toBeDisabled();

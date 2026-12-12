@@ -22,7 +22,7 @@ export function authNotice(search: string): AuthNotice | null {
       return { color: 'success', text: `Verified with your ${label(provider)} account. Now enter where to send the ETH.` };
     case 'not-paid':
       return provider === 'x'
-        ? { color: 'warning', text: 'That X account has no paid subscription, so it can’t claim.' }
+        ? { color: 'warning', text: 'That X account isn’t on X Premium, so it can’t claim.' }
         : { color: 'warning', text: 'That GitHub account isn’t on GitHub Pro, so it can’t claim.' };
     case 'cooldown': {
       const next = Number(params.get('next'));

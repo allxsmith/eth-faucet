@@ -39,7 +39,7 @@ type Story = StoryObj<typeof meta>;
 
 // Signed out and loading
 
-/** Before anyone signs in: pick GitHub Pro, paid X or a .eth name. */
+/** Before anyone signs in: pick GitHub Pro, X Premium or a .eth name. */
 export const SignedOut: Story = {};
 
 /** The page with no backend set up: sign-in is pretend and no ETH is sent. */

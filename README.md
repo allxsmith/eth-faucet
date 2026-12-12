@@ -5,8 +5,8 @@ A Sepolia ETH faucet whose every screen is built with
 After a claim, a one-time "built with bestax" modal points people at the
 library; later claims get a quieter notification.
 
-People claim 1 Sepolia ETH a day after proving a paid GitHub Pro or X
-account, or ownership of a .eth name. The faucet never stores a link between
+People claim 1 Sepolia ETH a day after proving GitHub Pro or X Premium,
+or ownership of a .eth name. The faucet never stores a link between
 the account and the wallet; see [the privacy notes](docs/backend.md#privacy).
 
 > **Status:** site and backend are built; nothing is deployed. Until the

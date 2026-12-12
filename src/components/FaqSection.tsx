@@ -27,7 +27,7 @@ export function FaqSection() {
           <Collapses.Collapse trigger="Why do I need a paid account or a .eth name?">
             <Content>
               Free accounts cost nothing to make by the thousand, so bots would
-              drain the faucet. GitHub Pro, a paid X subscription or a
+              drain the faucet. GitHub Pro, X Premium or a
               registered .eth name each cost real money, which keeps it fair.
               ENS subnames don't count, because they're free to make.
             </Content>
