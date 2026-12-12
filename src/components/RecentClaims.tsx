@@ -5,12 +5,24 @@ import {
   EmptyState,
   Section,
   Tag,
-  Title,
   type DataTableColumn,
 } from '@allxsmith/bestax-bulma';
+import type { RecentPayout } from '../api/faucet';
 import { LINKS } from '../config';
-import { recentClaims, type ClaimRow } from '../data/placeholder';
 import { shortAddress } from '../lib/address';
+import { timeAgo } from '../lib/timeAgo';
+import type { StatsState } from '../lib/useFaucetStats';
+import { SectionHeading, StatsUnavailable } from './LiveDataNote';
+
+/** A payout as the table shows it. */
+export interface ClaimRow {
+  id: string;
+  address: string;
+  amountEth: number;
+  when: string;
+  status: RecentPayout['status'];
+  txHash: string;
+}
 
 const columns: DataTableColumn<ClaimRow>[] = [
   {
@@ -35,8 +47,7 @@ const columns: DataTableColumn<ClaimRow>[] = [
   {
     id: 'when',
     header: 'When',
-    accessor: 'minutesAgo',
-    format: value => `${value} min ago`,
+    accessor: 'when',
   },
   {
     id: 'status',
@@ -60,33 +71,52 @@ const columns: DataTableColumn<ClaimRow>[] = [
 ];
 
 interface RecentClaimsProps {
-  /** The rows to show. Placeholder rows until the backend serves real ones. */
-  claims?: ClaimRow[];
+  stats: StatsState;
 }
 
-/** Section 6: the last 20 payouts. Placeholder rows for now. */
-export function RecentClaims({ claims = recentClaims }: RecentClaimsProps) {
+/**
+ * Section 6: the last 20 payouts, as anyone can see them on-chain. Only the
+ * recipient, amount and time: never which account claimed.
+ */
+export function RecentClaims({ stats }: RecentClaimsProps) {
+  const data = stats.status === 'ready' ? stats.data : null;
+  const rows: ClaimRow[] =
+    data?.recent?.map(payout => ({
+      id: payout.hash,
+      address: payout.to,
+      amountEth: payout.amountEth,
+      when: timeAgo(payout.timestamp, data.updatedAt),
+      status: payout.status,
+      txHash: payout.hash,
+    })) ?? [];
+  const unavailable = stats.status === 'error' || (data !== null && data.recent === null);
+
   return (
     <Section id="claims">
       <Container>
-        <Title as="h2" size="3">
-          Recent claims
-        </Title>
-        <DataTable<ClaimRow>
-          caption="The last 20 payouts"
-          columns={columns}
-          data={claims}
-          isStriped
-          isHoverable
-          isFullwidth
-          isResponsive
-          empty={
-            <EmptyState
-              title="No claims yet"
-              description="Be the first to claim."
-            />
-          }
-        />
+        <SectionHeading isDemo={stats.status === 'ready' && stats.isDemo}>Recent claims</SectionHeading>
+        {unavailable ? (
+          <StatsUnavailable>
+            The recent payouts couldn't load just now.{' '}
+            {data?.faucetAddress && (
+              <a href={LINKS.etherscanAddress(data.faucetAddress)} target="_blank" rel="noopener">
+                See them on Etherscan
+              </a>
+            )}
+          </StatsUnavailable>
+        ) : (
+          <DataTable<ClaimRow>
+            caption="The last 20 payouts, as the chain shows them"
+            columns={columns}
+            data={rows}
+            loading={stats.status === 'loading'}
+            isStriped
+            isHoverable
+            isFullwidth
+            isResponsive
+            empty={<EmptyState title="No claims yet" description="Be the first to claim." />}
+          />
+        )}
       </Container>
     </Section>
   );

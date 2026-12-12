@@ -34,7 +34,8 @@ export function PrivacySection() {
                   Both are deleted {SITE.cooldownHours} hours after the claim.
                 </li>
                 <li>
-                  Daily totals, like how many ENS claims there were today, with
+                  Daily totals, like how many ENS claims there were today, and
+                  hourly totals of payouts for the charts (kept about a month), with
                   nothing about who.
                 </li>
                 <li>

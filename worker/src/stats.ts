@@ -1,0 +1,247 @@
+import { createPublicClient, formatEther, getAddress, http, isAddress, type Address, type Hex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { sepolia } from 'viem/chains';
+import type { Env } from './env';
+import { PAYOUT_HISTORY_HOURS, utcDay, utcHour, type ClaimStore } from './store';
+
+/**
+ * The public numbers on the page: the faucet wallet's balance, what's left
+ * under today's caps, payout totals per hour, and the last payouts as anyone
+ * can see them on-chain. Nothing here is about who claimed: D1 gives counts,
+ * and the payouts come from the chain, where every send is public anyway.
+ */
+
+/** One payout from the faucet wallet, as the chain shows it. */
+export interface RecentPayout {
+  hash: Hex;
+  to: Address;
+  amountEth: number;
+  /** Unix seconds. */
+  timestamp: number;
+  status: 'confirmed' | 'pending';
+}
+
+export interface DayTotal {
+  /** UTC date, YYYY-MM-DD. */
+  day: string;
+  eth: number;
+}
+
+export interface HourCell {
+  /** 0 is Monday, 6 is Sunday (UTC). */
+  weekday: number;
+  /** 0 to 23, UTC. */
+  hour: number;
+  payouts: number;
+}
+
+/** What GET /api/stats answers. */
+export interface StatsBody {
+  /** Unix seconds when these numbers were read. */
+  updatedAt: number;
+  /** The faucet wallet's public address, or null if it couldn't be worked out. */
+  faucetAddress: Address | null;
+  /** The wallet's Sepolia balance, or null if the RPC didn't answer. */
+  balanceEth: number | null;
+  dropEth: number;
+  /** The rolling 24-hour cap for everyone together. */
+  last24h: { claims: number; claimedEth: number; capEth: number; leftEth: number };
+  /** ENS sign-ins' share of today's ETH (UTC day), or null when ENS sign-in is off. */
+  ensToday: { capEth: number; leftEth: number } | null;
+  /** ETH sent per UTC day, the last 30 days, oldest first, today last. */
+  daily: DayTotal[];
+  /** Payouts in the last 30 days by weekday and hour (UTC), all 168 cells. */
+  byHour: HourCell[];
+  /** The last payouts from the faucet wallet, newest first, or null if they couldn't be read. */
+  recent: RecentPayout[] | null;
+}
+
+/** Reads the chain for the stats. Swapped for a fake in tests. */
+export interface ChainReader {
+  /** The faucet wallet's public address, or null if the key isn't usable. */
+  faucetAddress(): Address | null;
+  balanceWei(address: Address): Promise<bigint>;
+  recentPayouts(address: Address, limit: number): Promise<RecentPayout[]>;
+}
+
+export const DEFAULT_BLOCKSCOUT_API_URL = 'https://eth-sepolia.blockscout.com/api/v2';
+export const RECENT_PAYOUTS = 20;
+export const CHART_DAYS = 30;
+const TIMEOUT_MS = 5000;
+const TX_HASH = /^0x[0-9a-fA-F]{64}$/;
+const WEI = /^\d{1,40}$/;
+
+function addressOf(value: unknown): Address | null {
+  const hash = value && typeof value === 'object' ? (value as { hash?: unknown }).hash : undefined;
+  return typeof hash === 'string' && isAddress(hash, { strict: false }) ? getAddress(hash) : null;
+}
+
+/**
+ * Turns Blockscout's list of an address's transactions
+ * (`/addresses/{address}/transactions?filter=from`) into payouts. Anything
+ * that isn't a plain ETH send from `from` with a well-formed hash, recipient,
+ * value and time is skipped, and failed sends are left out.
+ */
+export function parseBlockscoutPayouts(body: unknown, from: Address, limit = RECENT_PAYOUTS): RecentPayout[] {
+  const items = body && typeof body === 'object' ? (body as { items?: unknown }).items : undefined;
+  if (!Array.isArray(items)) throw new Error('unexpected_response');
+  const payouts: RecentPayout[] = [];
+  for (const item of items) {
+    if (payouts.length >= limit) break;
+    if (!item || typeof item !== 'object') continue;
+    const tx = item as Record<string, unknown>;
+    if (typeof tx.hash !== 'string' || !TX_HASH.test(tx.hash)) continue;
+    if (addressOf(tx.from) !== getAddress(from)) continue;
+    const to = addressOf(tx.to);
+    if (!to) continue;
+    if (typeof tx.value !== 'string' || !WEI.test(tx.value)) continue;
+    const wei = BigInt(tx.value);
+    if (wei <= 0n) continue;
+    if (tx.status === 'error' || tx.result === 'error') continue;
+    const time = typeof tx.timestamp === 'string' ? Date.parse(tx.timestamp) : Number.NaN;
+    if (!Number.isFinite(time)) continue;
+    payouts.push({
+      hash: tx.hash.toLowerCase() as Hex,
+      to,
+      amountEth: Number(formatEther(wei)),
+      timestamp: Math.floor(time / 1000),
+      status: tx.status === 'ok' || tx.result === 'success' ? 'confirmed' : 'pending',
+    });
+  }
+  return payouts;
+}
+
+/** The real reader: Sepolia RPC for the balance, Blockscout for the payouts. */
+export function createChainReader(env: Env, fetcher: typeof fetch = (...args) => fetch(...args)): ChainReader {
+  let address: Address | null | undefined;
+  const client = createPublicClient({
+    chain: sepolia,
+    transport: http(env.SEPOLIA_RPC_URL, { timeout: TIMEOUT_MS, retryCount: 1 }),
+  });
+  const base = (env.BLOCKSCOUT_API_URL?.trim() || DEFAULT_BLOCKSCOUT_API_URL).replace(/\/+$/, '');
+  return {
+    faucetAddress() {
+      if (address === undefined) {
+        // Only the public address is worked out and kept; the key isn't stored anywhere new.
+        try {
+          address = privateKeyToAccount(env.FAUCET_PRIVATE_KEY as Hex).address;
+        } catch {
+          address = null;
+        }
+      }
+      return address;
+    },
+    balanceWei: target => client.getBalance({ address: target }),
+    async recentPayouts(target, limit) {
+      const response = await fetcher(`${base}/addresses/${target}/transactions?filter=from`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!response.ok) throw new Error('unexpected_response');
+      return parseBlockscoutPayouts(await response.json(), target, limit);
+    },
+  };
+}
+
+export interface StatsLimits {
+  dropEth: number;
+  dailyCapEth: number;
+  maxClaims: number;
+  /** Claims per UTC day for ENS sign-ins, or null when ENS sign-in is off. */
+  ensMaxClaims: number | null;
+  windowSeconds: number;
+}
+
+/** Rounds away float dust from adding ETH amounts (0.1 + 0.2). */
+function eth(value: number): number {
+  return Math.round(value * 1e6) / 1e6;
+}
+
+function isoDay(day: number): string {
+  return new Date(day * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Totals per UTC day and per weekday-hour, from hourly rows. */
+export function chartData(rows: { hour: number; payouts: number; eth: number }[], now: number) {
+  const today = utcDay(now);
+  const firstDay = today - (CHART_DAYS - 1);
+  const daily: DayTotal[] = Array.from({ length: CHART_DAYS }, (_, i) => ({ day: isoDay(firstDay + i), eth: 0 }));
+  const byHour: HourCell[] = Array.from({ length: 7 * 24 }, (_, i) => ({
+    weekday: Math.floor(i / 24),
+    hour: i % 24,
+    payouts: 0,
+  }));
+  for (const row of rows) {
+    const day = Math.floor(row.hour / 24);
+    if (day < firstDay || day > today) continue;
+    daily[day - firstDay].eth += row.eth;
+    // getUTCDay() is 0 for Sunday; the chart starts on Monday.
+    const weekday = (new Date(row.hour * 3_600_000).getUTCDay() + 6) % 7;
+    byHour[weekday * 24 + (row.hour % 24)].payouts += row.payouts;
+  }
+  for (const total of daily) total.eth = eth(total.eth);
+  return { daily, byHour };
+}
+
+/**
+ * Gathers the stats. D1 answers the counts; the balance and the payouts come
+ * from the chain and are null when it doesn't answer (or `readChain` is
+ * false, when the day's read budget is spent), so a slow RPC or explorer never
+ * hides the rest. Failures are logged as fixed words only.
+ */
+export async function buildStats(
+  store: ClaimStore,
+  chain: ChainReader | undefined,
+  limits: StatsLimits,
+  now: number,
+  log: (event: 'stats_balance_failed' | 'stats_payouts_failed') => void,
+  readChain = true
+): Promise<StatsBody> {
+  const { dropEth, dailyCapEth, maxClaims, ensMaxClaims, windowSeconds } = limits;
+  const address = chain?.faucetAddress() ?? null;
+
+  const [claims, ensUsed, rows, balance, recent] = await Promise.all([
+    store.claimsInWindow(now, windowSeconds),
+    ensMaxClaims === null ? Promise.resolve(0) : store.count('ens_claims', utcDay(now)),
+    store.payoutsSince(utcHour(now) - PAYOUT_HISTORY_HOURS),
+    chain && address && readChain
+      ? chain.balanceWei(address).then(
+          wei => Number(formatEther(wei)),
+          () => {
+            log('stats_balance_failed');
+            return null;
+          }
+        )
+      : null,
+    chain && address && readChain
+      ? chain.recentPayouts(address, RECENT_PAYOUTS).catch(() => {
+          log('stats_payouts_failed');
+          return null;
+        })
+      : null,
+  ]);
+
+  const leftClaims = Math.max(0, maxClaims - claims);
+  return {
+    updatedAt: now,
+    faucetAddress: address,
+    balanceEth: balance,
+    dropEth,
+    last24h: {
+      claims,
+      claimedEth: eth(claims * dropEth),
+      capEth: dailyCapEth,
+      leftEth: eth(leftClaims * dropEth),
+    },
+    ensToday:
+      ensMaxClaims === null
+        ? null
+        : {
+            capEth: eth(ensMaxClaims * dropEth),
+            // Never more than what's left for everyone together.
+            leftEth: eth(Math.min(Math.max(0, ensMaxClaims - ensUsed), leftClaims) * dropEth),
+          },
+    ...chartData(rows, now),
+    recent,
+  };
+}

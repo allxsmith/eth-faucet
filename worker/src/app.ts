@@ -14,6 +14,7 @@ import {
   type Provider,
 } from './providers';
 import { looksLikeRecipient } from './recipient';
+import { buildStats, type ChainReader } from './stats';
 import { utcDay, type ClaimStore } from './store';
 
 /** One claim per account in any 24 hours. */
@@ -41,6 +42,10 @@ export type LogEvent =
   | 'x_budget'
   | 'ens_budget'
   | 'ens_cap'
+  | 'stats_failed'
+  | 'stats_budget'
+  | 'stats_balance_failed'
+  | 'stats_payouts_failed'
   | 'purged';
 
 export interface Deps {
@@ -48,10 +53,26 @@ export interface Deps {
   payout: Payout;
   /** Needed only when ENS sign-in is on (MAINNET_RPC_URL set). */
   ens?: EnsVerifier;
+  /** Reads the faucet's balance and recent payouts for /api/stats. Unset: both show as unavailable. */
+  chain?: ChainReader;
+  /** Edge cache for /api/stats (the Workers Cache API). Unset: no caching. */
+  cache?: CacheLike;
   now?: () => number;
   fetch?: typeof fetch;
   log?: (event: LogEvent) => void;
 }
+
+/** The two Cache API methods the stats route uses. */
+export interface CacheLike {
+  match(request: Request): Promise<Response | undefined>;
+  put(request: Request, response: Response): Promise<void>;
+}
+
+/**
+ * Seconds the public stats are cached for, at the edge and in browsers. Every
+ * miss reads D1, the RPC (Infura budget) and Blockscout, so keep it at a minute or more.
+ */
+export const STATS_MAX_AGE = 60;
 
 interface OAuthState {
   exp: number;
@@ -119,6 +140,7 @@ function numberSetting(value: string | undefined, fallback: number, allowZero = 
 export const DEFAULT_ENS_DAILY_CAP_ETH = 25;
 export const DEFAULT_X_DAILY_LOOKUPS = 500;
 export const DEFAULT_ENS_DAILY_CHECKS = 3000;
+export const DEFAULT_STATS_DAILY_READS = 2000;
 
 export function limits(env: Env) {
   const dropEth = numberSetting(env.DROP_ETH, 1);
@@ -133,6 +155,7 @@ export function limits(env: Env) {
     ensMaxClaims: Math.min(maxClaims, Math.floor(ensDailyCapEth / dropEth)),
     xDailyLookups: Math.floor(numberSetting(env.X_DAILY_LOOKUPS, DEFAULT_X_DAILY_LOOKUPS, true)),
     ensDailyChecks: Math.floor(numberSetting(env.ENS_DAILY_CHECKS, DEFAULT_ENS_DAILY_CHECKS, true)),
+    statsDailyReads: Math.floor(numberSetting(env.STATS_DAILY_READS, DEFAULT_STATS_DAILY_READS, true)),
   };
 }
 
@@ -220,6 +243,10 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     });
   }
 
+  if (path === '/api/stats' && request.method === 'GET') {
+    return publicStats(env, deps, now, log);
+  }
+
   if (path === '/api/claim' && request.method === 'POST') {
     return claim(request, env, deps, now, log);
   }
@@ -229,6 +256,58 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
   }
 
   return json({ error: 'not_found' }, 404);
+}
+
+/**
+ * The page's live numbers. Public and the same for everyone, so they're
+ * cached for a minute under one key (any query string is ignored), and a
+ * flood of requests costs one D1, RPC and Blockscout read a minute per
+ * Cloudflare location. No cookie is read or set.
+ */
+async function publicStats(env: Env, deps: Deps, now: number, log: (event: LogEvent) => void): Promise<Response> {
+  const key = new Request(`${siteUrl(env)}/api/stats`);
+  if (deps.cache) {
+    try {
+      const hit = await deps.cache.match(key);
+      if (hit) return hit;
+    } catch {
+      // A cache that doesn't answer only costs a fresh read.
+    }
+  }
+  const { dropEth, dailyCapEth, maxClaims, ensMaxClaims, statsDailyReads } = limits(env);
+  let body;
+  try {
+    // Every cache miss reads the RPC and Blockscout, and there's one cache
+    // per Cloudflare location, so a daily budget caps what the stats can cost.
+    const readChain = await deps.store.take('stats_reads', utcDay(now), statsDailyReads);
+    if (!readChain) log('stats_budget');
+    body = await buildStats(
+      deps.store,
+      deps.chain,
+      {
+        dropEth,
+        dailyCapEth,
+        maxClaims,
+        ensMaxClaims: isConfigured('ens', env) && deps.ens ? ensMaxClaims : null,
+        windowSeconds: WINDOW_SECONDS,
+      },
+      now,
+      log,
+      readChain
+    );
+  } catch {
+    log('stats_failed');
+    return json({ error: 'stats_unavailable' }, 503);
+  }
+  const response = json(body, 200, { 'Cache-Control': `public, max-age=${STATS_MAX_AGE}` });
+  if (deps.cache) {
+    try {
+      await deps.cache.put(key, response.clone());
+    } catch {
+      // Served uncached this time.
+    }
+  }
+  return response;
 }
 
 /** POSTs must come from the site itself, as JSON. Cookies are SameSite=Lax as well. */
@@ -504,6 +583,14 @@ async function claim(
   if (result.status === 'unknown') {
     log('payout_unconfirmed');
     return json({ error: 'payout_unconfirmed' }, 502, endSession);
+  }
+
+  // For the page's charts: one more payout this hour, a count with nothing
+  // about who. A failed write mustn't fail a claim that was paid.
+  try {
+    await deps.store.recordPayout(now, dropEth);
+  } catch {
+    // The chart misses one payout.
   }
 
   // The tx hash goes back to this browser only. It is not stored or logged.

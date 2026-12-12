@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createD1Store, utcDay } from '../src/store';
+import { createD1Store, PAYOUT_HISTORY_HOURS, utcDay, utcHour } from '../src/store';
 import { createTestDb } from './sqlite';
 
 const DAY = 86_400;
@@ -15,6 +15,33 @@ describe('createD1Store', () => {
     const { raw } = createTestDb();
     const columns = raw.prepare('PRAGMA table_info(daily_counts)').all().map(c => c.name);
     expect(columns).toEqual(['bucket', 'day', 'count']);
+  });
+
+  it('keeps hourly payout totals with nothing about a person in them', () => {
+    const { raw } = createTestDb();
+    const columns = raw.prepare('PRAGMA table_info(hourly_payouts)').all().map(c => c.name);
+    expect(columns).toEqual(['hour', 'payouts', 'eth']);
+  });
+
+  it('counts the claims inside the window, everyone together', async () => {
+    const store = createD1Store(createTestDb().db);
+    await store.reserve('a', 1000, DAY, 10);
+    await store.reserve('b', 5000, DAY, 10);
+    expect(await store.claimsInWindow(5000, DAY)).toBe(2);
+    expect(await store.claimsInWindow(1000 + DAY, DAY)).toBe(1);
+  });
+
+  it('adds payouts up per hour', async () => {
+    const store = createD1Store(createTestDb().db);
+    const hour = 500_000;
+    await store.recordPayout(hour * 3600 + 5, 1);
+    await store.recordPayout(hour * 3600 + 3599, 0.5);
+    await store.recordPayout((hour + 1) * 3600, 1);
+    expect(await store.payoutsSince(hour)).toEqual([
+      { hour, payouts: 2, eth: 1.5 },
+      { hour: hour + 1, payouts: 1, eth: 1 },
+    ]);
+    expect(await store.payoutsSince(hour + 1)).toEqual([{ hour: hour + 1, payouts: 1, eth: 1 }]);
   });
 
   it('allows one claim per fingerprint per 24 hours', async () => {
@@ -88,5 +115,20 @@ describe('createD1Store', () => {
     await store.take('x_lookups', utcDay(now), 10);
     await store.purge(now, DAY);
     expect(raw.prepare('SELECT day FROM daily_counts ORDER BY day').all()).toEqual([{ day: 199 }, { day: 200 }]);
+  });
+
+  it('purges hourly payout totals older than 31 days', async () => {
+    const { db, raw } = createTestDb();
+    const store = createD1Store(db);
+    const now = 200 * DAY + 5;
+    const hour = utcHour(now);
+    await store.recordPayout((hour - PAYOUT_HISTORY_HOURS - 1) * 3600, 1);
+    await store.recordPayout((hour - PAYOUT_HISTORY_HOURS) * 3600, 1);
+    await store.recordPayout(now, 1);
+    await store.purge(now, DAY);
+    expect(raw.prepare('SELECT hour FROM hourly_payouts ORDER BY hour').all()).toEqual([
+      { hour: hour - PAYOUT_HISTORY_HOURS },
+      { hour },
+    ]);
   });
 });

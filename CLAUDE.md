@@ -16,8 +16,9 @@ backend.
   talks to the backend; `createDemoFaucet()` is the stand-in for demo mode;
   stories use the fake in `src/stories/fakeFaucet.ts`.
 - `worker/`: Cloudflare Worker that serves `dist/` and `/api/*`: GitHub and X
-  OAuth, ENS (Sign-In with Ethereum) sign-in, the once-a-day check in D1, and
-  the payout with viem. Hourly cron purges old claim rows.
+  OAuth, ENS (Sign-In with Ethereum) sign-in, the once-a-day check in D1, the
+  payout with viem, and the cached public `/api/stats` behind the page's
+  numbers. Hourly cron purges old claim rows and counts.
 - `worker/migrations/`: D1 schema. `docs/backend.md` explains the claim flow
   and privacy design; `docs/deploy.md` lists every secret and setup step.
 - Every push to `main` deploys to production through
@@ -169,8 +170,8 @@ every backend change against this list.
 
 **Privacy promise**
 - D1 stores only `fingerprint` (HMAC of provider and account id) and
-  `claimed_at`, deleted after 24 hours, plus `daily_counts`, which holds
-  counts per day and nothing about who. Never add a column, log line, KV entry
+  `claimed_at`, deleted after 24 hours, plus `daily_counts` and
+  `hourly_payouts`, which hold counts per day or hour and nothing about who. Never add a column, log line, KV entry
   or analytics event that holds a wallet address, ENS name, username, email,
   signer or tx hash, or anything that links an account to a wallet.
 - Logs are the fixed words in `LogEvent` only. RPC errors can quote the

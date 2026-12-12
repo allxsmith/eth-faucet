@@ -44,6 +44,21 @@ export const DemoMode: Story = { args: { faucet: { isDemo: true, delayMs: 800 } 
 
 export const Mobile: Story = { globals: { viewport: { value: 'iphonex', isRotated: false } } };
 
+/** Before the live numbers answer: the stats, charts and table show as loading. */
+export const LiveNumbersLoading: Story = { args: { faucet: { stats: 'pending' } } };
+
+/** The live numbers couldn't load: each section says so, and the claim still works. */
+export const LiveNumbersUnavailable: Story = {
+  args: { faucet: { stats: 'error' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findAllByText(/couldn.t load/i)).toHaveLength(3);
+  },
+};
+
+/** A new faucet: nothing claimed yet. */
+export const NoClaimsYet: Story = { args: { faucet: { stats: 'empty' } } };
+
 // Signed in
 
 export const SignedInWithGitHub: Story = { args: { faucet: { signedIn: 'github' } } };
