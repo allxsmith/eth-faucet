@@ -51,4 +51,11 @@ export interface Env {
    * name and to check signatures. Leave unset to hide ENS sign-in.
    */
   MAINNET_RPC_URL?: string;
+  /**
+   * Secrets: a Cloudflare Access service token, sent with every RPC call so
+   * only this worker gets past the Access policy on a Cloudflare Ethereum
+   * Gateway hostname. Leave both unset for a plain RPC URL.
+   */
+  RPC_ACCESS_CLIENT_ID?: string;
+  RPC_ACCESS_CLIENT_SECRET?: string;
 }
