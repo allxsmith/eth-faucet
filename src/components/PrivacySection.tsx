@@ -16,7 +16,9 @@ export function PrivacySection() {
           We never store a link between your GitHub, X or ENS account and the
           wallet you claim to. To enforce one claim a day we keep a one-way
           fingerprint of the account and the time, and delete it after{' '}
-          {SITE.cooldownHours} hours.
+          {SITE.cooldownHours} hours. Separately, and only for the rest of the
+          day, we keep a one-way hash of the wallet that got ETH, with no time
+          and nothing that ties it to the account.
         </Message>
         <Columns>
           <Column>
@@ -48,11 +50,30 @@ export function PrivacySection() {
                   so one visitor can't use up the day for everyone. The hash
                   changes every day and isn't tied to your account or wallet.
                 </li>
+                <li>
+                  Until the day ends (UTC), a keyed hash of each wallet that
+                  got ETH, so a wallet is paid once a day. It holds only the
+                  day: no time, account or fingerprint, so it can't be matched
+                  to a claim. The hashes change every day.
+                </li>
+                <li>
+                  Until the day ends, a keyed hash of each ENS signing request
+                  that was used, so a copy can't be used again.
+                </li>
+                <li>
+                  In your own browser, for {SITE.cooldownHours} hours after a
+                  claim, a signed cookie and a localStorage entry that say only
+                  when that time runs out, so the same browser can't claim
+                  again straight away. They hold no account, wallet or IP.
+                </li>
                 <li>The IP address itself isn't kept.</li>
               </ul>
               <h3>What we don't keep</h3>
               <ul>
-                <li>Your wallet address, ENS recipient or transaction hash.</li>
+                <li>
+                  Your wallet address, ENS recipient or transaction hash. (Only
+                  the day's keyed hash of the wallet, as above.)
+                </li>
                 <li>
                   Your username, email, account id, ENS name or the wallet you
                   signed with.
@@ -84,6 +105,30 @@ export function PrivacySection() {
                   ENS: that the wallet you sign with owns the .eth name on
                   Ethereum mainnet. Signing is free and sends nothing.
                 </li>
+                <li>
+                  GitHub and X: when the account was made, from the same
+                  lookup. Accounts younger than {SITE.minAccountAgeDays} days
+                  can't claim. The date isn't kept.
+                </li>
+                <li>
+                  The wallet you claim to: that it holds at least{' '}
+                  {SITE.minMainnetBalanceEth} ETH on Ethereum mainnet, read
+                  through our RPC provider (Infura), which sees the address as it
+                  does for the payout. Nothing is spent, and the balance isn't
+                  kept.
+                </li>
+                <li>
+                  Your network: Cloudflare tells our server which network your
+                  connection belongs to, and whether it's a Tor exit. Claims from
+                  cloud servers, some VPN providers and Tor are refused. This is
+                  read and dropped, never kept.
+                </li>
+                <li>
+                  A human check from Cloudflare Turnstile on the claim button.
+                  Cloudflare runs it in your browser under its own privacy
+                  policy; we send Cloudflare only the check's one-time answer,
+                  not your IP.
+                </li>
               </ul>
             </Content>
           </Column>
@@ -108,7 +153,7 @@ export function PrivacySection() {
                 <li>
                   Anyone holding the server's secret could check whether a
                   particular account claimed in the last {SITE.cooldownHours}{' '}
-                  hours.
+                  hours, or whether a particular wallet claimed today.
                 </li>
                 <li>
                   ENS ownership is public. If you claim to the same wallet that

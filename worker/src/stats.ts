@@ -253,8 +253,11 @@ export async function buildStats(
   };
 }
 
-/** The faucet's balance in ETH: a fresh RPC read if it's this request's turn, else the last one saved. */
-async function readBalance(
+/**
+ * The faucet's balance in ETH: a fresh RPC read if it's this request's turn,
+ * else the last one saved. Null when it isn't known. Never throws.
+ */
+export async function readBalance(
   store: ClaimStore,
   chain: ChainReader,
   address: Address,

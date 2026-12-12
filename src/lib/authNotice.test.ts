@@ -34,6 +34,26 @@ describe('authNotice', () => {
     expect(notice?.text).toMatch(/try again tomorrow/);
   });
 
+  it('says sign-in is paused while the faucet is empty', () => {
+    const notice = authNotice('?auth=empty&provider=x');
+    expect(notice?.color).toBe('warning');
+    expect(notice?.text).toMatch(/out of Sepolia ETH right now, so sign-in is paused/);
+  });
+
+  it('says this browser already claimed, and when it can again', () => {
+    const notice = authNotice('?auth=browser&provider=x&next=1800086400');
+    expect(notice?.color).toBe('warning');
+    expect(notice?.text).toMatch(/This browser already claimed in the last 24 hours\. It can claim again after/);
+    expect(authNotice('?auth=browser&provider=x')?.text).toBe('This browser already claimed in the last 24 hours.');
+  });
+
+  it('turns away VPNs, Tor, cloud servers and new accounts', () => {
+    expect(authNotice('?auth=network&provider=x')?.text).toMatch(/VPNs, Tor and cloud servers/);
+    expect(authNotice('?auth=too-new&provider=github')?.text).toBe(
+      "That GitHub Pro account is less than 30 days old, so it can't claim yet."
+    );
+  });
+
   it('ignores pages with no sign-in status', () => {
     expect(authNotice('')).toBeNull();
     expect(authNotice('?utm_source=x')).toBeNull();

@@ -44,6 +44,18 @@ describe('createHttpFaucet', () => {
       ens_busy: /GitHub Pro and X Premium still work/,
       rate_limited: /wait a minute/,
       payout_unconfirmed: /claim stays used so nobody is paid twice/,
+      faucet_empty: /out of Sepolia ETH right now/,
+      wallet_cooldown: /one payout per day/,
+      browser_cooldown: /This browser already claimed/,
+      name_lookup_busy: /paste the 0x address/,
+      bad_recipient: /looked up on Ethereum mainnet/,
+      network_blocked: /VPNs, Tor and cloud servers/,
+      human_check_failed: /human check didn.t pass/,
+      human_check_unavailable: /human check couldn.t be confirmed/,
+      human_check_not_set_up: /human check is being set up/,
+      wallet_needs_mainnet_eth: /a little ETH on Ethereum mainnet/,
+      wallet_check_unavailable: /mainnet balance couldn.t be checked/,
+      wallet_check_busy: /wallet checks are used up/,
     };
     for (const [code, text] of Object.entries(codes)) {
       vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: code }, { status: 429 })));
@@ -51,6 +63,41 @@ describe('createHttpFaucet', () => {
       expect(error.code).toBe(code);
       expect(error.message).toMatch(text);
     }
+  });
+
+  it('sends the human check token with the claim, and keeps the cooldown time', async () => {
+    const calls: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        calls.push(JSON.parse(String(init.body)));
+        return Response.json({ error: 'browser_cooldown', nextClaimAt: 1_800_086_400 }, { status: 429 });
+      })
+    );
+    const error = await createHttpFaucet('/api').claim('0x1', 'token-1').catch(e => e);
+    expect(calls).toEqual([{ recipient: '0x1', turnstileToken: 'token-1' }]);
+    expect(error.nextClaimAt).toBe(1_800_086_400);
+  });
+
+  it('names the mainnet balance a wallet needs', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ error: 'wallet_needs_mainnet_eth', minMainnetEth: 0.001 }, { status: 403 }))
+    );
+    const error = await createHttpFaucet('/api').claim('0x1').catch(e => e);
+    expect(error.message).toMatch(/at least 0\.001 ETH on Ethereum mainnet/);
+  });
+
+  it('passes on the Turnstile site key from the status', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ providers: ['github'], signedIn: null, turnstileSiteKey: '0xsite' }))
+    );
+    await expect(createHttpFaucet('/api').status()).resolves.toEqual({
+      providers: ['github'],
+      signedIn: null,
+      turnstileSiteKey: '0xsite',
+    });
   });
 
   it('reads the live numbers, and fails cleanly on a bad answer', async () => {

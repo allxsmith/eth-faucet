@@ -61,6 +61,20 @@ They stay across deploys. Until they're set the page loads but claims fail.
 | `MAINNET_RPC_URL` | Mainnet RPC endpoint (Infura, below), ENS reads only. Unset hides ENS sign-in |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub OAuth App, callback `https://cosmicwhale.dev/api/auth/github/callback` |
 | `X_CLIENT_ID`, `X_CLIENT_SECRET` | X OAuth 2.0 Web App, callback `https://cosmicwhale.dev/api/auth/x/callback`. Unset hides X sign-in |
+| `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile secret key (below). With `REQUIRE_TURNSTILE="true"`, claims pause until it and the site key are set |
+
+### Turnstile (the human check on claims)
+
+1. Cloudflare dashboard > Turnstile > Add widget. Name it, add the hostname
+   `cosmicwhale.dev`, widget mode Managed, no pre-clearance. Create.
+2. Copy the **site key** (public) into `wrangler.toml` under `[vars]` as
+   `TURNSTILE_SITE_KEY = "…"` and merge that change, or add it as a plain-text
+   variable on the worker.
+3. Copy the **secret key** into the worker secret `TURNSTILE_SECRET_KEY`
+   (`npx wrangler secret put TURNSTILE_SECRET_KEY`, or the dashboard as above).
+
+Until both are set, claims answer "human check not set up". To run without
+the check, set `REQUIRE_TURNSTILE = "false"` in `wrangler.toml`.
 
 ## Nothing to run yourself
 

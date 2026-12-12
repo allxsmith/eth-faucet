@@ -6,6 +6,7 @@ import '@allxsmith/bestax-bulma/bestax.css';
 import '@fortawesome/fontawesome-free/css/all.min.css';
 import '../src/index.css';
 import { SiteTheme } from '../src/components/SiteTheme';
+import { clearClaimed } from '../src/lib/claimedStamp';
 import type { ColorMode } from '../src/lib/theme';
 
 const preview: Preview = {
@@ -24,6 +25,11 @@ const preview: Preview = {
     },
   },
   initialGlobals: { theme: 'dark' },
+  // A claim in one story marks the browser for 24 hours (localStorage); start
+  // every story without that mark.
+  beforeEach: () => {
+    clearClaimed();
+  },
   decorators: [
     (Story, context) => {
       const mode: ColorMode = context.globals.theme === 'light' ? 'light' : 'dark';

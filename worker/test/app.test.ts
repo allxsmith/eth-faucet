@@ -11,10 +11,15 @@ import { createTestDb } from './sqlite';
 
 const SITE = 'https://faucet.example.com';
 const WALLET = '0x1234567890abcdef1234567890ABCDEF12345678';
+const WALLET_2 = '0x2222222222222222222222222222222222222222';
+/** Where the fake resolver sends every .eth name. */
+const NAME_WALLET = '0x3333333333333333333333333333333333333333';
 const TX = `0x${'ab'.repeat(32)}` as const;
 const GITHUB_ID = 583231;
 const X_ID = '1849234';
 const IP = '203.0.113.7';
+/** The 24-hour "this browser claimed" cookie. Tests drop it to stand for another person's browser. */
+const CLAIMED = '__Host-cwf_claimed';
 
 /** A rate limiter that lets `allowed` requests through per key, and remembers the keys. */
 function fakeLimiter(allowed: number): RateLimitLike & { keys: string[] } {
@@ -59,8 +64,21 @@ function setup(options: {
   const logs: LogEvent[] = [];
   const sent: { to: string; wei: bigint }[] = [];
   const resolved: string[] = [];
+  const siteverifyBodies: string[] = [];
+  const mainnetReads: string[] = [];
   /** How the next payouts go. Tests may change it. */
-  const state = { payout: options.payout ?? 'sent', ip: IP };
+  const state = {
+    payout: options.payout ?? 'sent',
+    ip: IP,
+    /** Cloudflare's request.cf for the next requests (network number, country). */
+    cf: undefined as { asn?: number; country?: string } | undefined,
+    /** The receiving wallet's mainnet balance, or 'throws' for a failed read. */
+    mainnetWei: 10n ** 18n as bigint | 'throws',
+    /** When the GitHub and X accounts were made (ISO), or undefined to leave it out. */
+    createdAt: '2015-01-01T00:00:00Z' as string | undefined,
+    /** What Cloudflare's siteverify answers. */
+    siteverify: { status: 200, hostname: 'faucet.example.com', action: 'claim' },
+  };
   const providerFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('access_token') || url.includes('oauth2/token')) {
@@ -69,17 +87,39 @@ function setup(options: {
       return Response.json({ access_token: 'provider-token' });
     }
     if (url === 'https://api.github.com/user') {
-      return Response.json({ id: GITHUB_ID, login: 'whalefan', plan: { name: options.githubPlan ?? 'pro' } });
+      return Response.json({
+        id: GITHUB_ID,
+        login: 'whalefan',
+        plan: { name: options.githubPlan ?? 'pro' },
+        created_at: state.createdAt,
+      });
     }
     if (url.startsWith('https://api.x.com/2/users/me')) {
-      return Response.json({ data: { id: X_ID, username: 'whalefan', subscription_type: options.xSubscription ?? 'Premium' } });
+      return Response.json({
+        data: {
+          id: X_ID,
+          username: 'whalefan',
+          subscription_type: options.xSubscription ?? 'Premium',
+          created_at: state.createdAt,
+        },
+      });
+    }
+    if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+      siteverifyBodies.push(String(init?.body));
+      const token = new URLSearchParams(String(init?.body)).get('response');
+      if (state.siteverify.status !== 200) return new Response('down', { status: state.siteverify.status });
+      return Response.json({
+        success: token === 'human-token',
+        hostname: state.siteverify.hostname,
+        action: state.siteverify.action,
+      });
     }
     return new Response('nope', { status: 404 });
   }) as unknown as typeof fetch;
   const payout: Payout = {
     resolve: async recipient => {
       resolved.push(recipient);
-      return recipient.endsWith('.eth') ? (WALLET as Address) : (recipient as Address);
+      return recipient.endsWith('.eth') ? (NAME_WALLET as Address) : (recipient as Address);
     },
     send: async (to, wei) => {
       if (state.payout === 'throws') throw new Error(`insufficient funds for transfer to ${to}`);
@@ -87,6 +127,12 @@ function setup(options: {
       if (state.payout === 'unknown') return { status: 'unknown' };
       sent.push({ to, wei });
       return { status: 'sent', hash: TX };
+    },
+    mainnetBalanceWei: async address => {
+      mainnetReads.push(address);
+      if (env.MAINNET_RPC_URL === undefined) return null;
+      if (state.mainnetWei === 'throws') throw new Error(`rpc down for ${address}`);
+      return state.mainnetWei;
     },
   };
   const ens: EnsVerifier = {
@@ -110,7 +156,9 @@ function setup(options: {
     const headers = new Headers(init.headers);
     headers.set('CF-Connecting-IP', state.ip);
     if (jar.size) headers.set('Cookie', [...jar].map(([k, v]) => `${k}=${v}`).join('; '));
-    const response = await handle(new Request(`${SITE}${path}`, { ...init, headers }), env, deps);
+    const req = new Request(`${SITE}${path}`, { ...init, headers });
+    if (state.cf) Object.defineProperty(req, 'cf', { value: state.cf });
+    const response = await handle(req, env, deps);
     for (const value of response.headers.getSetCookie()) {
       const [pair] = value.split(';');
       const [name, ...rest] = pair.split('=');
@@ -145,7 +193,7 @@ function setup(options: {
     ).length;
 
   return {
-    env, raw, logs, sent, resolved, jar, state, request, signIn, claim, postJson, xLookups,
+    env, raw, deps, logs, sent, resolved, siteverifyBodies, mainnetReads, jar, state, request, signIn, claim, postJson, xLookups,
     advance: (seconds: number) => (clock += seconds * 1000),
   };
 }
@@ -170,6 +218,8 @@ describe('GitHub and X sign-in', () => {
     // The session ends with the claim.
     expect(app.jar.has('__Host-cwf_session')).toBe(false);
 
+    // Even from another browser, the account itself is refused for 24 hours.
+    app.jar.delete(CLAIMED);
     const again = await app.signIn('github');
     expect(again.searchParams.get('auth')).toBe('cooldown');
     expect(Number(again.searchParams.get('next'))).toBe(1_800_000_000 + 86_400);
@@ -242,9 +292,15 @@ describe('claims', () => {
       expect(app.raw.prepare('SELECT COUNT(*) AS n FROM claims').get()).toEqual({ n: 1 });
       expect(app.jar.has('__Host-cwf_session')).toBe(false);
       expect(app.logs).toContain('payout_unconfirmed');
-      // Signing in again finds the claim in place.
+      // The wallet mark stays too, as does the browser's.
+      expect(app.raw.prepare('SELECT COUNT(*) AS n FROM daily_marks').get()).toEqual({ n: 1 });
+      expect(app.jar.has(CLAIMED)).toBe(true);
+      // Signing in again from another browser finds the claim in place.
+      app.jar.delete(CLAIMED);
       app.state.payout = 'sent';
       expect((await app.signIn('github')).searchParams.get('auth')).toBe('cooldown');
+      await app.signIn('x');
+      expect(await (await app.claim(WALLET)).json()).toEqual({ error: 'wallet_cooldown' });
       expect(app.sent).toEqual([]);
     });
   }
@@ -253,10 +309,304 @@ describe('claims', () => {
     const app = setup({ env: { DROP_ETH: '1', DAILY_CAP_ETH: '1' } });
     await app.signIn('github');
     expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.delete(CLAIMED);
     await app.signIn('x');
-    const capped = await app.claim(WALLET);
+    // Another browser, wallet and connection, so only the cap stops it.
+    app.state.ip = '198.51.100.9';
+    const capped = await app.claim(WALLET_2);
     expect(capped.status).toBe(429);
     expect(await capped.json()).toEqual({ error: 'daily_cap' });
+  });
+
+  it('pays a wallet once a day, whatever account claims for it', async () => {
+    const app = setup();
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.delete(CLAIMED);
+    await app.signIn('x');
+    app.state.ip = '198.51.100.9';
+    // The same wallet in another letter case is the same wallet.
+    const again = await app.claim(WALLET.toLowerCase());
+    expect(again.status).toBe(429);
+    expect(await again.json()).toEqual({ error: 'wallet_cooldown' });
+    expect(app.logs).toContain('wallet_cooldown');
+    // Nothing was used up: the X session can still claim to another wallet.
+    expect((await app.claim(WALLET_2)).status).toBe(200);
+    expect(app.sent.map(send => send.to)).toEqual([WALLET, WALLET_2]);
+    // The next UTC day the first wallet can get ETH again.
+    app.advance(86_400);
+    app.state.ip = '198.51.100.30';
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+  });
+
+  it('has no per-connection payout limit, so people on one shared IP can each claim', async () => {
+    const app = setup();
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    // Another person on the same address (a carrier, an office), with their
+    // own browser, account and wallet.
+    app.jar.delete(CLAIMED);
+    await app.signIn('x');
+    expect((await app.claim(WALLET_2)).status).toBe(200);
+    expect(app.sent.map(send => send.to)).toEqual([WALLET, WALLET_2]);
+  });
+
+  it('marks the browser for 24 hours after a claim, with only a signed end time in the cookie', async () => {
+    const app = setup();
+    await app.signIn('github');
+    const paid = await app.claim(WALLET);
+    const set = paid.headers.getSetCookie().find(value => value.startsWith(`${CLAIMED}=`))!;
+    expect(set).toMatch(/Max-Age=86400; HttpOnly; Secure; SameSite=Lax/);
+    const [body] = app.jar.get(CLAIMED)!.split('.');
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    expect(payload).toEqual({ exp: 1_800_000_000 + 86_400, kind: 'claimed' });
+
+    // Another account in the same browser is sent back before X is asked
+    // (no billed lookup), and an ENS sign-in stops before the wallet signs.
+    const start = await app.request('/api/auth/x/start');
+    const back = new URL(start.headers.get('Location')!);
+    expect(back.origin).toBe(SITE);
+    expect(back.searchParams.get('auth')).toBe('browser');
+    expect(back.searchParams.get('next')).toBe(String(1_800_000_000 + 86_400));
+    expect(app.xLookups()).toBe(0);
+    const challenge = await app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: WALLET });
+    expect(challenge.status).toBe(429);
+    expect(await challenge.json()).toEqual({ error: 'browser_cooldown', nextClaimAt: 1_800_000_000 + 86_400 });
+
+    // A session opened before the cookie came back is turned away at the claim.
+    const cookie = app.jar.get(CLAIMED)!;
+    app.jar.delete(CLAIMED);
+    await app.signIn('x');
+    app.jar.set(CLAIMED, cookie);
+    app.state.ip = '198.51.100.9';
+    const again = await app.claim(WALLET_2);
+    expect(again.status).toBe(429);
+    expect(await again.json()).toEqual({ error: 'browser_cooldown', nextClaimAt: 1_800_000_000 + 86_400 });
+    expect(app.logs).toContain('browser_cooldown');
+    expect(app.sent).toHaveLength(1);
+    // It's a hint only: without it, the server-side checks still decide.
+    app.jar.delete(CLAIMED);
+    expect((await app.claim(WALLET_2)).status).toBe(200);
+  });
+
+  it("never takes another signed cookie's token as a claim session", async () => {
+    const app = setup();
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    // The claimed mark is signed with the same secret, but it isn't a session.
+    app.jar.set('__Host-cwf_session', app.jar.get(CLAIMED)!);
+    app.jar.delete(CLAIMED);
+    app.state.ip = '198.51.100.9';
+    const forged = await app.claim(WALLET_2);
+    expect(forged.status).toBe(401);
+    expect(await forged.json()).toEqual({ error: 'not_signed_in' });
+    expect(app.sent).toHaveLength(1);
+  });
+
+  it('gives back what a claim took when a store write fails partway', async () => {
+    const app = setup();
+    await app.signIn('github');
+    const reserve = app.deps.store.reserve;
+    app.deps.store.reserve = async () => {
+      throw new Error('D1 down');
+    };
+    await expect(app.claim(WALLET)).rejects.toThrow('D1 down');
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM daily_marks').get()).toEqual({ n: 0 });
+    app.deps.store.reserve = reserve;
+    expect((await app.claim(WALLET)).status).toBe(200);
+  });
+
+  it('refuses a recipient the resolver turns into something that is not an address', async () => {
+    const app = setup();
+    await app.signIn('github');
+    app.deps.payout.resolve = async () => 'not-an-address' as Address;
+    expect((await app.claim('whale.eth')).status).toBe(400);
+    expect(app.sent).toEqual([]);
+  });
+
+  it('refuses the zero address', async () => {
+    const app = setup();
+    await app.signIn('github');
+    const zero = await app.claim(`0x${'0'.repeat(40)}`);
+    expect(zero.status).toBe(400);
+    expect(app.sent).toEqual([]);
+  });
+
+  it('looks up a recipient name only within the ENS check budget, and only with mainnet set up', async () => {
+    const app = setup({ env: { ENS_DAILY_CHECKS: '0' } });
+    await app.signIn('github');
+    const busy = await app.claim('whale.eth');
+    expect(busy.status).toBe(429);
+    expect(await busy.json()).toEqual({ error: 'name_lookup_busy' });
+    expect(app.resolved).toEqual([]);
+    expect((await app.claim(WALLET)).status).toBe(200);
+
+    const noMainnet = setup({ env: { MAINNET_RPC_URL: undefined } });
+    await noMainnet.signIn('github');
+    expect((await noMainnet.claim('whale.eth')).status).toBe(400);
+    expect(noMainnet.resolved).toEqual([]);
+  });
+});
+
+describe('an empty faucet', () => {
+  /** A chain reader whose balance the test sets, in wei. */
+  function chainWith(balance: { wei: bigint }) {
+    return fakeChain({ balanceWei: async () => balance.wei });
+  }
+
+  it('pauses sign-in, so no X lookup is billed, until the wallet is topped up', async () => {
+    const balance = { wei: 0n };
+    const app = setup({ ensOwner: owner.address, chain: chainWith(balance) });
+    const back = await app.signIn('x');
+    expect(back.searchParams.get('auth')).toBe('empty');
+    expect(app.xLookups()).toBe(0);
+    expect(app.logs).toContain('faucet_empty');
+    const challenge = await app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address });
+    expect(challenge.status).toBe(503);
+    expect(await challenge.json()).toEqual({ error: 'faucet_empty' });
+
+    // A top-up shows once the shared balance read comes round again.
+    balance.wei = 5n * 10n ** 18n;
+    app.advance(300);
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    expect((await app.claim(WALLET)).status).toBe(200);
+  });
+
+  it('refuses a claim when the wallet ran dry after sign-in, and uses nothing up', async () => {
+    const balance = { wei: 2n * 10n ** 18n };
+    const app = setup({ chain: chainWith(balance) });
+    expect((await app.signIn('github')).searchParams.get('auth')).toBe('ok');
+    balance.wei = 10n ** 17n;
+    app.advance(300);
+    const refused = await app.claim(WALLET);
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toEqual({ error: 'faucet_empty' });
+    expect(app.sent).toEqual([]);
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM claims').get()).toEqual({ n: 0 });
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM daily_marks').get()).toEqual({ n: 0 });
+  });
+});
+
+describe('who can claim', () => {
+  const BLOCKING = { BLOCKED_ASNS: '14061, 16509', BLOCK_TOR: 'true' };
+
+  it('turns away cloud hosts, VPN networks and Tor before any lookup', async () => {
+    const app = setup({ ensOwner: owner.address, env: BLOCKING });
+    await app.signIn('github');
+    app.state.cf = { asn: 14061, country: 'US' };
+    const start = await app.request('/api/auth/x/start');
+    expect(new URL(start.headers.get('Location')!).searchParams.get('auth')).toBe('network');
+    expect(app.xLookups()).toBe(0);
+    const challenge = await app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address });
+    expect(challenge.status).toBe(403);
+    // A session opened from another network can't be used from this one.
+    const claim = await app.claim(WALLET);
+    expect(claim.status).toBe(403);
+    expect(await claim.json()).toEqual({ error: 'network_blocked' });
+    app.state.cf = { asn: 7922, country: 'T1' };
+    expect((await app.claim(WALLET)).status).toBe(403);
+    // A home connection is fine. The network number is never stored or logged.
+    app.state.cf = { asn: 7922, country: 'US' };
+    expect((await app.claim(WALLET)).status).toBe(200);
+    expect(app.logs).toContain('network_blocked');
+    expect(JSON.stringify(app.raw.prepare('SELECT * FROM daily_marks').all())).not.toMatch(/7922|14061/);
+  });
+
+  it('refuses GitHub and X accounts younger than the minimum age', async () => {
+    const app = setup({ env: { MIN_ACCOUNT_AGE_DAYS: '30' } });
+    app.state.createdAt = new Date((1_800_000_000 - 29 * 86_400) * 1000).toISOString();
+    expect((await app.signIn('github')).searchParams.get('auth')).toBe('too-new');
+    expect(app.jar.has('__Host-cwf_session')).toBe(false);
+    // An account whose age X leaves out counts as too new.
+    app.state.createdAt = undefined;
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('too-new');
+    expect(app.logs).toContain('account_too_new');
+    app.state.createdAt = new Date((1_800_000_000 - 31 * 86_400) * 1000).toISOString();
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    // The age rides on the same X lookup: one billed read per sign-in.
+    expect(app.xLookups()).toBe(2);
+  });
+
+  it('pauses claims clearly while the human check is asked for but not set up', async () => {
+    const app = setup({ env: { REQUIRE_TURNSTILE: 'true' } });
+    const status = await (await app.request('/api/status')).json();
+    expect(status).toMatchObject({ humanCheck: 'missing', turnstileSiteKey: null });
+    await app.signIn('github');
+    const claim = await app.claim(WALLET);
+    expect(claim.status).toBe(503);
+    expect(await claim.json()).toEqual({ error: 'human_check_not_set_up' });
+    expect(app.logs).toContain('human_check_missing');
+    expect(app.sent).toEqual([]);
+  });
+
+  it('checks the Turnstile token with Cloudflare, for this site and the claim action', async () => {
+    const app = setup({
+      env: { REQUIRE_TURNSTILE: 'true', TURNSTILE_SITE_KEY: 'site-key', TURNSTILE_SECRET_KEY: 'turnstile-secret' },
+    });
+    const status = await (await app.request('/api/status')).json();
+    expect(status).toMatchObject({ humanCheck: 'on', turnstileSiteKey: 'site-key' });
+    await app.signIn('github');
+    const send = (token?: string) => app.postJson('/api/claim', { recipient: WALLET, turnstileToken: token });
+
+    expect(await (await send()).json()).toEqual({ error: 'human_check_failed' });
+    expect(await (await send('robot')).json()).toEqual({ error: 'human_check_failed' });
+    app.state.siteverify = { status: 200, hostname: 'evil.example', action: 'claim' };
+    expect((await send('human-token')).status).toBe(403);
+    app.state.siteverify = { status: 503, hostname: 'faucet.example.com', action: 'claim' };
+    const down = await send('human-token');
+    expect(down.status).toBe(502);
+    expect(await down.json()).toEqual({ error: 'human_check_unavailable' });
+    expect(app.resolved).toEqual([]);
+
+    app.state.siteverify = { status: 200, hostname: 'faucet.example.com', action: 'claim' };
+    expect((await send('human-token')).status).toBe(200);
+    // Only the secret and the token go to Cloudflare, not the visitor's IP.
+    const body = new URLSearchParams(app.siteverifyBodies.at(-1));
+    expect([...body.keys()].sort()).toEqual(['response', 'secret']);
+    expect(app.siteverifyBodies.join(' ')).not.toContain(IP);
+  });
+
+  it('pays only wallets that hold the minimum on mainnet, within the daily read budget', async () => {
+    const app = setup({ env: { MIN_MAINNET_BALANCE_ETH: '0.001' } });
+    await app.signIn('github');
+    app.state.mainnetWei = 10n ** 15n - 1n;
+    const poor = await app.claim(WALLET);
+    expect(poor.status).toBe(403);
+    expect(await poor.json()).toEqual({ error: 'wallet_needs_mainnet_eth', minMainnetEth: 0.001 });
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM daily_marks').get()).toEqual({ n: 0 });
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM claims').get()).toEqual({ n: 0 });
+
+    app.state.mainnetWei = 'throws';
+    const down = await app.claim(WALLET);
+    expect(down.status).toBe(502);
+    expect(await down.json()).toEqual({ error: 'wallet_check_unavailable' });
+    expect(app.logs).not.toContain(WALLET);
+
+    app.state.mainnetWei = 10n ** 15n;
+    expect((await app.claim(WALLET)).status).toBe(200);
+    expect(app.mainnetReads).toHaveLength(3);
+
+    const noBudget = setup({ env: { MIN_MAINNET_BALANCE_ETH: '0.001', ENS_DAILY_CHECKS: '0' } });
+    await noBudget.signIn('github');
+    expect(await (await noBudget.claim(WALLET)).json()).toEqual({ error: 'wallet_check_busy' });
+
+    const noMainnet = setup({ env: { MIN_MAINNET_BALANCE_ETH: '0.001', MAINNET_RPC_URL: undefined } });
+    await noMainnet.signIn('github');
+    const off = await noMainnet.claim(WALLET);
+    expect(off.status).toBe(503);
+    expect(noMainnet.sent).toEqual([]);
+  });
+});
+
+describe('sign-out', () => {
+  it('needs the site origin, like every POST', async () => {
+    const app = setup();
+    await app.signIn('github');
+    expect((await app.postJson('/api/sign-out', {}, 'https://evil.example')).status).toBe(403);
+    expect(app.jar.has('__Host-cwf_session')).toBe(true);
+    expect((await app.postJson('/api/sign-out', {})).status).toBe(200);
+    expect(app.jar.has('__Host-cwf_session')).toBe(false);
   });
 });
 
@@ -297,6 +647,22 @@ describe('ENS sign-in', () => {
     const forged = await privateKeyToAccount(generatePrivateKey()).signMessage({ message });
     expect((await app.postJson('/api/auth/ens/verify', { signature: forged })).status).toBe(401);
     expect((await app.claim(WALLET)).status).toBe(401);
+  });
+
+  it('takes each signing request once, so a copied cookie and signature can\'t be replayed', async () => {
+    const app = setup({ ensOwner: owner.address });
+    const challenge = await app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address });
+    const { message } = await challenge.json();
+    const copy = app.jar.get('__Host-cwf_ens')!;
+    const signature = await owner.signMessage({ message });
+    expect((await app.postJson('/api/auth/ens/verify', { signature })).status).toBe(200);
+    app.jar.delete('__Host-cwf_session');
+    app.jar.set('__Host-cwf_ens', copy);
+    const replay = await app.postJson('/api/auth/ens/verify', { signature });
+    expect(replay.status).toBe(400);
+    expect(await replay.json()).toEqual({ error: 'ens_challenge_expired' });
+    expect(app.logs).toContain('ens_replay');
+    expect(app.jar.has('__Host-cwf_session')).toBe(false);
   });
 });
 
@@ -346,6 +712,7 @@ describe('limits from the security review', () => {
     const session = app.jar.get('__Host-cwf_session')!;
     expect((await app.claim(WALLET)).status).toBe(200);
     app.jar.set('__Host-cwf_session', session);
+    app.jar.delete(CLAIMED);
     const again = await app.claim('whale.eth');
     expect(again.status).toBe(429);
     expect((await again.json()).error).toBe('cooldown');
@@ -467,12 +834,15 @@ describe('limits from the security review', () => {
     const app = setup({ ensOwner: owner.address, env: { ENS_DAILY_CAP_ETH: '1' } });
     expect((await ensSignIn(app, 'whale.eth')).status).toBe(200);
     expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.delete(CLAIMED);
     const next = await app.postJson('/api/auth/ens/challenge', { name: 'orca.eth', address: owner.address });
     expect(next.status).toBe(429);
     expect(await next.json()).toEqual({ error: 'ens_daily_cap' });
     // GitHub and X still claim from the main cap.
+    app.jar.delete(CLAIMED);
     await app.signIn('github');
-    expect((await app.claim(WALLET)).status).toBe(200);
+    app.state.ip = '198.51.100.9';
+    expect((await app.claim(WALLET_2)).status).toBe(200);
   });
 
   it('holds the ENS share even when two ENS sessions were open at once', async () => {
@@ -482,6 +852,7 @@ describe('limits from the security review', () => {
     expect((await ensSignIn(app, 'orca.eth')).status).toBe(200);
     expect((await app.claim(WALLET)).status).toBe(200);
     app.jar.set('__Host-cwf_session', first);
+    app.jar.delete(CLAIMED);
     const capped = await app.claim(WALLET);
     expect(capped.status).toBe(429);
     expect(await capped.json()).toEqual({ error: 'ens_daily_cap' });
@@ -632,14 +1003,21 @@ describe('privacy', () => {
       },
     };
     const app = setup({ ensOwner: owner.address, chain: failingChain });
-    await app.signIn('github');
-    await app.claim(WALLET);
+    // Sign-ins from one connection; each claim to its own wallet, since a
+    // wallet is paid once a day. Some claims come from other connections.
     await app.signIn('x');
-    await app.claim('whale.eth');
+    expect((await app.claim('whale.eth')).status).toBe(200);
+    app.jar.delete(CLAIMED);
+    await app.signIn('github');
+    app.state.ip = '198.51.100.9';
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.state.ip = IP;
+    app.jar.delete(CLAIMED);
     const challenge = await app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address });
     const { message } = await challenge.json();
     await app.postJson('/api/auth/ens/verify', { signature: await owner.signMessage({ message }) });
-    await app.claim(WALLET);
+    app.state.ip = '198.51.100.10';
+    expect((await app.claim(WALLET_2)).status).toBe(200);
     // Stats with the chain failing.
     expect((await app.request(`/api/stats?wallet=${WALLET}`)).status).toBe(200);
     expect(app.logs).toEqual(expect.arrayContaining(['stats_balance_failed', 'stats_payouts_failed']));
@@ -656,10 +1034,18 @@ describe('privacy', () => {
     expect(visitors.map(row => row.bucket).sort()).toEqual(['ens_checks', 'x_lookups']);
     // One visitor, one keyed hash for the day, and never the IP itself.
     expect(new Set(visitors.map(row => row.visitor)).size).toBe(1);
-    const stored = JSON.stringify([rows, counts, hourly, balance, visitors]).toLowerCase();
+    // Daily marks: 3 wallets and 1 used ENS signing request, each only a
+    // keyed hash and the day: no time, account or fingerprint, and no IP.
+    const marks = app.raw.prepare('SELECT * FROM daily_marks').all();
+    expect(marks).toHaveLength(4);
+    for (const mark of marks) expect(Object.keys(mark).sort()).toEqual(['day', 'mark']);
+    const claimFingerprints = rows.map(row => row.fingerprint);
+    for (const mark of marks) expect(claimFingerprints).not.toContain(mark.mark);
+    const stored = JSON.stringify([rows, counts, hourly, balance, visitors, marks]).toLowerCase();
     const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]).toLowerCase();
     for (const secret of [
-      String(GITHUB_ID), X_ID, 'whalefan', 'whale.eth', owner.address, WALLET, TX, 'provider-token', IP,
+      String(GITHUB_ID), X_ID, 'whalefan', 'whale.eth', owner.address, WALLET, WALLET_2, NAME_WALLET, TX,
+      'provider-token', IP, '198.51.100.9', '198.51.100.10',
     ]) {
       expect(stored).not.toContain(secret.toLowerCase());
       expect(logged).not.toContain(secret.toLowerCase());

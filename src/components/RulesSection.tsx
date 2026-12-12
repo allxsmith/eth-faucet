@@ -28,11 +28,27 @@ export function RulesSection() {
               <DescriptionList.Item label="Drop size" value={`${SITE.dropEth} ETH`} />
               <DescriptionList.Item
                 label="How often"
-                value={`Once every ${SITE.cooldownHours} hours per GitHub, X or ENS account`}
+                value={`Once every ${SITE.cooldownHours} hours per GitHub, X or ENS account and per browser`}
+              />
+              <DescriptionList.Item
+                label="Per wallet"
+                value="One payout a day (UTC) to each wallet"
               />
               <DescriptionList.Item
                 label="Who can claim"
                 value="GitHub Pro accounts, X Premium accounts, and owners of a .eth name (not subnames)"
+              />
+              <DescriptionList.Item
+                label="Account age"
+                value={`GitHub and X accounts must be at least ${SITE.minAccountAgeDays} days old`}
+              />
+              <DescriptionList.Item
+                label="Wallet"
+                value={`The wallet you claim to must hold at least ${SITE.minMainnetBalanceEth} ETH on Ethereum mainnet`}
+              />
+              <DescriptionList.Item
+                label="Connection"
+                value="No claims from VPNs, Tor or cloud servers, and a quick human check before each claim"
               />
               <DescriptionList.Item
                 label="Daily cap"
@@ -51,8 +67,8 @@ export function RulesSection() {
                 wallet that owns your .eth name.
               </Timeline.Item>
               <Timeline.Item title="Enter your address">
-                Any Sepolia address or ENS name. It doesn't have to be the
-                wallet you signed with.
+                Any Sepolia address, or a .eth name (looked up on Ethereum
+                mainnet). It doesn't have to be the wallet you signed with.
               </Timeline.Item>
               <Timeline.Item title="Get your ETH">
                 The faucet sends it and links the transaction on Etherscan.

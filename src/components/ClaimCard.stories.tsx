@@ -94,6 +94,26 @@ export const ReturnedDailyLimit: Story = {
   ...returnedFromSignIn({ auth: 'limit', provider: 'x' }),
 };
 
+/** This browser claimed in the last 24 hours, so sign-in stops before GitHub or X. */
+export const ReturnedBrowserClaimed: Story = {
+  ...returnedFromSignIn({ auth: 'browser', provider: 'x', next: String(STORY_NEXT_CLAIM_AT) }),
+};
+
+/** Sign-in from a cloud host, VPN or Tor. */
+export const ReturnedFromBlockedNetwork: Story = {
+  ...returnedFromSignIn({ auth: 'network', provider: 'x' }),
+};
+
+/** The GitHub or X account is younger than the minimum age. */
+export const ReturnedAccountTooNew: Story = {
+  ...returnedFromSignIn({ auth: 'too-new', provider: 'github' }),
+};
+
+/** The faucet wallet is out of ETH, so sign-in is paused. */
+export const ReturnedFaucetEmpty: Story = {
+  ...returnedFromSignIn({ auth: 'empty', provider: 'github' }),
+};
+
 // ENS sign-in
 
 /** The wallet is asking the person to sign. */
@@ -262,5 +282,75 @@ export const EnsClaimShareUsed: Story = {
     const canvas = within(canvasElement);
     await submitClaim(canvas);
     await expect(await canvas.findByRole('alert')).toHaveTextContent(/share of today/i);
+  },
+};
+
+/** The faucet wallet is out of ETH, so claims are paused. */
+export const FaucetEmpty: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'faucet_empty' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/out of Sepolia ETH/i);
+  },
+};
+
+/** That wallet was already paid today, through any account. */
+export const WalletPaidToday: Story = {
+  args: { faucet: { signedIn: 'x', claim: 'wallet_cooldown' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/wallet already got ETH/i);
+  },
+};
+
+/** This browser claimed in the last 24 hours. */
+export const BrowserClaimedToday: Story = {
+  args: { faucet: { signedIn: 'ens', claim: 'browser_cooldown' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/browser already claimed/i);
+  },
+};
+
+/** Today's ENS name lookups are used up; a 0x address still works. */
+export const NameLookupsUsed: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'name_lookup_busy' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas, 'whale.eth');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/paste the 0x address/i);
+  },
+};
+
+/** The claim comes from a cloud host, VPN or Tor. */
+export const BlockedNetwork: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'network_blocked' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/VPNs, Tor and cloud servers/i);
+  },
+};
+
+/** The receiving wallet holds no ETH on mainnet. */
+export const WalletNeedsMainnetEth: Story = {
+  args: { faucet: { signedIn: 'x', claim: 'wallet_needs_mainnet_eth' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/at least 0\.001 ETH on Ethereum mainnet/i);
+  },
+};
+
+/** The human check is switched on but its keys aren't set yet. */
+export const HumanCheckNotSetUp: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'human_check_not_set_up' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/human check is being set up/i);
   },
 };

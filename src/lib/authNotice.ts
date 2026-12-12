@@ -1,4 +1,5 @@
 import { PROVIDER_LABELS, type Provider } from '../api/faucet';
+import { SITE } from '../config';
 
 export interface AuthNotice {
   color: 'success' | 'warning' | 'danger';
@@ -24,6 +25,21 @@ export function authNotice(search: string): AuthNotice | null {
       return provider === 'x'
         ? { color: 'warning', text: 'That X account isn’t on X Premium, so it can’t claim.' }
         : { color: 'warning', text: 'That GitHub account isn’t on GitHub Pro, so it can’t claim.' };
+    case 'network':
+      return {
+        color: 'warning',
+        text: "Sign-in from VPNs, Tor and cloud servers isn't accepted. Please try again from your home or mobile connection.",
+      };
+    case 'too-new':
+      return {
+        color: 'warning',
+        text: `That ${label(provider)} account is less than ${SITE.minAccountAgeDays} days old, so it can't claim yet.`,
+      };
+    case 'browser': {
+      const next = Number(params.get('next'));
+      const when = next ? ` It can claim again after ${new Date(next * 1000).toLocaleString()}.` : '';
+      return { color: 'warning', text: `This browser already claimed in the last 24 hours.${when}` };
+    }
     case 'cooldown': {
       const next = Number(params.get('next'));
       const when = next ? ` It can claim again after ${new Date(next * 1000).toLocaleString()}.` : '';
@@ -35,6 +51,11 @@ export function authNotice(search: string): AuthNotice | null {
       return {
         color: 'warning',
         text: `${label(provider)} sign-in is busy right now. Please wait a few minutes and try again, or use another way to sign in.`,
+      };
+    case 'empty':
+      return {
+        color: 'warning',
+        text: 'The faucet is out of Sepolia ETH right now, so sign-in is paused. Please check back soon.',
       };
     case 'limit':
       return {

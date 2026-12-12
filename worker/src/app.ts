@@ -1,4 +1,4 @@
-import { getAddress, isAddress, isAddressEqual, isHex, type Address, type Hex } from 'viem';
+import { getAddress, isAddress, isAddressEqual, isHex, zeroAddress, type Address, type Hex } from 'viem';
 import { accountFingerprint, pkceChallenge, randomToken, signToken, verifyToken } from './crypto';
 import { ensSignInMessage, secondLevelEthName, type EnsVerifier } from './ens';
 import type { Env } from './env';
@@ -13,8 +13,15 @@ import {
   type OAuthProvider,
   type Provider,
 } from './providers';
+import {
+  accountTooNew,
+  fromBlockedNetwork,
+  minMainnetBalanceEth,
+  turnstileState,
+  verifyTurnstile,
+} from './guards';
 import { looksLikeRecipient } from './recipient';
-import { buildStats, type ChainReader } from './stats';
+import { buildStats, readBalance, type ChainReader } from './stats';
 import { utcDay, type ClaimStore } from './store';
 
 /** One claim per account in any 24 hours. */
@@ -22,7 +29,11 @@ export const WINDOW_SECONDS = 24 * 60 * 60;
 const OAUTH_COOKIE = '__Host-cwf_oauth';
 const ENS_COOKIE = '__Host-cwf_ens';
 const SESSION_COOKIE = '__Host-cwf_session';
+/** Set for 24 hours after a claim: this browser has claimed. An extra signal, easy to clear. */
+const CLAIMED_COOKIE = '__Host-cwf_claimed';
 const OAUTH_TTL_SECONDS = 10 * 60;
+/** Left over for gas when deciding whether the faucet can still pay a drop. */
+const GAS_MARGIN_ETH = 0.01;
 const SESSION_TTL_SECONDS = 15 * 60;
 
 /**
@@ -43,6 +54,18 @@ export type LogEvent =
   | 'ens_budget'
   | 'ens_cap'
   | 'visitor_limit'
+  | 'faucet_empty'
+  | 'wallet_cooldown'
+  | 'ens_replay'
+  | 'browser_cooldown'
+  | 'give_back_failed'
+  | 'network_blocked'
+  | 'account_too_new'
+  | 'human_check_missing'
+  | 'human_check_failed'
+  | 'human_check_unavailable'
+  | 'wallet_check_failed'
+  | 'wallet_no_mainnet_eth'
   | 'stats_failed'
   | 'stats_balance_failed'
   | 'stats_payouts_failed'
@@ -91,9 +114,17 @@ interface OAuthState {
 /** Lives only in the person's own browser cookie, signed, for 10 minutes. */
 interface EnsChallenge {
   exp: number;
+  /** The message's random nonce, marked used on the first verify. */
+  nonce: string;
   name: string;
   address: Address;
   message: string;
+}
+
+/** The claimed cookie's payload: only when it runs out. Nothing about the account, wallet or IP. */
+interface Claimed {
+  exp: number;
+  kind: 'claimed';
 }
 
 interface Session {
@@ -101,6 +132,23 @@ interface Session {
   provider: Provider;
   /** Account fingerprint, never the raw id. */
   fp: string;
+}
+
+/**
+ * The claim session, if the cookie holds a valid one. Every signed cookie
+ * shares SESSION_SECRET, so check the shape too: another cookie's token (an
+ * ENS challenge, an OAuth state, the claimed mark) must never pass as a session.
+ */
+async function readSession(request: Request, env: Env, now: number): Promise<Session | null> {
+  const session = await verifyToken<Session>(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET, now);
+  if (!session || typeof session.fp !== 'string' || !PROVIDERS.includes(session.provider)) return null;
+  return session;
+}
+
+/** The "already claimed" mark, if this browser holds a valid one. A hint only. */
+async function readClaimed(request: Request, env: Env, now: number): Promise<Claimed | null> {
+  const claimed = await verifyToken<Claimed>(readCookie(request, CLAIMED_COOKIE), env.SESSION_SECRET, now);
+  return claimed?.kind === 'claimed' ? claimed : null;
 }
 
 function json(body: unknown, status = 200, headers: HeadersInit = {}): Response {
@@ -226,6 +274,23 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       log('rate_limited');
       return backToSite(env, { auth: 'busy', provider: name }, [cookie(OAUTH_COOKIE, '', 0)]);
     }
+    // A browser that claimed in the last 24 hours can't claim again, so don't
+    // spend a billed X lookup (or a GitHub round trip) finding that out.
+    const claimed = step === 'start' ? await readClaimed(request, env, now) : null;
+    if (claimed) {
+      log('browser_cooldown');
+      return backToSite(env, { auth: 'browser', provider: name, next: String(claimed.exp) });
+    }
+    // Cloud hosts, VPN providers and Tor can't sign in, so they can't run up
+    // X lookups either.
+    if (fromBlockedNetwork(request, env)) {
+      log('network_blocked');
+      return backToSite(env, { auth: 'network', provider: name }, [cookie(OAUTH_COOKIE, '', 0)]);
+    }
+    // No sign-in (and no billed X lookup) while the faucet can't pay a drop.
+    if (await cantPay(env, deps, now, log)) {
+      return backToSite(env, { auth: 'empty', provider: name }, [cookie(OAUTH_COOKIE, '', 0)]);
+    }
     return step === 'start'
       ? startSignIn(name, env, now)
       : finishSignIn(name, request, url, env, deps, now, log);
@@ -240,19 +305,35 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       log('rate_limited');
       return json({ error: 'rate_limited' }, 429);
     }
+    if (ens[1] === 'challenge') {
+      const claimed = await readClaimed(request, env, now);
+      if (claimed) {
+        log('browser_cooldown');
+        return json({ error: 'browser_cooldown', nextClaimAt: claimed.exp }, 429);
+      }
+      if (fromBlockedNetwork(request, env)) {
+        log('network_blocked');
+        return json({ error: 'network_blocked' }, 403);
+      }
+      if (await cantPay(env, deps, now, log)) return json({ error: 'faucet_empty' }, 503);
+    }
     return ens[1] === 'challenge'
       ? ensChallenge(request, env, deps, deps.ens, now, log)
       : ensVerify(request, env, deps, deps.ens, now, log);
   }
 
   if (path === '/api/status' && request.method === 'GET') {
-    const session = await verifyToken<Session>(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET, now);
+    const session = await readSession(request, env, now);
     const { dropEth, dailyCapEth } = limits(env);
+    const humanCheck = turnstileState(env);
     return json({
       providers: PROVIDERS.filter(provider => isConfigured(provider, env)),
       signedIn: session ? { provider: session.provider, expiresAt: session.exp } : null,
       dropEth,
       dailyCapEth,
+      // The Turnstile site key is public; the page needs it to show the widget.
+      humanCheck,
+      turnstileSiteKey: humanCheck === 'on' ? env.TURNSTILE_SITE_KEY : null,
     });
   }
 
@@ -265,6 +346,8 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
   }
 
   if (path === '/api/sign-out' && request.method === 'POST') {
+    const refused = refuseCrossSite(request, env);
+    if (refused) return refused;
     return json({ ok: true }, 200, { 'Set-Cookie': cookie(SESSION_COOKIE, '', 0) });
   }
 
@@ -413,6 +496,35 @@ async function takeBudget(
 }
 
 /**
+ * True when the faucet's last known balance is under one drop, so a sign-in
+ * or claim can't be paid. The balance is read over RPC at most once per
+ * BALANCE_MAX_AGE for the whole site (shared with the stats), so a top-up
+ * shows within about 5 minutes. Unknown balance: not paused.
+ */
+async function cantPay(env: Env, deps: Deps, now: number, log: (event: LogEvent) => void): Promise<boolean> {
+  const address = deps.chain?.faucetAddress();
+  if (!deps.chain || !address) return false;
+  const balance = await readBalance(deps.store, deps.chain, address, now, log);
+  if (balance === null || balance >= limits(env).dropEth + GAS_MARGIN_ETH) return false;
+  log('faucet_empty');
+  return true;
+}
+
+/**
+ * Today's one-use mark for a wallet or an ENS signing request: a keyed hash
+ * of the kind, the UTC day and the value, so the same wallet gets a new,
+ * unlinkable mark every day. Never the value itself.
+ */
+function dailyMark(
+  env: Env,
+  kind: 'wallet' | 'ens-nonce',
+  day: number,
+  value: string
+): Promise<string> {
+  return accountFingerprint(env.FINGERPRINT_SECRET, kind, `${day}:${value}`);
+}
+
+/**
  * Step 1 of ENS sign-in: check the wallet owns the name now, then hand back a
  * message for it to sign. The address and message ride in a signed cookie in
  * the person's browser; the server keeps nothing.
@@ -453,15 +565,16 @@ async function ensChallenge(
   if (!isAddressEqual(owner, address)) return json({ error: 'ens_not_owner' }, 403);
 
   const exp = now + OAUTH_TTL_SECONDS;
+  const nonce = randomToken(16);
   const message = ensSignInMessage({
     siteUrl: siteUrl(env),
     address,
     name,
-    nonce: randomToken(16),
+    nonce,
     issuedAt: now,
     expiresAt: exp,
   });
-  const token = await signToken({ exp, name, address, message } satisfies EnsChallenge, env.SESSION_SECRET);
+  const token = await signToken({ exp, nonce, name, address, message } satisfies EnsChallenge, env.SESSION_SECRET);
   return json({ name, message }, 200, { 'Set-Cookie': cookie(ENS_COOKIE, token, OAUTH_TTL_SECONDS) });
 }
 
@@ -476,11 +589,20 @@ async function ensVerify(
 ): Promise<Response> {
   const clear = cookie(ENS_COOKIE, '', 0);
   const challenge = await verifyToken<EnsChallenge>(readCookie(request, ENS_COOKIE), env.SESSION_SECRET, now);
-  if (!challenge) return json({ error: 'ens_challenge_expired' }, 400, { 'Set-Cookie': clear });
+  if (!challenge || typeof challenge.nonce !== 'string') {
+    return json({ error: 'ens_challenge_expired' }, 400, { 'Set-Cookie': clear });
+  }
   const body = (await request.json().catch(() => null)) as { signature?: unknown } | null;
   const signature = body?.signature;
   if (typeof signature !== 'string' || !isHex(signature)) {
     return json({ error: 'bad_signature' }, 400, { 'Set-Cookie': clear });
+  }
+
+  // Each signing request works once: a copy of the cookie can't be replayed.
+  const nonceDay = utcDay(challenge.exp);
+  if (!(await deps.store.takeMark(await dailyMark(env, 'ens-nonce', nonceDay, challenge.nonce), nonceDay))) {
+    log('ens_replay');
+    return json({ error: 'ens_challenge_expired' }, 400, { 'Set-Cookie': clear });
   }
 
   if (!(await takeBudget('ens_checks', request, env, deps, now, log))) {
@@ -566,6 +688,12 @@ async function finishSignIn(
     return backToSite(env, { auth: 'error', provider }, [clearOAuth]);
   }
   if (!account.paid) return backToSite(env, { auth: 'not-paid', provider }, [clearOAuth]);
+  // Fresh accounts made just for the faucet don't count. The date is read in
+  // memory and dropped, like the id.
+  if (accountTooNew(account.createdAt, env, now)) {
+    log('account_too_new');
+    return backToSite(env, { auth: 'too-new', provider }, [clearOAuth]);
+  }
 
   const fp = await accountFingerprint(env.FINGERPRINT_SECRET, provider, account.id);
   const last = await deps.store.lastClaim(fp, now, WINDOW_SECONDS);
@@ -589,12 +717,24 @@ async function claim(
   const refused = refuseCrossSite(request, env);
   if (refused) return refused;
 
-  const session = await verifyToken<Session>(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET, now);
+  const session = await readSession(request, env, now);
   if (!session) return json({ error: 'not_signed_in' }, 401);
   if (await overRateLimit(request, env)) {
     log('rate_limited');
     return json({ error: 'rate_limited' }, 429);
   }
+  // This browser claimed in the last 24 hours. Only a hint (clearing cookies
+  // gets past it); the server-side checks below are what really hold.
+  const claimed = await readClaimed(request, env, now);
+  if (claimed) {
+    log('browser_cooldown');
+    return json({ error: 'browser_cooldown', nextClaimAt: claimed.exp }, 429);
+  }
+  if (fromBlockedNetwork(request, env)) {
+    log('network_blocked');
+    return json({ error: 'network_blocked' }, 403);
+  }
+
   // A session cookie stays valid until it expires, so check the cooldown
   // before spending an RPC call on resolving the recipient.
   const last = await deps.store.lastClaim(session.fp, now, WINDOW_SECONDS);
@@ -603,40 +743,146 @@ async function claim(
     return json({ error: 'cooldown', nextClaimAt: last + WINDOW_SECONDS }, 429);
   }
 
-  const body = (await request.json().catch(() => null)) as { recipient?: unknown } | null;
+  // Nothing more (no lookups, no marks) while the faucet can't pay a drop.
+  if (await cantPay(env, deps, now, log)) return json({ error: 'faucet_empty' }, 503);
+
+  const body = (await request.json().catch(() => null)) as { recipient?: unknown; turnstileToken?: unknown } | null;
   if (!body || !looksLikeRecipient(body.recipient)) return json({ error: 'bad_recipient' }, 400);
+  const recipient = body.recipient.trim();
+
+  // The Turnstile human check, before anything that costs an RPC read.
+  const humanCheck = turnstileState(env);
+  if (humanCheck === 'missing') {
+    log('human_check_missing');
+    return json({ error: 'human_check_not_set_up' }, 503);
+  }
+  if (humanCheck === 'on') {
+    const token = body.turnstileToken;
+    const verdict =
+      typeof token === 'string' && token.length > 0 && token.length <= 2048
+        ? await verifyTurnstile(token, env, deps.fetch ?? fetch)
+        : 'failed';
+    if (verdict !== 'ok') {
+      log(verdict === 'failed' ? 'human_check_failed' : 'human_check_unavailable');
+      return verdict === 'failed'
+        ? json({ error: 'human_check_failed' }, 403)
+        : json({ error: 'human_check_unavailable' }, 502);
+    }
+  }
+
+  // An ENS name is read on mainnet, so it takes from the same daily budget
+  // (and the visitor's share of it) as the ENS sign-in checks.
+  if (!isAddress(recipient, { strict: false })) {
+    if (!isConfigured('ens', env)) return json({ error: 'bad_recipient' }, 400);
+    if (!(await takeBudget('ens_checks', request, env, deps, now, log))) {
+      return json({ error: 'name_lookup_busy' }, 429);
+    }
+  }
 
   // Resolve before reserving, so an ENS name that doesn't resolve doesn't use up the day.
   let to: `0x${string}` | null;
   try {
-    to = await deps.payout.resolve(body.recipient.trim());
+    const resolved = await deps.payout.resolve(recipient);
+    to = resolved && isAddress(resolved, { strict: false }) ? resolved : null;
   } catch {
     to = null;
   }
-  if (!to) {
+  if (!to || isAddressEqual(to, zeroAddress)) {
     log('resolve_failed');
     return json({ error: 'bad_recipient' }, 400);
   }
 
-  const { dropEth, maxClaims, ensMaxClaims } = limits(env);
+  // The receiving wallet must already hold a little real ETH on mainnet, so
+  // a farm of fresh wallets costs money. One mainnet read, from the same
+  // daily budget as the ENS checks. The balance is compared and dropped.
+  const minMainnetEth = minMainnetBalanceEth(env);
+  if (minMainnetEth > 0) {
+    if (!isConfigured('ens', env)) {
+      log('wallet_check_failed');
+      return json({ error: 'wallet_check_unavailable' }, 503);
+    }
+    if (!(await takeBudget('ens_checks', request, env, deps, now, log))) {
+      return json({ error: 'wallet_check_busy' }, 429);
+    }
+    let balance: bigint | null;
+    try {
+      balance = await deps.payout.mainnetBalanceWei(to);
+    } catch {
+      balance = null;
+    }
+    if (balance === null) {
+      log('wallet_check_failed');
+      return json({ error: 'wallet_check_unavailable' }, 502);
+    }
+    if (balance < ethToWei(minMainnetEth)) {
+      log('wallet_no_mainnet_eth');
+      return json({ error: 'wallet_needs_mainnet_eth', minMainnetEth }, 403);
+    }
+  }
 
-  // ENS names are cheap to buy in bulk, so ENS claims share a smaller daily
-  // cap. Taken first, so an ENS claim never holds an overall slot it can't use.
+  const payTo: Address = to;
+  const { dropEth, maxClaims, ensMaxClaims } = limits(env);
   const day = utcDay(now);
   const viaEns = session.provider === 'ens';
-  if (viaEns && !(await deps.store.take('ens_claims', day, ensMaxClaims))) {
-    log('ens_cap');
-    return json({ error: 'ens_daily_cap' }, 429);
-  }
 
-  const reserved = await deps.store.reserve(session.fp, now, WINDOW_SECONDS, maxClaims);
-  if (!reserved.ok) {
-    if (viaEns) await deps.store.giveBack('ens_claims', day);
-    log(reserved.reason === 'cooldown' ? 'claim_cooldown' : 'claim_cap');
-    return reserved.reason === 'cooldown'
-      ? json({ error: 'cooldown', nextClaimAt: reserved.nextClaimAt }, 429)
-      : json({ error: 'daily_cap' }, 429);
+  // What this claim has taken so far, to hand back if it doesn't go out.
+  const taken: (() => Promise<void>)[] = [];
+  // Each undo runs even if an earlier one fails, so one D1 error can't leave
+  // a wallet locked out for the rest of the day.
+  const giveAllBack = async () => {
+    for (const undo of taken.splice(0).reverse()) {
+      try {
+        await undo();
+      } catch {
+        log('give_back_failed');
+      }
+    }
+  };
+
+  // Takes the shares and marks in turn. A refusal gives back what was taken;
+  // so does a store error, so a failed write can't lock a wallet out all day.
+  const takeAll = async (): Promise<Response | null> => {
+    // ENS names are cheap to buy in bulk, so ENS claims share a smaller daily
+    // cap. Taken first, so an ENS claim never holds an overall slot it can't use.
+    if (viaEns) {
+      if (!(await deps.store.take('ens_claims', day, ensMaxClaims))) {
+        log('ens_cap');
+        return json({ error: 'ens_daily_cap' }, 429);
+      }
+      taken.push(() => deps.store.giveBack('ens_claims', day));
+    }
+
+    // One payout per wallet each UTC day, whatever account claims. A keyed,
+    // day-salted mark with no time and no link to the account, set atomically.
+    // There is deliberately no per-IP payout limit: shared IPv4 addresses
+    // (carriers, offices, campuses) would lock out everyone behind them.
+    const walletMark = await dailyMark(env, 'wallet', day, getAddress(payTo));
+    if (!(await deps.store.takeMark(walletMark, day))) {
+      await giveAllBack();
+      log('wallet_cooldown');
+      return json({ error: 'wallet_cooldown' }, 429);
+    }
+    taken.push(() => deps.store.giveBackMark(walletMark));
+
+    const reserved = await deps.store.reserve(session.fp, now, WINDOW_SECONDS, maxClaims);
+    if (!reserved.ok) {
+      await giveAllBack();
+      log(reserved.reason === 'cooldown' ? 'claim_cooldown' : 'claim_cap');
+      return reserved.reason === 'cooldown'
+        ? json({ error: 'cooldown', nextClaimAt: reserved.nextClaimAt }, 429)
+        : json({ error: 'daily_cap' }, 429);
+    }
+    taken.push(() => deps.store.release(session.fp, now));
+    return null;
+  };
+  let refusal: Response | null;
+  try {
+    refusal = await takeAll();
+  } catch (error) {
+    await giveAllBack();
+    throw error;
   }
+  if (refusal) return refusal;
 
   let result: SendResult;
   try {
@@ -650,14 +896,23 @@ async function claim(
   // Error messages from the RPC can quote the address, so only fixed words are logged.
   if (result.status === 'not_sent') {
     log('payout_failed');
-    await deps.store.release(session.fp, now);
-    if (viaEns) await deps.store.giveBack('ens_claims', day);
+    await giveAllBack();
     return json({ error: 'payout_failed' }, 502);
   }
-  const endSession = { 'Set-Cookie': cookie(SESSION_COOKIE, '', 0) };
+  // The claim is kept from here on (paid, or maybe paid): end the session
+  // and mark this browser for 24 hours.
+  const claimedToken = await signToken(
+    { exp: now + WINDOW_SECONDS, kind: 'claimed' } satisfies Claimed,
+    env.SESSION_SECRET
+  );
+  const afterClaim = (response: Response) => {
+    response.headers.append('Set-Cookie', cookie(SESSION_COOKIE, '', 0));
+    response.headers.append('Set-Cookie', cookie(CLAIMED_COOKIE, claimedToken, WINDOW_SECONDS));
+    return response;
+  };
   if (result.status === 'unknown') {
     log('payout_unconfirmed');
-    return json({ error: 'payout_unconfirmed' }, 502, endSession);
+    return afterClaim(json({ error: 'payout_unconfirmed' }, 502));
   }
 
   // For the page's charts: one more payout this hour, a count with nothing
@@ -675,5 +930,5 @@ async function claim(
   }
 
   // The tx hash goes back to this browser only. It is not stored or logged.
-  return json({ txHash: result.hash, amountEth: dropEth }, 200, endSession);
+  return afterClaim(json({ txHash: result.hash, amountEth: dropEth }, 200));
 }

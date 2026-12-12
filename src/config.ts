@@ -23,6 +23,16 @@ export const SITE = {
   /** Hours between claims for one GitHub, X or ENS account. */
   cooldownHours: 24,
   /**
+   * ETH the receiving wallet must already hold on Ethereum mainnet (not
+   * spent). Keep in step with MIN_MAINNET_BALANCE_ETH in wrangler.toml.
+   */
+  minMainnetBalanceEth: 0.001,
+  /**
+   * Days a GitHub or X account must have existed before it can claim. Keep in
+   * step with MIN_ACCOUNT_AGE_DAYS in wrangler.toml.
+   */
+  minAccountAgeDays: 30,
+  /**
    * Placeholder: address people can send leftover Sepolia ETH back to.
    * Empty until the vault exists; the footer hides the copy button while empty.
    */

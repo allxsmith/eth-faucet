@@ -14,7 +14,7 @@ import {
   type Transport,
 } from 'viem';
 import { nonceManager, privateKeyToAccount } from 'viem/accounts';
-import { sepolia } from 'viem/chains';
+import { mainnet, sepolia } from 'viem/chains';
 import { normalize } from 'viem/ens';
 import type { Env } from './env';
 
@@ -31,12 +31,24 @@ export type SendResult =
   | { status: 'not_sent' }
   | { status: 'unknown' };
 
+/** How long a recipient's ENS name lookup on mainnet may take. */
+const NAME_LOOKUP_TIMEOUT_MS = 5_000;
+
 /** Sends Sepolia ETH. Swapped for a fake in tests. */
 export interface Payout {
-  /** A checksummed address for an address or ENS name, or null if it doesn't resolve. */
+  /**
+   * A checksummed address for an address or ENS name, or null if it doesn't
+   * resolve. Names are looked up on Ethereum mainnet, where people's .eth
+   * names live (Sepolia has its own, separate ENS that anyone can register in).
+   */
   resolve(recipient: string): Promise<`0x${string}` | null>;
   /** Sends `wei` to `to` and says what it knows about the result. */
   send(to: `0x${string}`, wei: bigint): Promise<SendResult>;
+  /**
+   * The address's balance on Ethereum mainnet, in wei, or null when mainnet
+   * isn't set up. Throws when the read fails.
+   */
+  mainnetBalanceWei(address: `0x${string}`): Promise<bigint | null>;
 }
 
 export function ethToWei(eth: string | number): bigint {
@@ -169,6 +181,17 @@ export function createViemPayout(
   const wallet = createWalletClient({ account, chain: sepolia, transport });
   const reader = createPublicClient({ chain: sepolia, transport });
   const broadcaster = createWalletClient({ account, chain: sepolia, transport: broadcastTransport });
+  // Mainnet, read only, for ENS names. Without it, names don't resolve.
+  // CCIP-Read is off so a name's owner can't make the worker fetch a URL of
+  // their choosing, and the timeout and one retry keep a lookup to one bounded
+  // read, matching the one ENS check it takes from the day's budget.
+  const names = env.MAINNET_RPC_URL
+    ? createPublicClient({
+        chain: mainnet,
+        ccipRead: false,
+        transport: http(env.MAINNET_RPC_URL, { timeout: NAME_LOOKUP_TIMEOUT_MS, retryCount: 1 }),
+      })
+    : null;
 
   const chain: Broadcaster = {
     async sign(to, wei) {
@@ -195,9 +218,13 @@ export function createViemPayout(
   return {
     async resolve(recipient) {
       if (isAddress(recipient, { strict: false })) return getAddress(recipient);
-      const address = await reader.getEnsAddress({ name: normalize(recipient) });
-      return address ?? null;
+      if (!names) return null;
+      const address = await names.getEnsAddress({ name: normalize(recipient) });
+      return address ? getAddress(address) : null;
     },
     send: (to, wei) => sendSafely(chain, to, wei),
+    async mainnetBalanceWei(address) {
+      return names ? names.getBalance({ address }) : null;
+    },
   };
 }

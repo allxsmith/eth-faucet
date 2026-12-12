@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Env } from '../src/env';
-import { authorizeUrl, githubPaidPlans, isPaidGithub, isPremiumX } from '../src/providers';
+import { authorizeUrl, githubPaidPlans, isPaidGithub, isPremiumX, parseCreatedAt } from '../src/providers';
 
 const env = {
   SITE_URL: 'https://faucet.example.com/',
@@ -62,5 +62,15 @@ describe('authorizeUrl', () => {
     expect(url.origin + url.pathname).toBe('https://x.com/i/oauth2/authorize');
     expect(url.searchParams.get('scope')).toBe('users.read tweet.read');
     expect(url.searchParams.get('response_type')).toBe('code');
+  });
+});
+
+describe('parseCreatedAt', () => {
+  it('reads the ISO dates GitHub and X give, and nothing else', () => {
+    expect(parseCreatedAt('2015-01-01T00:00:00Z')).toBe(1_420_070_400);
+    expect(parseCreatedAt('2015-01-01T00:00:00.000Z')).toBe(1_420_070_400);
+    expect(parseCreatedAt(undefined)).toBeNull();
+    expect(parseCreatedAt('not a date')).toBeNull();
+    expect(parseCreatedAt(1_420_070_400)).toBeNull();
   });
 });
