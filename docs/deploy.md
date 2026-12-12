@@ -25,6 +25,19 @@ this account, and its zone resources to `cosmicwhale.dev`. That gives Workers
 Scripts Edit (create and deploy the worker), Workers Routes Edit on the zone
 (the Custom Domain) and D1 Edit (migrations).
 
+## Pull request previews
+
+`.github/workflows/pr-preview.yml` uses the same two repository secrets to
+put every pull request on a separate Worker, `cosmic-whale-faucet-preview`
+(`wrangler.preview.toml`), at
+`pr-<number>-cosmic-whale-faucet-preview.<account subdomain>.workers.dev`.
+That Worker only serves files: the site built in demo mode and its Storybook
+at `/storybook/`. It has no D1 database, cron or secrets, so a preview can't
+send ETH or touch production data. The workflow makes the Worker on its
+first run and deletes a PR's preview when the PR closes. The account needs a
+workers.dev subdomain (Workers & Pages shows it; Cloudflare asks you to
+pick one the first time you open it).
+
 ## Worker secrets (on the worker in Cloudflare, not in GitHub)
 
 Set after the first deploy, in Workers & Pages > cosmic-whale-faucet >

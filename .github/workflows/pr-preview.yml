@@ -1,0 +1,137 @@
+name: PR preview
+
+# Builds a preview of the site and its Storybook for every pull request and
+# keeps one comment on the PR up to date with the links.
+#
+# Safety:
+# - The site is built in demo mode (no VITE_FAUCET_API_URL), so it never
+#   calls the faucet API: pretend sign-in, no ETH sent.
+# - It deploys to a separate, assets-only Worker (wrangler.preview.toml) with
+#   no D1, no cron and no secrets. Production is never touched.
+# - Pull requests from forks and from Dependabot get no repository secrets,
+#   so they're skipped. The Cloudflare token is only given to the Wrangler
+#   steps, never to npm install or the builds.
+#
+# Uses the same two repository secrets as deploy.yml.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  WRANGLER_VERSION: 4.173.1
+  WRANGLER_SEND_METRICS: "false"
+  WRANGLER_HIDE_BANNER: "true"
+  PR_NUMBER: ${{ github.event.pull_request.number }}
+  PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  preview:
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the site in demo mode
+        run: npm run build
+        env:
+          VITE_FAUCET_API_URL: ""
+      - name: Build Storybook into the site at /storybook/
+        run: |
+          npm run build-storybook
+          cp -R storybook-static dist/storybook
+      - name: Deploy the preview
+        id: deploy
+        run: |
+          set -o pipefail
+          output="$(npx --yes wrangler@${WRANGLER_VERSION} preview \
+            --config wrangler.preview.toml \
+            --name "$PREVIEW_NAME" \
+            --ignore-base-config \
+            --message "PR #${PR_NUMBER} at ${GITHUB_SHA::7}" \
+            --json)"
+          printf '%s\n' "$output"
+          url="$(printf '%s' "$output" | jq -er '.preview.urls[0]')"
+          case "$url" in
+            https://*) ;;
+            *) echo "Unexpected preview URL: $url" >&2; exit 1 ;;
+          esac
+          echo "url=${url%/}" >> "$GITHUB_OUTPUT"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Post the preview links on the PR
+        run: |
+          sha="$(jq -r .pull_request.head.sha "$GITHUB_EVENT_PATH")"
+          {
+            echo "<!-- pr-preview -->"
+            echo "### Preview"
+            echo
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Site | ${URL}/ |"
+            echo "| Storybook | ${URL}/storybook/ |"
+            echo
+            echo "Built from ${sha::7}. The site runs in demo mode: sign-in is pretend and no ETH is sent."
+          } > comment.md
+          bash .github/scripts/upsert-preview-comment.sh comment.md
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+      - name: Say so on the PR if the preview failed
+        if: failure()
+        run: |
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          {
+            echo "<!-- pr-preview -->"
+            echo "### Preview"
+            echo
+            echo "The preview didn't build. See the [workflow run](${run_url})."
+          } > comment.md
+          bash .github/scripts/upsert-preview-comment.sh comment.md
+
+  cleanup:
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Delete the preview
+        run: |
+          npx --yes wrangler@${WRANGLER_VERSION} preview delete \
+            --config wrangler.preview.toml \
+            --name "$PREVIEW_NAME" \
+            --skip-confirmation || echo "No preview to delete."
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Update the PR comment
+        run: |
+          {
+            echo "<!-- pr-preview -->"
+            echo "### Preview"
+            echo
+            echo "This PR is closed, so its preview was removed."
+          } > comment.md
+          bash .github/scripts/upsert-preview-comment.sh comment.md

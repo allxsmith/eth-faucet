@@ -1,0 +1,20 @@
+# Pull request previews (see .github/workflows/pr-preview.yml).
+#
+# A separate, assets-only Worker: it serves the site built in demo mode and
+# its Storybook, and nothing else. It runs none of worker/, has no D1
+# database, no cron and no secrets, so a preview can never send ETH or touch
+# production data. Never add bindings, secrets or routes here.
+
+name = "cosmic-whale-faucet-preview"
+compatibility_date = "2026-12-01"
+
+# Previews are served on workers.dev:
+#   pr-<number>-cosmic-whale-faucet-preview.<account subdomain>.workers.dev
+workers_dev = true
+preview_urls = true
+
+# Previews get no bindings, variables or secrets of their own.
+previews = { }
+
+[assets]
+directory = "./dist"
