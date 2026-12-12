@@ -6,7 +6,7 @@
 
 <!-- A "Preview" comment appears on this PR with links to the site (demo
 mode, no ETH sent) and its Storybook. Link the pages you checked. PRs from
-forks get no preview. -->
+forks and Dependabot get no preview. -->
 
 - Site:
 - Storybook:

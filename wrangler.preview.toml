@@ -1,4 +1,4 @@
-# Pull request previews (see .github/workflows/pr-preview.yml).
+# Pull request previews (see docs/deploy.md and the pr-preview*.yml workflows).
 #
 # A separate, assets-only Worker: it serves the site built in demo mode and
 # its Storybook, and nothing else. It runs none of worker/, has no D1

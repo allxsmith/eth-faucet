@@ -23,11 +23,14 @@ backend.
 - Every push to `main` deploys to production through
   `.github/workflows/deploy.yml` (lint, typecheck, tests, build, D1
   migrations, `wrangler deploy`). Treat a merge to `main` as a release.
-- Every pull request gets a preview through `.github/workflows/pr-preview.yml`:
-  the site in demo mode plus its Storybook at `/storybook/`, on a separate,
-  assets-only Worker (`wrangler.preview.toml`) with no database, cron or
-  secrets. A comment on the PR keeps the links current. Never add bindings,
-  secrets or routes to `wrangler.preview.toml`.
+- Pull requests from this repo get a preview: the site in demo mode plus its
+  Storybook at `/storybook/`, on a separate, assets-only Worker
+  (`wrangler.preview.toml`) with no database, cron or secrets. A comment on
+  the PR keeps the links current. `pr-preview.yml` builds the PR with no
+  secrets; `pr-preview-deploy.yml` and `pr-preview-cleanup.yml` run from
+  `main` and are the only preview steps that get the Cloudflare token. Keep
+  it that way: never give secrets to a job that runs PR code, and never add
+  bindings, secrets or routes to `wrangler.preview.toml`.
 
 ## Commands
 
@@ -98,7 +101,7 @@ CI runs the same steps on every PR. Never merge red.
 - Check your change on the PR's preview (the "Preview" comment links the
   site and Storybook) and link the pages you checked in the PR. Previews
   run in demo mode, so test real claims locally against a dev backend, never
-  on a preview. PRs from forks get no preview, because they get no secrets.
+  on a preview. PRs from forks and Dependabot get no preview.
 - Merging is the maintainer's call. Agents open PRs and never merge them.
 
 ### Agent review before merge
