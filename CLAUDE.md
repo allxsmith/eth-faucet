@@ -158,7 +158,8 @@ every backend change against this list.
   answer can still mean the ETH went out.
 - ENS claims also take from ENS's own daily share (`ENS_DAILY_CAP_ETH`), and
   billed or RPC-heavy steps (X lookups, ENS checks) take from a daily budget
-  in `daily_counts` before they run. Sign-in routes keep `overRateLimit()`.
+  in `daily_counts` before they run. Sign-in and claim routes keep
+  `overRateLimit()`.
 - The session cookie is cleared after a claim; keep it that way.
 - Drop size and caps come from `DROP_ETH`, `DAILY_CAP_ETH` and
   `ENS_DAILY_CAP_ETH` in `wrangler.toml`; keep `src/config.ts` in step.

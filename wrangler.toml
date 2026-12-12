@@ -46,7 +46,7 @@ database_id = "02b4e55d-bc0f-4745-a8e4-c4910d651e13"
 migrations_dir = "worker/migrations"
 
 # Per-visitor limit on /api/auth/* (GitHub and X start and callback, ENS
-# challenge and verify): 20 requests a minute, counted per Cloudflare location.
+# challenge and verify) and /api/claim: 20 requests a minute, counted per Cloudflare location.
 # A sign-in through GitHub or X makes two of them, and people behind one
 # shared IP (an office, a campus) count together.
 # The key is a keyed hash of the IP, never the IP. namespace_id is any number

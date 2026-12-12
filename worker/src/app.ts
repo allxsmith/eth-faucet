@@ -137,13 +137,29 @@ export function limits(env: Env) {
 }
 
 /**
- * True when this visitor has made too many sign-in requests in the last
- * minute. The rate limiter gets a keyed hash of the IP, never the IP, and we
- * store nothing. If the limiter itself fails, the daily budgets still hold.
+ * Who the rate limit counts: the IPv4 address, or the /64 network of an IPv6
+ * address, since one IPv6 host can use any address in its /64.
+ */
+export function rateLimitSubject(ip: string): string {
+  // IPv4, and IPv4 written in IPv6 form, count per address.
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [head, tail = ''] = ip.toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = ip.includes('::') && tail ? tail.split(':') : [];
+  const groups = ip.includes('::')
+    ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right]
+    : left;
+  return `${groups.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
+/**
+ * True when this visitor has made too many sign-in or claim requests in the
+ * last minute. The rate limiter gets a keyed hash of the IP, never the IP, and
+ * we store nothing. If the limiter itself fails, the daily budgets still hold.
  */
 async function overRateLimit(request: Request, env: Env): Promise<boolean> {
   if (!env.AUTH_RATE_LIMITER) return false;
-  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const ip = rateLimitSubject(request.headers.get('CF-Connecting-IP') ?? 'unknown');
   const key = await accountFingerprint(env.FINGERPRINT_SECRET, 'ip', ip);
   try {
     const { success } = await env.AUTH_RATE_LIMITER.limit({ key });
@@ -421,6 +437,17 @@ async function claim(
 
   const session = await verifyToken<Session>(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET, now);
   if (!session) return json({ error: 'not_signed_in' }, 401);
+  if (await overRateLimit(request, env)) {
+    log('rate_limited');
+    return json({ error: 'rate_limited' }, 429);
+  }
+  // A session cookie stays valid until it expires, so check the cooldown
+  // before spending an RPC call on resolving the recipient.
+  const last = await deps.store.lastClaim(session.fp, now, WINDOW_SECONDS);
+  if (last !== null) {
+    log('claim_cooldown');
+    return json({ error: 'cooldown', nextClaimAt: last + WINDOW_SECONDS }, 429);
+  }
 
   const body = (await request.json().catch(() => null)) as { recipient?: unknown } | null;
   if (!body || !looksLikeRecipient(body.recipient)) return json({ error: 'bad_recipient' }, 400);
@@ -438,21 +465,23 @@ async function claim(
   }
 
   const { dropEth, maxClaims, ensMaxClaims } = limits(env);
+
+  // ENS names are cheap to buy in bulk, so ENS claims share a smaller daily
+  // cap. Taken first, so an ENS claim never holds an overall slot it can't use.
+  const day = utcDay(now);
+  const viaEns = session.provider === 'ens';
+  if (viaEns && !(await deps.store.take('ens_claims', day, ensMaxClaims))) {
+    log('ens_cap');
+    return json({ error: 'ens_daily_cap' }, 429);
+  }
+
   const reserved = await deps.store.reserve(session.fp, now, WINDOW_SECONDS, maxClaims);
   if (!reserved.ok) {
+    if (viaEns) await deps.store.giveBack('ens_claims', day);
     log(reserved.reason === 'cooldown' ? 'claim_cooldown' : 'claim_cap');
     return reserved.reason === 'cooldown'
       ? json({ error: 'cooldown', nextClaimAt: reserved.nextClaimAt }, 429)
       : json({ error: 'daily_cap' }, 429);
-  }
-
-  // ENS names are cheap to buy in bulk, so ENS claims share a smaller daily cap.
-  const day = utcDay(now);
-  const viaEns = session.provider === 'ens';
-  if (viaEns && !(await deps.store.take('ens_claims', day, ensMaxClaims))) {
-    await deps.store.release(session.fp, now);
-    log('ens_cap');
-    return json({ error: 'ens_daily_cap' }, 429);
   }
 
   let result: SendResult;

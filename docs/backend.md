@@ -41,8 +41,9 @@ is sent.
    browser. The session cookie is cleared after a claim.
 
    Sending signs the transaction first, so its hash is known before it goes
-   out. If the node clearly refused it, the record is removed and the person
-   can try again (`payout_failed`). If the answer was lost (a timeout, a
+   out, and the broadcast is never retried by the transport. If the node
+   clearly refused it, the record is removed and the person can try again
+   (`payout_failed`). If the answer was lost (a timeout, an internal error, a
    dropped connection), the worker sends the same signed bytes again and then
    looks the hash up. If it still can't tell, the record stays, so the account
    can't be paid twice, and the person sees `payout_unconfirmed`.
@@ -95,10 +96,11 @@ name ties them together on-chain. The page suggests a different address.
 | ETH per UTC day through ENS sign-in | `ENS_DAILY_CAP_ETH` and `SITE.ensDailyCapEth` | 25 (25 claims) |
 | Billed X lookups per UTC day | `X_DAILY_LOOKUPS` | 500 (about $5) |
 | ENS mainnet checks per UTC day | `ENS_DAILY_CHECKS` | 3000 (each runs up to 3 reads) |
-| Sign-in requests per visitor | `AUTH_RATE_LIMITER` in wrangler.toml | 20 a minute, per Cloudflare location |
+| Sign-in and claim requests per visitor (per IPv4 address or IPv6 /64) | `AUTH_RATE_LIMITER` in wrangler.toml | 20 a minute, per Cloudflare location |
 
 Keep the worker vars and `src/config.ts` in step; the page shows the config
-values.
+values. Setting `ENS_DAILY_CAP_ETH`, `X_DAILY_LOOKUPS` or `ENS_DAILY_CHECKS`
+to `"0"` switches that way in off.
 
 Known gaps, fine for a start:
 
@@ -113,6 +115,12 @@ Known gaps, fine for a start:
   budget bound that cost, but someone with many IPs can use up the day's
   budget and lock X sign-in until the next UTC day. The same goes for the ENS
   check budget. GitHub isn't affected.
+- ENS's share runs per UTC day while the overall cap is a rolling 24 hours,
+  so up to twice the ENS share can go out across midnight UTC, still inside
+  the overall cap.
+- An ENS challenge cookie can be replayed until it expires (10 minutes), and
+  each verify attempt takes one ENS check from the day's budget. The
+  per-visitor limit bounds it.
 - The per-visitor limit counts per Cloudflare location and is meant as a
   backstop; a rate-limiting rule in the Cloudflare dashboard (see
   `docs/deploy.md`) is stricter.

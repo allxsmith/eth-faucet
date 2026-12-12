@@ -61,31 +61,39 @@ const ACCEPTED = /already known|known transaction|already imported/i;
  * What a failed broadcast tells us.
  * - `has_it`: the node already has this transaction.
  * - `nonce_used`: the nonce was used, by this transaction or another one.
- * - `refused`: the node answered and turned it down (insufficient funds, fee
- *   too low, a 4xx from the RPC provider), so it was not sent.
- * - `lost`: no clear answer (a timeout, a 5xx, a dropped connection). It may
- *   have gone out.
+ * - `refused`: the node looked at the transaction and turned it down
+ *   (insufficient funds, fee too low and so on).
+ * - `busy`: the RPC provider turned the request away before handling it (a
+ *   rate limit).
+ * - `lost`: no clear answer (a timeout, an internal error, a 5xx, a dropped
+ *   connection). It may have gone out.
  */
-export type BroadcastAnswer = 'has_it' | 'nonce_used' | 'refused' | 'lost';
+export type BroadcastAnswer = 'has_it' | 'nonce_used' | 'refused' | 'busy' | 'lost';
+
+const TX_REFUSED =
+  /insufficient funds|underpriced|intrinsic gas|gas too low|fee cap|less than block base fee|invalid sender|invalid chain|exceeds block gas limit|oversized/i;
+const RATE_LIMITED = /rate limit|limit exceeded|too many requests|daily request count/i;
 
 export function readBroadcastError(error: unknown): BroadcastAnswer {
   if (!(error instanceof BaseError)) return 'lost';
-  let answer: string | null = null;
   const rpc = error.walk(cause => cause instanceof RpcRequestError);
+  const http = error.walk(cause => cause instanceof HttpRequestError);
+  let answer: string;
   if (rpc instanceof RpcRequestError) {
+    if (rpc.code === -32005) return 'busy';
     answer = `${rpc.shortMessage} ${rpc.details}`;
+  } else if (http instanceof HttpRequestError) {
+    // Some providers send JSON-RPC errors with a 4xx status; the body is in details.
+    if (http.status === 429) return 'busy';
+    answer = `${http.details}`;
   } else {
-    // Some providers send JSON-RPC errors with a 4xx status. A 4xx (other than
-    // a request timeout) means the request was turned away, not handled.
-    const http = error.walk(cause => cause instanceof HttpRequestError);
-    if (http instanceof HttpRequestError && http.status && http.status >= 400 && http.status < 500 && http.status !== 408) {
-      answer = `${http.details}`;
-    }
+    return 'lost';
   }
-  if (answer === null) return 'lost';
   if (ACCEPTED.test(answer)) return 'has_it';
   if (/nonce too low/i.test(answer)) return 'nonce_used';
-  return 'refused';
+  if (TX_REFUSED.test(answer)) return 'refused';
+  if (RATE_LIMITED.test(answer)) return 'busy';
+  return 'lost';
 }
 
 async function lookUp(chain: Broadcaster, hash: Hex): Promise<boolean | null> {
@@ -98,10 +106,11 @@ async function lookUp(chain: Broadcaster, hash: Hex): Promise<boolean | null> {
 
 /**
  * Signs first, so the transaction hash is known before anything is sent. A
- * failed broadcast is `not_sent` only when the node clearly didn't take it.
- * With no clear answer it sends the same signed bytes once more (one signed
- * transaction can only be paid once) and looks the hash up. If that still
- * doesn't settle it, the result is `unknown`.
+ * failed first broadcast is `not_sent` only when the answer shows it didn't go
+ * out (the broadcast itself is never retried by the transport, so there was no
+ * earlier copy). With no clear answer it sends the same signed bytes once more
+ * (one signed transaction can only be paid once) and looks the hash up. If that
+ * doesn't show it sent, the result is `unknown`: by then a copy may be out.
  */
 export async function sendSafely(chain: Broadcaster, to: `0x${string}`, wei: bigint): Promise<SendResult> {
   let signed: Hex;
@@ -117,6 +126,11 @@ export async function sendSafely(chain: Broadcaster, to: `0x${string}`, wei: big
     chain.resetNonce();
     return { status: 'not_sent' } as const;
   };
+  const unknown = () => {
+    // If it never went out, the next send must not leave a gap in the nonces.
+    chain.resetNonce();
+    return { status: 'unknown' } as const;
+  };
 
   try {
     await chain.broadcast(signed);
@@ -124,40 +138,37 @@ export async function sendSafely(chain: Broadcaster, to: `0x${string}`, wei: big
   } catch (error) {
     const answer = readBroadcastError(error);
     if (answer === 'has_it') return sent;
-    if (answer === 'refused') return notSent();
+    if (answer === 'refused' || answer === 'busy') return notSent();
     if (answer === 'nonce_used') {
-      // First time these bytes went out, so another transaction (from another
-      // worker instance) took the nonce. Check, in case the RPC retried for us.
-      return (await lookUp(chain, hash)) ? sent : notSent();
+      // Another send (from another worker instance) most likely took the nonce.
+      const known = await lookUp(chain, hash);
+      return known === true ? sent : known === false ? notSent() : unknown();
     }
   }
 
   // No clear answer. Sending the same signed bytes again can't pay twice.
-  let again: BroadcastAnswer;
   try {
     await chain.broadcast(signed);
     return sent;
   } catch (error) {
-    again = readBroadcastError(error);
+    if (readBroadcastError(error) === 'has_it') return sent;
   }
-  if (again === 'has_it') return sent;
-  const known = await lookUp(chain, hash);
-  if (known) return sent;
-  // A pending or mined copy would have been "already known" or "nonce too low",
-  // so a plain refusal means the first try never reached the node.
-  if (again === 'refused' && known === false) return notSent();
-  // "nonce too low" here can mean the first try was mined and the lookup is
-  // behind, so the claim is kept. Reset in case it never went out.
-  chain.resetNonce();
-  return { status: 'unknown' };
+  return (await lookUp(chain, hash)) ? sent : unknown();
 }
 
-export function createViemPayout(env: Env, transport: Transport = http(env.SEPOLIA_RPC_URL)): Payout {
+export function createViemPayout(
+  env: Env,
+  transport: Transport = http(env.SEPOLIA_RPC_URL),
+  // Broadcasts are never retried by the transport: sendSafely decides, so it
+  // knows whether an earlier copy could be out there.
+  broadcastTransport: Transport = http(env.SEPOLIA_RPC_URL, { retryCount: 0 })
+): Payout {
   // The nonce manager hands out nonces in order within one worker instance,
   // so claims that arrive together don't reuse a nonce there.
   const account = privateKeyToAccount(env.FAUCET_PRIVATE_KEY as `0x${string}`, { nonceManager });
   const wallet = createWalletClient({ account, chain: sepolia, transport });
   const reader = createPublicClient({ chain: sepolia, transport });
+  const broadcaster = createWalletClient({ account, chain: sepolia, transport: broadcastTransport });
 
   const chain: Broadcaster = {
     async sign(to, wei) {
@@ -165,7 +176,7 @@ export function createViemPayout(env: Env, transport: Transport = http(env.SEPOL
       return wallet.signTransaction(request);
     },
     async broadcast(signed) {
-      await wallet.sendRawTransaction({ serializedTransaction: signed });
+      await broadcaster.sendRawTransaction({ serializedTransaction: signed });
     },
     async isKnown(hash) {
       try {

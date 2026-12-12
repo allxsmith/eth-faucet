@@ -1,7 +1,7 @@
 import { verifyMessage, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handle, type Deps, type LogEvent } from '../src/app';
+import { handle, rateLimitSubject, type Deps, type LogEvent } from '../src/app';
 import type { EnsVerifier } from '../src/ens';
 import type { Env, RateLimitLike } from '../src/env';
 import type { Payout, SendResult } from '../src/payout';
@@ -55,6 +55,7 @@ function setup(options: {
   let clock = 1_800_000_000_000;
   const logs: LogEvent[] = [];
   const sent: { to: string; wei: bigint }[] = [];
+  const resolved: string[] = [];
   /** How the next payouts go. Tests may change it. */
   const state = { payout: options.payout ?? 'sent' };
   const providerFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -73,7 +74,10 @@ function setup(options: {
     return new Response('nope', { status: 404 });
   }) as unknown as typeof fetch;
   const payout: Payout = {
-    resolve: async recipient => (recipient.endsWith('.eth') ? (WALLET as Address) : (recipient as Address)),
+    resolve: async recipient => {
+      resolved.push(recipient);
+      return recipient.endsWith('.eth') ? (WALLET as Address) : (recipient as Address);
+    },
     send: async (to, wei) => {
       if (state.payout === 'throws') throw new Error(`insufficient funds for transfer to ${to}`);
       if (state.payout === 'not_sent') return { status: 'not_sent' };
@@ -136,7 +140,7 @@ function setup(options: {
     ).length;
 
   return {
-    env, raw, logs, sent, jar, state, request, signIn, claim, postJson, xLookups,
+    env, raw, logs, sent, resolved, jar, state, request, signIn, claim, postJson, xLookups,
     advance: (seconds: number) => (clock += seconds * 1000),
   };
 }
@@ -307,6 +311,36 @@ describe('limits from the security review', () => {
     expect(app.xLookups()).toBe(0);
     expect(limiter.keys.length).toBeGreaterThan(0);
     for (const key of limiter.keys) expect(key).not.toContain(IP);
+  });
+
+  it('counts an IPv6 visitor by its /64, which one host controls', () => {
+    expect(rateLimitSubject('203.0.113.7')).toBe('203.0.113.7');
+    expect(rateLimitSubject('2001:db8:85a3:0042:1000:8a2e:370:7334')).toBe('2001:db8:85a3:42::/64');
+    expect(rateLimitSubject('2001:DB8:85a3:42::1')).toBe('2001:db8:85a3:42::/64');
+    expect(rateLimitSubject('2001:db8::7')).toBe('2001:db8:0:0::/64');
+    expect(rateLimitSubject('::1')).toBe('0:0:0:0::/64');
+    expect(rateLimitSubject('::ffff:203.0.113.7')).toBe('::ffff:203.0.113.7');
+  });
+
+  it('limits claims too, so a saved session cookie can\'t be replayed fast', async () => {
+    const app = setup({ env: { AUTH_RATE_LIMITER: fakeLimiter(2) } });
+    await app.signIn('github');
+    const limited = await app.claim(WALLET);
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({ error: 'rate_limited' });
+    expect(app.sent).toEqual([]);
+  });
+
+  it('checks the cooldown before resolving the recipient', async () => {
+    const app = setup();
+    await app.signIn('github');
+    const session = app.jar.get('__Host-cwf_session')!;
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.set('__Host-cwf_session', session);
+    const again = await app.claim('whale.eth');
+    expect(again.status).toBe(429);
+    expect((await again.json()).error).toBe('cooldown');
+    expect(app.resolved).toEqual([WALLET]);
   });
 
   it('limits the ENS steps too', async () => {
