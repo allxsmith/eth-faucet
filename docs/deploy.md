@@ -47,42 +47,16 @@ Everything runs on Cloudflare: the Worker serves the page and `/api`, D1 holds
 the 24-hour claim fingerprints, and a Cron Trigger clears old rows hourly. No
 servers, containers or nodes.
 
-The two RPC URLs can stay inside Cloudflare too, with its **Ethereum Gateway**.
-It supports Sepolia and mainnet and the methods the worker uses
-(`eth_sendRawTransaction`, `eth_getTransactionCount`, `eth_feeHistory`,
-`eth_estimateGas`, `eth_call`, `eth_chainId`). It's a paid add-on with
-usage-based billing (500,000 requests included). Not yet tried against the
-real gateway.
-
-### Set up the Ethereum Gateway
-
-1. **Subscribe** (paid): dashboard > `cosmicwhale.dev` > **Web3** > subscribe
-   to the Ethereum Gateway.
-2. **Create the gateway**: Web3 > **Create Gateway**. Hostname: a subdomain
-   nobody would guess, like `rpc-<random>.cosmicwhale.dev`. Type: **Ethereum**.
-   Deploy. Cloudflare adds the DNS record itself.
-3. **Billing alert**: Notifications > Add > **Usage Based Billing**, product
-   Web3, at a request count you're happy with.
-4. **Lock it to this worker** (the hostname is public, so anyone who finds it
-   could spend your requests). In **Zero Trust** (the free plan is enough):
-   - Access controls > Service credentials > **Create Service Token**, name it
-     `faucet-worker`. Copy the Client ID and Client Secret; the secret is shown
-     once.
-   - Access controls > Applications > **Add** > Self-hosted, domain = the
-     gateway hostname. Add one policy: Action **Service Auth**, Include
-     **Service Token** `faucet-worker`. Save.
-5. **Worker secrets** (table above, plus two more):
-
-| Name | Value |
-| --- | --- |
-| `SEPOLIA_RPC_URL` | `https://<gateway host>/v1/sepolia` |
-| `MAINNET_RPC_URL` | `https://<gateway host>/v1/mainnet` |
-| `RPC_ACCESS_CLIENT_ID` | The service token's Client ID |
-| `RPC_ACCESS_CLIENT_SECRET` | The service token's Client Secret |
-
-The worker sends the two `CF-Access-Client-*` headers on every RPC call when
-both are set (`worker/src/rpc.ts`), and nothing extra when they're not, so a
-plain Alchemy or Infura URL still works.
+The two RPC URLs can stay inside Cloudflare too, with its **Ethereum Gateway**
+(Web3 page in the dashboard). It supports Sepolia and mainnet and the methods
+the worker uses (`eth_sendRawTransaction`, `eth_getTransactionCount`,
+`eth_feeHistory`, `eth_estimateGas`, `eth_call`, `eth_chainId`). It's a paid
+add-on with usage-based billing (500,000 requests included). A gateway is a
+hostname on your zone, for example `eth.cosmicwhale.dev`, so the secrets would
+be `https://eth.cosmicwhale.dev/v1/sepolia` and `…/v1/mainnet`. A gateway
+hostname is public, so anyone who finds it can spend its requests: block it
+with a WAF rule except for this worker, or keep the name unguessable.
+Not yet tried against the real gateway.
 
 If you'd rather not subscribe, a free Alchemy or Infura key gives both
 networks from one account.

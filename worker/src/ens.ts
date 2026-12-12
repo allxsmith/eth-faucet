@@ -1,6 +1,7 @@
 import {
   createPublicClient,
   getAddress,
+  http,
   isAddressEqual,
   labelhash,
   namehash,
@@ -11,7 +12,6 @@ import {
 import { mainnet } from 'viem/chains';
 import { normalize } from 'viem/ens';
 import type { Env } from './env';
-import { rpcTransport } from './rpc';
 
 /**
  * Mainnet ENS contracts, from https://docs.ens.domains/ens-deployments.
@@ -168,7 +168,7 @@ export async function findEthNameOwner(reader: EnsReader, name: string): Promise
 }
 
 export function createViemEnsVerifier(env: Env): EnsVerifier {
-  const client = createPublicClient({ chain: mainnet, transport: rpcTransport(env.MAINNET_RPC_URL, env) });
+  const client = createPublicClient({ chain: mainnet, transport: http(env.MAINNET_RPC_URL) });
   return {
     ownerOf: name => findEthNameOwner(client as unknown as EnsReader, name),
     verifySignature: (address, message, signature) =>

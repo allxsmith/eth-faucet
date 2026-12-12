@@ -1,9 +1,8 @@
-import { createPublicClient, createWalletClient, getAddress, isAddress, parseEther } from 'viem';
+import { createPublicClient, createWalletClient, getAddress, http, isAddress, parseEther } from 'viem';
 import { nonceManager, privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
 import { normalize } from 'viem/ens';
 import type { Env } from './env';
-import { rpcTransport } from './rpc';
 
 /** Sends Sepolia ETH. Swapped for a fake in tests. */
 export interface Payout {
@@ -18,7 +17,7 @@ export function ethToWei(eth: string | number): bigint {
 }
 
 export function createViemPayout(env: Env): Payout {
-  const transport = rpcTransport(env.SEPOLIA_RPC_URL, env);
+  const transport = http(env.SEPOLIA_RPC_URL);
   // The nonce manager hands out nonces in order within one worker instance,
   // so claims that arrive together don't reuse a nonce there.
   const account = privateKeyToAccount(env.FAUCET_PRIVATE_KEY as `0x${string}`, { nonceManager });
