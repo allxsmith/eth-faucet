@@ -172,9 +172,9 @@ every backend change against this list.
 - D1 stores only `fingerprint` (HMAC of provider and account id) and
   `claimed_at`, deleted after 24 hours, plus `daily_counts`, which holds
   counts per day and nothing about who, and `visitor_counts`, which holds
-  today's counts under a day-salted HMAC of the IP and nothing else. Never add a column, log line, KV entry
-  or analytics event that holds a wallet address, ENS name, username, email,
-  signer or tx hash, or anything that links an account to a wallet.
+  today's counts under a day-salted HMAC of the IP and nothing else. Never
+  add a column, log line, KV entry or analytics event that holds a wallet
+  address, ENS name, username, email, signer or tx hash, or anything that links an account to a wallet.
 - Logs are the fixed words in `LogEvent` only. RPC errors can quote the
   address, so they are never logged.
 - Wallet addresses travel only in POST bodies, never in URLs or query strings.

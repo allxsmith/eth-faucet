@@ -1,7 +1,7 @@
 import { verifyMessage, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handle, rateLimitSubject, type Deps, type LogEvent } from '../src/app';
+import { dailyVisitorSubject, handle, rateLimitSubject, type Deps, type LogEvent } from '../src/app';
 import type { EnsVerifier } from '../src/ens';
 import type { Env, RateLimitLike } from '../src/env';
 import type { Payout, SendResult } from '../src/payout';
@@ -320,6 +320,10 @@ describe('limits from the security review', () => {
     expect(rateLimitSubject('2001:db8::7')).toBe('2001:db8:0:0::/64');
     expect(rateLimitSubject('::1')).toBe('0:0:0:0::/64');
     expect(rateLimitSubject('::ffff:203.0.113.7')).toBe('::ffff:203.0.113.7');
+    // The daily shares count an IPv6 /48 as one visitor.
+    expect(dailyVisitorSubject('203.0.113.7')).toBe('203.0.113.7');
+    expect(dailyVisitorSubject('2001:db8:85a3:42::1')).toBe('2001:db8:85a3::/48');
+    expect(dailyVisitorSubject('2001:db8::7')).toBe('2001:db8:0::/48');
   });
 
   it('limits claims too, so a saved session cookie can\'t be replayed fast', async () => {
@@ -397,10 +401,10 @@ describe('limits from the security review', () => {
     expect(app.logs).toContain('visitor_limit');
     // The day's total only counts what was really looked up.
     expect(app.raw.prepare("SELECT count FROM daily_counts WHERE bucket = 'x_lookups'").get()).toEqual({ count: 2 });
-    // Another IPv6 address in the same /64 is the same visitor.
+    // Other IPv6 /64s in the same /48 are the same visitor.
     app.state.ip = '2001:db8:1:2::1';
     expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
-    app.state.ip = '2001:db8:1:2::ffff';
+    app.state.ip = '2001:db8:1:ffff::1';
     expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
     expect((await app.signIn('x')).searchParams.get('auth')).toBe('limit');
     // Someone else still gets in.
@@ -413,12 +417,13 @@ describe('limits from the security review', () => {
     // Under a new hash, so one day's counts can't be linked to the next.
     const days = app.raw.prepare('SELECT DISTINCT day FROM visitor_counts').all();
     expect(days).toHaveLength(2);
-    const firstVisitor = app.raw.prepare("SELECT visitor FROM visitor_counts WHERE count = 2 AND day = (SELECT MIN(day) FROM visitor_counts) LIMIT 1").get();
-    const nextVisitor = app.raw.prepare('SELECT visitor FROM visitor_counts WHERE day = (SELECT MAX(day) FROM visitor_counts)').get();
-    expect(nextVisitor).not.toEqual(firstVisitor);
+    const sameHashBothDays = app.raw
+      .prepare('SELECT visitor FROM visitor_counts GROUP BY visitor HAVING COUNT(DISTINCT day) > 1')
+      .all();
+    expect(sameHashBothDays).toEqual([]);
   });
 
-  it("gives the visitor its count back when the day's total stopped it", async () => {
+  it("doesn't count the visitor when the day's total is spent", async () => {
     const app = setup({ env: { X_DAILY_LOOKUPS: '1', X_LOOKUPS_PER_VISITOR: '1' } });
     app.state.ip = '198.51.100.9';
     expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
@@ -431,6 +436,12 @@ describe('limits from the security review', () => {
     const app = setup({ ensOwner: owner.address, env: { ENS_CHECKS_PER_VISITOR: '2' } });
     // A sign-in takes two checks: the challenge and the verify.
     expect((await ensSignIn(app, 'whale.eth')).status).toBe(200);
+    // With one check left, a challenge isn't started, since its verify couldn't run.
+    app.state.ip = '198.51.100.20';
+    const lone = await app.postJson('/api/auth/ens/challenge', { name: 'orca.eth', address: owner.address });
+    expect(lone.status).toBe(200);
+    expect((await app.postJson('/api/auth/ens/challenge', { name: 'orca.eth', address: owner.address })).status).toBe(429);
+    app.state.ip = IP;
     const next = await app.postJson('/api/auth/ens/challenge', { name: 'orca.eth', address: owner.address });
     expect(next.status).toBe(429);
     expect(await next.json()).toEqual({ error: 'ens_busy' });

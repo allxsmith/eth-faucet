@@ -48,8 +48,8 @@ is sent.
    looks the hash up. If it still can't tell, the record stays, so the account
    can't be paid twice, and the person sees `payout_unconfirmed`.
 
-An hourly cron deletes rows older than 24 hours, and daily counts from before
-yesterday.
+An hourly cron deletes rows older than 24 hours, daily counts from before
+yesterday, and per-visitor counts from before today.
 
 ## Privacy
 
@@ -66,11 +66,14 @@ row says anything about who.
   `FINGERPRINT_SECRET`, never the IP itself, and the limiter keeps the key
   for a minute at most.
 - Table `visitor_counts` (`worker/migrations/0003_visitor_counts.sql`) holds,
-  for today only, an HMAC of the day and the IPv4 address or IPv6 /64, a
+  for today only, an HMAC of the day and the IPv4 address or IPv6 /48, a
   bucket (`x_lookups` or `ens_checks`) and a count. The day is inside the
   hash, so one day's rows can't be linked to the next, and nothing in it
   names an account, fingerprint, wallet or time. The cron deletes days before
-  today.
+  today within the hour after midnight UTC. Two limits on that promise: D1
+  Time Travel keeps deleted rows restorable for its retention window, as it
+  does for `claims`, and anyone holding `FINGERPRINT_SECRET` could work out
+  an IPv4 address from its hash by trying them all.
 - Workers invocation logs are off (`[observability.logs] invocation_logs =
   false`), so Cloudflare doesn't keep each request's IP and time in Workers
   Logs. The worker's own fixed-word logs still show up there.
@@ -122,10 +125,12 @@ Known gaps, fine for a start:
   so every X sign-in costs a lookup. The per-minute limit, the per-visitor
   daily share and the daily X budget bound that cost. Using up the whole day
   now takes about 100 visitors for X (500 / 5) and 75 for ENS checks
-  (3000 / 40); someone with that many IPv4 addresses or IPv6 /64s can still
+  (3000 / 40); someone with that many IPv4 addresses or IPv6 /48s can still
   lock X or ENS sign-in until the next UTC day. GitHub isn't affected. People
-  behind one shared IP (an office, a campus, carrier-grade NAT) share the
-  per-visitor limits.
+  behind one shared IP (an office, a campus, carrier-grade NAT) or one IPv6
+  /48 share the per-visitor limits. An ENS challenge only starts when the
+  visitor has two checks left, so a wallet never signs for a verify that
+  would be refused.
 - ENS's share runs per UTC day while the overall cap is a rolling 24 hours,
   so up to twice the ENS share can go out across midnight UTC, still inside
   the overall cap.

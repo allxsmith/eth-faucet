@@ -30,7 +30,7 @@ ENS_DAILY_CAP_ETH = "25"
 # that way in off for the day.
 X_DAILY_LOOKUPS = "500"
 ENS_DAILY_CHECKS = "3000"
-# The share of those one visitor (an IPv4 address or IPv6 /64) may use per UTC
+# The share of those one visitor (an IPv4 address or IPv6 /48) may use per UTC
 # day, so one script can't use up the day for everyone. An ENS sign-in takes
 # two checks. People behind one shared IP share these.
 X_LOOKUPS_PER_VISITOR = "5"

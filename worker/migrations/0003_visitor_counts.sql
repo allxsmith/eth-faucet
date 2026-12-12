@@ -2,7 +2,7 @@
 -- ENS budget (see daily_counts).
 --
 -- visitor: HMAC-SHA256(FINGERPRINT_SECRET, "visitor:<day>:<IPv4 address or
---   IPv6 /64>"). The day is part of the hash, so the same visitor gets a new,
+--   IPv6 /48>"). The day is part of the hash, so the same visitor gets a new,
 --   unlinkable value every day. The IP itself is never stored.
 -- bucket: 'x_lookups' or 'ens_checks'.
 -- day: the UTC day number (Unix seconds / 86400).
