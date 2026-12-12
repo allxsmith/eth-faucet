@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import type { Provider } from '../api/faucet';
 import { useFakeFaucet, type FakeFaucetOptions } from '../stories/fakeFaucet';
@@ -79,3 +79,30 @@ export const WithHumanCheck: Story = {
     await expect(canvas.getByRole('button', { name: /github pro/i })).toBeEnabled();
   },
 };
+
+/** Holds the panel at a set width, about as wide as the claim card's inside. */
+function atWidth(width: string): Decorator {
+  return Story => (
+    <div style={{ maxWidth: width }}>
+      <Story />
+    </div>
+  );
+}
+
+/**
+ * Narrow card (phones, and the card beside the hero at 768 to 1407px): the
+ * buttons stack at full width, never two and one.
+ */
+export const NarrowCard: Story = { decorators: [atWidth('18rem')] };
+
+/** Just under the 28rem the row needs: still a clean stack. */
+export const MediumCard: Story = { decorators: [atWidth('26rem')] };
+
+/** Wide card (big screens, phones turned sideways): one row of equal buttons. */
+export const WideCard: Story = { decorators: [atWidth('32rem')] };
+
+/** Without X the two buttons share the row in halves. */
+export const WideCardWithoutX: Story = { args: { providers: ['github', 'ens'] }, decorators: [atWidth('32rem')] };
+
+/** A 320px phone. */
+export const SmallPhone: Story = { globals: { viewport: { value: 'iphone5', isRotated: false } } };
