@@ -33,3 +33,6 @@ export const ExplorerUnavailable: Story = {
 export const LoadFailed: Story = { args: { stats: storyStatsState('error') } };
 
 export const Mobile: Story = { globals: { viewport: { value: 'iphonex', isRotated: false } } };
+
+/** A 320px phone: the table scrolls sideways, each row stays on one line. */
+export const SmallPhone: Story = { globals: { viewport: { value: 'iphone5', isRotated: false } } };

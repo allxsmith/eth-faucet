@@ -38,6 +38,17 @@
   align-self: end;
 }
 
+/* Recent claims: on a narrow screen the table scrolls sideways (DataTable's
+   isResponsive) instead of squeezing its cells, so an address, "49 min ago"
+   or a tag never breaks over two or three lines. */
+.recent-claims td,
+.recent-claims th {
+  white-space: nowrap;
+}
+.recent-claims td code {
+  overflow-wrap: normal;
+}
+
 /* Hero: the deep night sky the whale swims in, in both color modes. */
 .cosmic-hero {
   color: #c9d6ff;
