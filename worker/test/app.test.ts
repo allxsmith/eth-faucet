@@ -292,8 +292,8 @@ describe('claims', () => {
       expect(app.raw.prepare('SELECT COUNT(*) AS n FROM claims').get()).toEqual({ n: 1 });
       expect(app.jar.has('__Host-cwf_session')).toBe(false);
       expect(app.logs).toContain('payout_unconfirmed');
-      // The wallet and connection marks stay too, as does the browser's.
-      expect(app.raw.prepare('SELECT COUNT(*) AS n FROM daily_marks').get()).toEqual({ n: 2 });
+      // The wallet mark stays too, as does the browser's.
+      expect(app.raw.prepare('SELECT COUNT(*) AS n FROM daily_marks').get()).toEqual({ n: 1 });
       expect(app.jar.has(CLAIMED)).toBe(true);
       // Signing in again from another browser finds the claim in place.
       app.jar.delete(CLAIMED);
@@ -340,27 +340,16 @@ describe('claims', () => {
     expect((await app.claim(WALLET)).status).toBe(200);
   });
 
-  it('pays one claim a day per connection, counting an IPv6 /48 as one', async () => {
+  it('has no per-connection payout limit, so people on one shared IP can each claim', async () => {
     const app = setup();
     await app.signIn('github');
     expect((await app.claim(WALLET)).status).toBe(200);
+    // Another person on the same address (a carrier, an office), with their
+    // own browser, account and wallet.
     app.jar.delete(CLAIMED);
     await app.signIn('x');
-    const again = await app.claim(WALLET_2);
-    expect(again.status).toBe(429);
-    expect(await again.json()).toEqual({ error: 'ip_cooldown' });
-    // The wallet mark it took on the way is handed back.
-    app.state.ip = '198.51.100.9';
     expect((await app.claim(WALLET_2)).status).toBe(200);
-
-    app.advance(86_400);
-    app.state.ip = '2001:db8:1:2::1';
-    await app.signIn('github');
-    expect((await app.claim(WALLET)).status).toBe(200);
-    app.state.ip = '2001:db8:1:ffff::9';
-    app.jar.delete(CLAIMED);
-    await app.signIn('x');
-    expect(await (await app.claim(WALLET_2)).json()).toEqual({ error: 'ip_cooldown' });
+    expect(app.sent.map(send => send.to)).toEqual([WALLET, WALLET_2]);
   });
 
   it('marks the browser for 24 hours after a claim, with only a signed end time in the cookie', async () => {
@@ -1014,8 +1003,8 @@ describe('privacy', () => {
       },
     };
     const app = setup({ ensOwner: owner.address, chain: failingChain });
-    // Sign-ins from one connection; each claim from its own connection and
-    // to its own wallet, since a wallet or connection is paid once a day.
+    // Sign-ins from one connection; each claim to its own wallet, since a
+    // wallet is paid once a day. Some claims come from other connections.
     await app.signIn('x');
     expect((await app.claim('whale.eth')).status).toBe(200);
     app.jar.delete(CLAIMED);
@@ -1045,10 +1034,10 @@ describe('privacy', () => {
     expect(visitors.map(row => row.bucket).sort()).toEqual(['ens_checks', 'x_lookups']);
     // One visitor, one keyed hash for the day, and never the IP itself.
     expect(new Set(visitors.map(row => row.visitor)).size).toBe(1);
-    // Daily marks: 3 wallets, 3 connections and 1 used ENS signing request,
-    // each only a keyed hash and the day: no time, account or fingerprint.
+    // Daily marks: 3 wallets and 1 used ENS signing request, each only a
+    // keyed hash and the day: no time, account or fingerprint, and no IP.
     const marks = app.raw.prepare('SELECT * FROM daily_marks').all();
-    expect(marks).toHaveLength(7);
+    expect(marks).toHaveLength(4);
     for (const mark of marks) expect(Object.keys(mark).sort()).toEqual(['day', 'mark']);
     const claimFingerprints = rows.map(row => row.fingerprint);
     for (const mark of marks) expect(claimFingerprints).not.toContain(mark.mark);

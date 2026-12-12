@@ -56,7 +56,6 @@ export type LogEvent =
   | 'visitor_limit'
   | 'faucet_empty'
   | 'wallet_cooldown'
-  | 'ip_cooldown'
   | 'ens_replay'
   | 'browser_cooldown'
   | 'give_back_failed'
@@ -512,13 +511,13 @@ async function cantPay(env: Env, deps: Deps, now: number, log: (event: LogEvent)
 }
 
 /**
- * Today's one-use mark for a wallet, a connection or an ENS signing request:
- * a keyed hash of the kind, the UTC day and the value, so the same wallet or
- * connection gets a new, unlinkable mark every day. Never the value itself.
+ * Today's one-use mark for a wallet or an ENS signing request: a keyed hash
+ * of the kind, the UTC day and the value, so the same wallet gets a new,
+ * unlinkable mark every day. Never the value itself.
  */
 function dailyMark(
   env: Env,
-  kind: 'wallet' | 'claim-ip' | 'ens-nonce',
+  kind: 'wallet' | 'ens-nonce',
   day: number,
   value: string
 ): Promise<string> {
@@ -829,7 +828,7 @@ async function claim(
   // What this claim has taken so far, to hand back if it doesn't go out.
   const taken: (() => Promise<void>)[] = [];
   // Each undo runs even if an earlier one fails, so one D1 error can't leave
-  // a wallet or connection locked out for the rest of the day.
+  // a wallet locked out for the rest of the day.
   const giveAllBack = async () => {
     for (const undo of taken.splice(0).reverse()) {
       try {
@@ -853,9 +852,10 @@ async function claim(
       taken.push(() => deps.store.giveBack('ens_claims', day));
     }
 
-    // One payout per wallet and per connection each UTC day, whatever account
-    // claims. Each is its own keyed, day-salted mark with no time and no link to
-    // the account or to each other, and is set atomically on its own.
+    // One payout per wallet each UTC day, whatever account claims. A keyed,
+    // day-salted mark with no time and no link to the account, set atomically.
+    // There is deliberately no per-IP payout limit: shared IPv4 addresses
+    // (carriers, offices, campuses) would lock out everyone behind them.
     const walletMark = await dailyMark(env, 'wallet', day, getAddress(payTo));
     if (!(await deps.store.takeMark(walletMark, day))) {
       await giveAllBack();
@@ -863,19 +863,6 @@ async function claim(
       return json({ error: 'wallet_cooldown' }, 429);
     }
     taken.push(() => deps.store.giveBackMark(walletMark));
-
-    const ipMark = await dailyMark(
-      env,
-      'claim-ip',
-      day,
-      dailyVisitorSubject(request.headers.get('CF-Connecting-IP') ?? 'unknown')
-    );
-    if (!(await deps.store.takeMark(ipMark, day))) {
-      await giveAllBack();
-      log('ip_cooldown');
-      return json({ error: 'ip_cooldown' }, 429);
-    }
-    taken.push(() => deps.store.giveBackMark(ipMark));
 
     const reserved = await deps.store.reserve(session.fp, now, WINDOW_SECONDS, maxClaims);
     if (!reserved.ok) {

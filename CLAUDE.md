@@ -162,11 +162,12 @@ every backend change against this list.
   in `daily_counts` (and from the visitor's share in `visitor_counts`) before
   they run. Sign-in and claim routes keep
   `overRateLimit()`.
-- A payout also takes today's mark for the receiving wallet and for the
-  connection (IPv4 address or IPv6 /48) in `daily_marks`, and gives every mark
-  and share back if a later step refuses or the send clearly failed. Keep the
-  marks separate, keyed per day, with no time: that is what stops them being
-  linked to each other or to an account.
+- A payout also takes today's mark for the receiving wallet in `daily_marks`,
+  and gives every mark and share back if a later step refuses or the send
+  clearly failed. Keep marks keyed per day, with no time: that is what stops
+  them being linked to an account. Don't add a per-IP payout limit (the user
+  dropped it Dec 12, 2026): shared IPv4 addresses would lock out everyone
+  behind them.
 - Recipient names resolve on Ethereum mainnet and each lookup takes from the
   ENS checks budget. Claims and sign-ins pause while the faucet's balance is
   under one drop.
@@ -196,7 +197,7 @@ every backend change against this list.
   `hourly_payouts`, which hold counts per day or hour and nothing about who,
   `visitor_counts`, which holds today's counts under a day-salted HMAC of the
   IP and nothing else, `daily_marks`, which holds today's keyed hashes of
-  paid wallets, paid connections and used ENS nonces with the day and nothing
+  paid wallets and used ENS nonces with the day and nothing
   else, and `faucet_balance`, the faucet wallet's own last balance. Never add a column, log line, KV entry or analytics event that
   holds a wallet address, ENS name, username, email, signer or tx hash, or
   anything that links an account to a wallet.

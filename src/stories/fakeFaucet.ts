@@ -76,7 +76,6 @@ export type ClaimOutcome =
   | 'not_signed_in'
   | 'faucet_empty'
   | 'wallet_cooldown'
-  | 'ip_cooldown'
   | 'browser_cooldown'
   | 'name_lookup_busy'
   | 'network_blocked'

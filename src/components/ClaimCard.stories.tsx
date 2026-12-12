@@ -305,16 +305,6 @@ export const WalletPaidToday: Story = {
   },
 };
 
-/** Someone on the same connection (an office, a campus, a mobile carrier) claimed today. */
-export const ConnectionPaidToday: Story = {
-  args: { faucet: { signedIn: 'github', claim: 'ip_cooldown' } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await submitClaim(canvas);
-    await expect(await canvas.findByRole('alert')).toHaveTextContent(/shared network/i);
-  },
-};
-
 /** This browser claimed in the last 24 hours. */
 export const BrowserClaimedToday: Story = {
   args: { faucet: { signedIn: 'ens', claim: 'browser_cooldown' } },

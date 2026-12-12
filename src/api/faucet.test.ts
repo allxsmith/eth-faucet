@@ -46,7 +46,6 @@ describe('createHttpFaucet', () => {
       payout_unconfirmed: /claim stays used so nobody is paid twice/,
       faucet_empty: /out of Sepolia ETH right now/,
       wallet_cooldown: /one payout per day/,
-      ip_cooldown: /shared network/,
       browser_cooldown: /This browser already claimed/,
       name_lookup_busy: /paste the 0x address/,
       bad_recipient: /looked up on Ethereum mainnet/,

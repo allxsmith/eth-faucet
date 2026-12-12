@@ -65,8 +65,7 @@ is sent.
      read fails (`wallet_check_unavailable`). The balance isn't kept;
    - takes ENS's own daily share for an ENS session (below);
    - takes today's mark for the receiving wallet (`wallet_cooldown` if it was
-     already paid today) and today's mark for the connection, the IPv4 address
-     or IPv6 /48 (`ip_cooldown`);
+     already paid today);
    - then, in one SQL statement, records the fingerprint and time if the
      account has no claim in the last 24 hours and fewer than
      `DAILY_CAP_ETH / DROP_ETH` claims of anyone fall in that window.
@@ -85,28 +84,27 @@ is sent.
    looks the hash up. If it still can't tell, the record stays, so the account
    can't be paid twice, and the person sees `payout_unconfirmed`.
 
-### Once a day per wallet, connection and browser
+### Once a day per wallet and browser
 
 Besides the account's own 24-hour cooldown, a payout is refused when the
-receiving wallet, or the connection it comes from, was already paid today
-(UTC). Each is a row in table `daily_marks`
-(`worker/migrations/0005_daily_marks.sql`): just
+receiving wallet was already paid today (UTC). That is a row in table
+`daily_marks` (`worker/migrations/0005_daily_marks.sql`): just
 `HMAC-SHA256(FINGERPRINT_SECRET, "<kind>:<day>:<value>")` and the day number.
-There is no time, no account and no link between the wallet's mark and the
-connection's mark, and the table has no row order (`WITHOUT ROWID`), so it
-can't say which marks came from the same claim. Because the day is inside the
-hash, today's marks can't be matched to yesterday's.
+There is no time and no account, and the table has no row order
+(`WITHOUT ROWID`), so a mark can't be matched to a claim. Because the day is
+inside the hash, today's marks can't be matched to yesterday's.
 
-These limits run per UTC day, not a rolling 24 hours: a rolling window would
+This limit runs per UTC day, not a rolling 24 hours: a rolling window would
 need a stored time next to each mark. So a wallet paid at 23:50 UTC can be
 paid again ten minutes later. The account cooldown is still a rolling 24
 hours.
 
-People who share one connection share one payout a day: an office, a campus,
-a café or a mobile carrier that puts many phones behind one address
-(carrier-grade NAT). Only the first of them is paid each UTC day, and the
-rest see `ip_cooldown`. IPv6 is counted per /48, the block one site usually
-gets.
+There is deliberately no payout limit per IP address. Phone carriers, offices
+and campuses put many people behind one IPv4 address, and one person's claim
+would lock out everyone else on it for the day. The per-visitor sign-in
+budgets (`X_LOOKUPS_PER_VISITOR`, `ENS_CHECKS_PER_VISITOR`) and the
+per-minute rate limit still count by IP, but they only limit sign-in tries,
+never a payout.
 
 After a payout the worker also sets `__Host-cwf_claimed`, a signed, HttpOnly,
 Secure, SameSite=Lax cookie that holds only the time it runs out, 24 hours
@@ -195,18 +193,16 @@ last balance and when it was read. Nothing about a person or another wallet.
   browser for the 10 minutes between "challenge" and "verify". Each challenge
   carries a random nonce, and a verify stores a keyed hash of that nonce for
   the day in `daily_marks`, so a challenge works once.
-- Table `daily_marks` holds, for today only, keyed hashes of the wallets paid,
-  of the connections (IPv4 address or IPv6 /48) that were paid, and of the ENS
-  challenge nonces used, each with the day number and nothing else. See "Once
-  a day per wallet, connection and browser" above for why they can't be
-  linked to each other or to an account. The same two limits as for
+- Table `daily_marks` holds, for today only, keyed hashes of the wallets paid
+  and of the ENS challenge nonces used, each with the day number and nothing
+  else. No IP is marked. See "Once a day per wallet and browser" above for
+  why they can't be linked to an account. The same two limits as for
   `visitor_counts` apply: D1 Time Travel, and that whoever holds
-  `FINGERPRINT_SECRET` could test whether a given wallet or IPv4 address
-  claimed today.
+  `FINGERPRINT_SECRET` could test whether a given wallet claimed today.
 - The "already claimed" cookie holds only its own expiry, signed, in the
   person's browser. The page also keeps that expiry in localStorage
   (`cwf_claimed_until`). Both are hints: clearing them only gets as far as
-  the account, wallet and connection checks.
+  the account and wallet checks.
 - The network number (ASN) and Tor flag Cloudflare attaches to a request are
   read in memory and dropped. GitHub and X account creation dates are read
   and dropped. The receiving wallet's mainnet balance is read through
@@ -227,7 +223,7 @@ holds the fingerprint and the address together in memory, so someone with
 access to the server or to Cloudflare at that moment, or someone lining up
 sign-in and transfer times, could connect them; whoever holds
 `FINGERPRINT_SECRET` can test whether a given account claimed in the last 24
-hours, or whether a given wallet or connection claimed today; and ENS
+hours, or whether a given wallet claimed today; and ENS
 ownership is public, so claiming to the wallet that owns the
 name ties them together on-chain. The page suggests a different address.
 
@@ -239,7 +235,6 @@ name ties them together on-chain. The page suggests a different address.
 | ETH per 24 hours, everyone | `DAILY_CAP_ETH` and `SITE.dailyCapEth` | 250 (250 claims) |
 | Claims per account | fixed | 1 per rolling 24 hours |
 | Payouts per receiving wallet | fixed | 1 per UTC day |
-| Payouts per connection (IPv4 address or IPv6 /48) | fixed | 1 per UTC day |
 | Claims per browser | `__Host-cwf_claimed` cookie and localStorage | 1 per 24 hours (a hint only) |
 | Mainnet balance of the receiving wallet | `MIN_MAINNET_BALANCE_ETH` and `SITE.minMainnetBalanceEth` | at least 0.001 ETH |
 | GitHub and X account age | `MIN_ACCOUNT_AGE_DAYS` and `SITE.minAccountAgeDays` | at least 30 days |
@@ -277,10 +272,10 @@ Known gaps, fine for a start:
 - ENS's share runs per UTC day while the overall cap is a rolling 24 hours,
   so up to twice the ENS share can go out across midnight UTC, still inside
   the overall cap.
-- One connection, one payout a day: people behind a shared address lose out
-  after the first claim of the day, and someone with many addresses (a VPN,
-  many IPv6 /48s) isn't stopped by this check alone. The account cooldown,
-  the daily cap and ENS's share still apply to them.
+- No per-IP payout limit: one person with several accounts and wallets on one
+  connection can claim once per account. The account cooldown, the wallet
+  mark, Turnstile, account age, the mainnet balance check, the daily cap and
+  ENS's share still apply.
 - The per-minute limit counts per Cloudflare location and is meant as a
   backstop; a rate-limiting rule in the Cloudflare dashboard (see
   `docs/deploy.md`) is stricter.
@@ -345,8 +340,8 @@ For local work, put the same names in `.dev.vars` (git ignores it), set
 POSTs must be JSON from the site's own origin.
 
 Errors added for the limits: `rate_limited` and `ens_busy` (429, try later),
-`ens_daily_cap` (429, ENS's share is gone for today), `wallet_cooldown` and
-`ip_cooldown` (429, that wallet or connection was paid today),
+`ens_daily_cap` (429, ENS's share is gone for today), `wallet_cooldown`
+(429, that wallet was paid today),
 `browser_cooldown` (429, with `nextClaimAt`), `name_lookup_busy` (429, today's
 name lookups are used up), `network_blocked` (403), `human_check_failed`
 (403), `human_check_unavailable` (502), `human_check_not_set_up` (503),

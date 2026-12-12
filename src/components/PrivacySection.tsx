@@ -17,9 +17,8 @@ export function PrivacySection() {
           wallet you claim to. To enforce one claim a day we keep a one-way
           fingerprint of the account and the time, and delete it after{' '}
           {SITE.cooldownHours} hours. Separately, and only for the rest of the
-          day, we keep one-way hashes of the wallet that got ETH and of your
-          internet connection, with no time and nothing that ties them to the
-          account or to each other.
+          day, we keep a one-way hash of the wallet that got ETH, with no time
+          and nothing that ties it to the account.
         </Message>
         <Columns>
           <Column>
@@ -53,11 +52,9 @@ export function PrivacySection() {
                 </li>
                 <li>
                   Until the day ends (UTC), a keyed hash of each wallet that
-                  got ETH and one of each internet connection (IPv4 address or
-                  IPv6 /48) that claimed, so a wallet or a connection is paid
-                  once a day. Each holds only the day: no time, account or
-                  fingerprint, so they can't be matched to a claim or to each
-                  other. The hashes change every day.
+                  got ETH, so a wallet is paid once a day. It holds only the
+                  day: no time, account or fingerprint, so it can't be matched
+                  to a claim. The hashes change every day.
                 </li>
                 <li>
                   Until the day ends, a keyed hash of each ENS signing request
@@ -156,8 +153,7 @@ export function PrivacySection() {
                 <li>
                   Anyone holding the server's secret could check whether a
                   particular account claimed in the last {SITE.cooldownHours}{' '}
-                  hours, or whether a particular wallet or connection claimed
-                  today.
+                  hours, or whether a particular wallet claimed today.
                 </li>
                 <li>
                   ENS ownership is public. If you claim to the same wallet that

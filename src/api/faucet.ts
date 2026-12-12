@@ -94,8 +94,6 @@ const ERROR_TEXT: Record<string, string> = {
   bad_recipient: "That address or ENS name didn't resolve. ENS names are looked up on Ethereum mainnet.",
   faucet_empty: 'The faucet is out of Sepolia ETH right now, so claims are paused. Please check back soon.',
   wallet_cooldown: 'That wallet already got ETH from the faucet today. Each wallet gets one payout per day (UTC).',
-  ip_cooldown:
-    'Someone on your internet connection already claimed today. Each connection gets one payout per day (UTC), so people on a shared network (an office, a campus, some mobile carriers) share it.',
   browser_cooldown: 'This browser already claimed in the last 24 hours.',
   network_blocked:
     "Claims from VPNs, Tor and cloud servers aren't accepted. Please try again from your home or mobile connection.",

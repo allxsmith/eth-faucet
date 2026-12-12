@@ -60,7 +60,7 @@ export interface ClaimStore {
   giveBackForVisitor(visitor: string, bucket: VisitorBucket, day: number): Promise<void>;
   /**
    * Sets a one-use mark for `day` (table `daily_marks`): a keyed hash of a
-   * wallet, a connection or an ENS signing request. One statement, so two
+   * wallet or an ENS signing request. One statement, so two
    * requests at once can't both set it. True if it was set now, false if it
    * was already there.
    */

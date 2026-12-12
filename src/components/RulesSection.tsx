@@ -31,8 +31,8 @@ export function RulesSection() {
                 value={`Once every ${SITE.cooldownHours} hours per GitHub, X or ENS account and per browser`}
               />
               <DescriptionList.Item
-                label="Per wallet and connection"
-                value="One payout a day (UTC) to each wallet, and one from each internet connection. People on a shared network share it."
+                label="Per wallet"
+                value="One payout a day (UTC) to each wallet"
               />
               <DescriptionList.Item
                 label="Who can claim"
