@@ -7,7 +7,7 @@ export function FaqSection() {
   return (
     <Section id="faq">
       <Container>
-        <Title as="h2" size="3">
+        <Title as="h2" textSize="3">
           FAQ
         </Title>
         <Collapses>

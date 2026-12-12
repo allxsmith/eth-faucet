@@ -1,4 +1,4 @@
-import { Notification, Tag, Title } from '@allxsmith/bestax-bulma';
+import { Group, Notification, Tag, Title } from '@allxsmith/bestax-bulma';
 import type { ReactNode } from 'react';
 
 interface SectionHeadingProps {
@@ -10,8 +10,8 @@ interface SectionHeadingProps {
 /** A live-data section's title, with an "Example data" tag in demo mode. */
 export function SectionHeading({ children, isDemo = false }: SectionHeadingProps) {
   return (
-    <div className="is-flex is-align-items-center is-flex-wrap-wrap mb-5">
-      <Title as="h2" size="3" mb="0" mr="3">
+    <Group mb="5">
+      <Title as="h2" textSize="3">
         {children}
       </Title>
       {isDemo && (
@@ -19,7 +19,7 @@ export function SectionHeading({ children, isDemo = false }: SectionHeadingProps
           Example data
         </Tag>
       )}
-    </div>
+    </Group>
   );
 }
 

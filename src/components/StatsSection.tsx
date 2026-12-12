@@ -1,4 +1,4 @@
-import { Container, Section, Stats } from '@allxsmith/bestax-bulma';
+import { Container, Link, Paragraph, Section, Stats } from '@allxsmith/bestax-bulma';
 import { LINKS } from '../config';
 import type { StatsState } from '../lib/useFaucetStats';
 import { SectionHeading, StatsUnavailable } from './LiveDataNote';
@@ -29,9 +29,9 @@ export function StatsSection({ stats }: StatsSectionProps) {
                 format={eth}
                 description={
                   ready?.faucetAddress ? (
-                    <a href={LINKS.etherscanAddress(ready.faucetAddress)} target="_blank" rel="noopener">
+                    <Link href={LINKS.etherscanAddress(ready.faucetAddress)} target="_blank" rel="noopener">
                       Faucet wallet on Etherscan
-                    </a>
+                    </Link>
                   ) : undefined
                 }
               />
@@ -60,10 +60,10 @@ export function StatsSection({ stats }: StatsSectionProps) {
               />
             </Stats>
             {ready && (
-              <p className="has-text-grey is-size-7 mt-3">
+              <Paragraph textColor="grey" textSize="7" mt="3">
                 Updated {new Date(ready.updatedAt * 1000).toLocaleTimeString()}. The page checks for new ones
                 every minute.
-              </p>
+              </Paragraph>
             )}
           </>
         )}
