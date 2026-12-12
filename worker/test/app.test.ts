@@ -508,16 +508,13 @@ describe('public stats', () => {
     expect((await app.claim(WALLET)).status).toBe(200);
     const after = (await (await app.request('/api/stats')).json()) as StatsBody;
     expect(after.last24h.claims).toBe(1);
-    expect(chain.reads).toBe(2);
   });
 
-  it('uses none of the read budget when there is no faucet address to read', async () => {
-    const app = setup({ chain: fakeChain({ faucetAddress: () => null }), env: { STATS_DAILY_READS: '1' } });
-    for (let i = 0; i < 3; i++) {
-      const stats = (await (await app.request('/api/stats')).json()) as StatsBody;
-      expect(stats.chainReadsPaused).toBe(false);
-    }
-    expect(app.logs).toEqual([]);
+  it('turns away a visitor who misses the cache too often', async () => {
+    const app = setup({ chain: fakeChain(), env: { AUTH_RATE_LIMITER: fakeLimiter(0) } });
+    const response = await app.request('/api/stats');
+    expect(response.status).toBe(429);
+    expect(app.logs).toEqual(['rate_limited']);
   });
 
   it('serves one cached copy at a time, whatever the query string', async () => {
@@ -536,21 +533,16 @@ describe('public stats', () => {
     expect(stats).toMatchObject({ faucetAddress: null, balanceEth: null, recent: null });
   });
 
-  it('stops reading the chain for the day once the stats read budget is spent', async () => {
+  it('reads the balance over RPC once per 5 minutes for the whole site', async () => {
     const chain = fakeChain();
-    const app = setup({ chain, env: { STATS_DAILY_READS: '2' } });
-    for (let i = 0; i < 2; i++) {
+    const app = setup({ chain });
+    for (let i = 0; i < 3; i++) {
       expect(((await (await app.request('/api/stats')).json()) as StatsBody).balanceEth).toBe(48.5);
     }
-    const spent = (await (await app.request('/api/stats')).json()) as StatsBody;
-    expect(spent).toMatchObject({ balanceEth: null, recent: null, last24h: { leftEth: 250 } });
-    expect(spent.faucetAddress).not.toBeNull();
-    expect(spent.chainReadsPaused).toBe(true);
+    expect(chain.reads).toBe(1);
+    app.advance(300);
+    await app.request('/api/stats');
     expect(chain.reads).toBe(2);
-    expect(app.logs).toEqual(['stats_budget']);
-    // A new UTC day brings the budget back.
-    app.advance(86_400);
-    expect(((await (await app.request('/api/stats')).json()) as StatsBody).balanceEth).toBe(48.5);
   });
 
   it('leaves the ENS share out when ENS sign-in is off', async () => {
@@ -574,7 +566,7 @@ describe('privacy', () => {
         throw new Error(`explorer down for ${TX}`);
       },
     };
-    const app = setup({ ensOwner: owner.address, chain: failingChain, env: { STATS_DAILY_READS: '1' } });
+    const app = setup({ ensOwner: owner.address, chain: failingChain });
     await app.signIn('github');
     await app.claim(WALLET);
     await app.signIn('x');
@@ -583,20 +575,19 @@ describe('privacy', () => {
     const { message } = await challenge.json();
     await app.postJson('/api/auth/ens/verify', { signature: await owner.signMessage({ message }) });
     await app.claim(WALLET);
-    // Stats with the chain failing, then with the read budget spent.
-    expect((await app.request('/api/stats')).status).toBe(200);
+    // Stats with the chain failing.
     expect((await app.request(`/api/stats?wallet=${WALLET}`)).status).toBe(200);
-    expect(app.logs).toEqual(
-      expect.arrayContaining(['stats_balance_failed', 'stats_payouts_failed', 'stats_budget'])
-    );
+    expect(app.logs).toEqual(expect.arrayContaining(['stats_balance_failed', 'stats_payouts_failed']));
 
     const rows = app.raw.prepare('SELECT * FROM claims').all();
     expect(rows).toHaveLength(3);
     const counts = app.raw.prepare('SELECT * FROM daily_counts').all();
-    expect(counts.map(row => row.bucket).sort()).toEqual(['ens_checks', 'ens_claims', 'stats_reads', 'x_lookups']);
+    expect(counts.map(row => row.bucket).sort()).toEqual(['ens_checks', 'ens_claims', 'x_lookups']);
     const hourly = app.raw.prepare('SELECT * FROM hourly_payouts').all();
     expect(hourly).toEqual([{ hour: expect.any(Number), payouts: 3, eth: 3 }]);
-    const stored = JSON.stringify([rows, counts, hourly]).toLowerCase();
+    const balance = app.raw.prepare('SELECT * FROM faucet_balance').all();
+    expect(balance).toEqual([{ id: 1, read_at: expect.any(Number), balance_wei: null }]);
+    const stored = JSON.stringify([rows, counts, hourly, balance]).toLowerCase();
     const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]).toLowerCase();
     for (const secret of [
       String(GITHUB_ID), X_ID, 'whalefan', 'whale.eth', owner.address, WALLET, TX, 'provider-token', IP,

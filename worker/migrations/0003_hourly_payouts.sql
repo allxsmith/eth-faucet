@@ -14,6 +14,16 @@ CREATE TABLE IF NOT EXISTS hourly_payouts (
   eth REAL NOT NULL
 );
 
--- daily_counts (0002) also takes the bucket 'stats_reads' from here on: how
--- many times a day the public stats read the chain (the faucet's balance and
--- its recent payouts). A count, nothing about who.
+-- The faucet wallet's last known Sepolia balance, one row, shared by every
+-- Cloudflare location so the public stats read it over RPC at most once per
+-- 5 minutes for the whole site (the Infura budget).
+--
+-- read_at: Unix seconds of the last read that was started.
+-- balance_wei: the balance it found, as a decimal string; null until one works.
+--
+-- The faucet's own balance only. Nothing about a person or another wallet.
+CREATE TABLE IF NOT EXISTS faucet_balance (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  read_at INTEGER NOT NULL,
+  balance_wei TEXT
+);

@@ -1,7 +1,7 @@
 import { Container, Section, Stats } from '@allxsmith/bestax-bulma';
 import { LINKS } from '../config';
 import type { StatsState } from '../lib/useFaucetStats';
-import { PAUSED_TEXT, SectionHeading, StatsUnavailable } from './LiveDataNote';
+import { SectionHeading, StatsUnavailable } from './LiveDataNote';
 
 const eth = { maximumFractionDigits: 2 } satisfies Intl.NumberFormatOptions;
 
@@ -25,7 +25,7 @@ export function StatsSection({ stats }: StatsSectionProps) {
               <Stats.Stat
                 label="Faucet balance (ETH)"
                 loading={loading}
-                value={ready ? (ready.balanceEth ?? (ready.chainReadsPaused ? 'Paused' : 'Unavailable')) : undefined}
+                value={ready ? (ready.balanceEth ?? 'Unavailable') : undefined}
                 format={eth}
                 description={
                   ready?.faucetAddress ? (
@@ -59,7 +59,6 @@ export function StatsSection({ stats }: StatsSectionProps) {
                 }
               />
             </Stats>
-            {ready?.chainReadsPaused && <p className="has-text-grey is-size-7 mt-3">{PAUSED_TEXT}</p>}
             {ready && (
               <p className="has-text-grey is-size-7 mt-3">
                 Updated {new Date(ready.updatedAt * 1000).toLocaleTimeString()}. The page checks for new ones

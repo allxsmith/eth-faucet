@@ -12,7 +12,7 @@ import { LINKS } from '../config';
 import { shortAddress } from '../lib/address';
 import { timeAgo } from '../lib/timeAgo';
 import type { StatsState } from '../lib/useFaucetStats';
-import { PAUSED_TEXT, SectionHeading, StatsUnavailable } from './LiveDataNote';
+import { SectionHeading, StatsUnavailable } from './LiveDataNote';
 
 /** A payout as the table shows it. */
 export interface ClaimRow {
@@ -100,7 +100,7 @@ export function RecentClaims({ stats, now }: RecentClaimsProps) {
         <SectionHeading isDemo={stats.status === 'ready' && stats.isDemo}>Recent claims</SectionHeading>
         {unavailable ? (
           <StatsUnavailable>
-            {data?.chainReadsPaused ? PAUSED_TEXT : "The recent payouts couldn't load just now."}{' '}
+            The recent payouts couldn't load just now.{' '}
             {data?.faucetAddress && (
               <a href={LINKS.etherscanAddress(data.faucetAddress)} target="_blank" rel="noopener">
                 See them on Etherscan

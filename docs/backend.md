@@ -58,17 +58,16 @@ reads no cookie and is the same for everyone, so it's cached for 5 minutes
 (`STATS_MAX_AGE`) in Cloudflare's edge cache under one key, query strings
 ignored. A payout clears that copy in the location where it was claimed, so
 the claimer sees it, and the page asks with `cache: 'no-store'` so the
-browser never serves an old copy. A flood of requests costs one D1, RPC and
-Blockscout read per 5 minutes per Cloudflare location, and the chain reads
-also take from a daily budget (`STATS_DAILY_READS`, bucket `stats_reads` in
-`daily_counts`; a read with no faucet address takes none). Past it, the
-balance and payouts come back `null` with `chainReadsPaused: true` until the
-next UTC day, so the page says they're paused, and each miss logs
-`stats_budget`.
+browser never serves an old copy. A cache miss counts toward the visitor's
+rate limit (`AUTH_RATE_LIMITER`, 429 past it) and reads D1 and Blockscout.
+The balance is read over RPC at most once per 5 minutes for the whole site
+(`BALANCE_MAX_AGE`): one request wins the turn in table `faucet_balance`, and
+the rest reuse the balance it saved, so the Infura cost doesn't grow with
+traffic or locations.
 
 | Number | Source |
 | --- | --- |
-| Faucet balance | `eth_getBalance` on `SEPOLIA_RPC_URL` for the wallet's public address (worked out from `FAUCET_PRIVATE_KEY`) |
+| Faucet balance | `eth_getBalance` on `SEPOLIA_RPC_URL` for the wallet's public address (worked out from `FAUCET_PRIVATE_KEY`), at most once per 5 minutes, kept in `faucet_balance` |
 | Claimed and left in the last 24 hours | `claims` rows inside the window, against `DAILY_CAP_ETH` |
 | ENS share left today | `daily_counts` `ens_claims`, against `ENS_DAILY_CAP_ETH` (null when ENS sign-in is off) |
 | ETH per day, payouts by weekday and hour | `hourly_payouts` (last 30 days, UTC) |
@@ -95,6 +94,9 @@ Table `hourly_payouts` (`worker/migrations/0003_hourly_payouts.sql`) holds how
 many payouts went out in each UTC hour and how much ETH, for the charts, kept
 31 days. It's a total for everyone together, and coarser than what the chain
 already shows for each send. No row says anything about who.
+
+Table `faucet_balance` (same migration) is one row: the faucet wallet's own
+last balance and when it was read. Nothing about a person or another wallet.
 
 - Per-visitor rate limits are keyed on an HMAC of the IP with
   `FINGERPRINT_SECRET`, never the IP itself, and the limiter keeps the key
@@ -130,7 +132,6 @@ name ties them together on-chain. The page suggests a different address.
 | ETH per UTC day through ENS sign-in | `ENS_DAILY_CAP_ETH` and `SITE.ensDailyCapEth` | 25 (25 claims) |
 | Billed X lookups per UTC day | `X_DAILY_LOOKUPS` | 500 (about $5) |
 | ENS mainnet checks per UTC day | `ENS_DAILY_CHECKS` | 3000 (each runs up to 3 reads) |
-| Fresh chain reads for the public stats per UTC day | `STATS_DAILY_READS` | 2000 (one balance call and one Blockscout call each) |
 | Sign-in and claim requests per visitor (per IPv4 address or IPv6 /64) | `AUTH_RATE_LIMITER` in wrangler.toml | 20 a minute, per Cloudflare location |
 
 Keep the worker vars and `src/config.ts` in step; the page shows the config

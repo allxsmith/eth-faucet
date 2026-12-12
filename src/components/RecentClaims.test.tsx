@@ -43,11 +43,6 @@ describe('RecentClaims', () => {
     expect(within(screen.getAllByRole('row')[1]).getByText('11 min ago')).toBeInTheDocument();
   });
 
-  it('says when chain reads are paused for the day', () => {
-    render(<RecentClaims stats={storyStatsState('paused')} />);
-    expect(screen.getByRole('status')).toHaveTextContent(/paused until 00:00 UTC/i);
-  });
-
   it('says so when the stats call failed', () => {
     render(<RecentClaims stats={{ status: 'error' }} />);
     expect(screen.getByRole('status')).toHaveTextContent(/couldn.t load/i);

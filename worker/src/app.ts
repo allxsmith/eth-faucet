@@ -43,7 +43,6 @@ export type LogEvent =
   | 'ens_budget'
   | 'ens_cap'
   | 'stats_failed'
-  | 'stats_budget'
   | 'stats_balance_failed'
   | 'stats_payouts_failed'
   | 'purged';
@@ -71,9 +70,9 @@ export interface CacheLike {
 
 /**
  * Seconds the public stats are cached for at the edge, per Cloudflare
- * location. Every miss reads D1, the RPC (Infura budget) and Blockscout, and
- * takes from STATS_DAILY_READS: at 5 minutes one busy location uses 288 reads
- * a day. A payout clears the copy where it was claimed, so the claimer sees it.
+ * location. A miss reads D1 and Blockscout; the RPC balance read is shared
+ * site-wide through D1 (BALANCE_MAX_AGE in stats.ts). A payout clears the
+ * copy where it was claimed, so the claimer sees it.
  */
 export const STATS_MAX_AGE = 300;
 
@@ -147,7 +146,6 @@ function numberSetting(value: string | undefined, fallback: number, allowZero = 
 export const DEFAULT_ENS_DAILY_CAP_ETH = 25;
 export const DEFAULT_X_DAILY_LOOKUPS = 500;
 export const DEFAULT_ENS_DAILY_CHECKS = 3000;
-export const DEFAULT_STATS_DAILY_READS = 2000;
 
 export function limits(env: Env) {
   const dropEth = numberSetting(env.DROP_ETH, 1);
@@ -162,7 +160,6 @@ export function limits(env: Env) {
     ensMaxClaims: Math.min(maxClaims, Math.floor(ensDailyCapEth / dropEth)),
     xDailyLookups: Math.floor(numberSetting(env.X_DAILY_LOOKUPS, DEFAULT_X_DAILY_LOOKUPS, true)),
     ensDailyChecks: Math.floor(numberSetting(env.ENS_DAILY_CHECKS, DEFAULT_ENS_DAILY_CHECKS, true)),
-    statsDailyReads: Math.floor(numberSetting(env.STATS_DAILY_READS, DEFAULT_STATS_DAILY_READS, true)),
   };
 }
 
@@ -251,7 +248,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
   }
 
   if (path === '/api/stats' && request.method === 'GET') {
-    return publicStats(env, deps, now, log);
+    return publicStats(request, env, deps, now, log);
   }
 
   if (path === '/api/claim' && request.method === 'POST') {
@@ -267,11 +264,18 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
 
 /**
  * The page's live numbers. Public and the same for everyone, so they're
- * cached for STATS_MAX_AGE under one key (any query string is ignored), and
- * a flood of requests costs one D1, RPC and Blockscout read per 5 minutes per
- * Cloudflare location. No cookie is read or set.
+ * cached for STATS_MAX_AGE under one key (any query string is ignored). A
+ * miss is rate-limited per visitor like sign-in, reads D1 and Blockscout, and
+ * shares one RPC balance read per 5 minutes with the whole site. No cookie is
+ * read or set.
  */
-async function publicStats(env: Env, deps: Deps, now: number, log: (event: LogEvent) => void): Promise<Response> {
+async function publicStats(
+  request: Request,
+  env: Env,
+  deps: Deps,
+  now: number,
+  log: (event: LogEvent) => void
+): Promise<Response> {
   const key = statsCacheKey(env);
   if (deps.cache) {
     try {
@@ -281,15 +285,14 @@ async function publicStats(env: Env, deps: Deps, now: number, log: (event: LogEv
       // A cache that doesn't answer only costs a fresh read.
     }
   }
-  const { dropEth, dailyCapEth, maxClaims, ensMaxClaims, statsDailyReads } = limits(env);
+  // Only a miss costs reads, so only a miss counts toward the visitor's limit.
+  if (await overRateLimit(request, env)) {
+    log('rate_limited');
+    return json({ error: 'rate_limited' }, 429);
+  }
+  const { dropEth, dailyCapEth, maxClaims, ensMaxClaims } = limits(env);
   let body;
   try {
-    // Every cache miss reads the RPC and Blockscout, and there's one cache
-    // per Cloudflare location, so a daily budget caps what the stats can cost.
-    // Only a read that will reach the chain counts against the budget.
-    const readChain =
-      !deps.chain?.faucetAddress() || (await deps.store.take('stats_reads', utcDay(now), statsDailyReads));
-    if (!readChain) log('stats_budget');
     body = await buildStats(
       deps.store,
       deps.chain,
@@ -301,8 +304,7 @@ async function publicStats(env: Env, deps: Deps, now: number, log: (event: LogEv
         windowSeconds: WINDOW_SECONDS,
       },
       now,
-      log,
-      readChain
+      log
     );
   } catch {
     log('stats_failed');

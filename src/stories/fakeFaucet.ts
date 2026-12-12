@@ -31,8 +31,6 @@ export type StatsOutcome =
   | 'empty'
   /** D1 answered, but the RPC and the explorer didn't: no balance, no payout list. */
   | 'partial'
-  /** The day's chain reads are spent: counts show, balance and payouts wait for 00:00 UTC. */
-  | 'paused'
   /** The stats call fails. */
   | 'error'
   /** The stats call never answers, to show the loading state. */
@@ -45,7 +43,6 @@ export function storyStats(
 ): FaucetStats {
   const busy = { ...demoStats(now), faucetAddress: STORY_FAUCET_ADDRESS, balanceEth: 48.25 };
   if (outcome === 'partial') return { ...busy, balanceEth: null, recent: null };
-  if (outcome === 'paused') return { ...busy, balanceEth: null, recent: null, chainReadsPaused: true };
   if (outcome === 'empty') {
     return {
       ...busy,

@@ -23,6 +23,25 @@ describe('createD1Store', () => {
     expect(columns).toEqual(['hour', 'payouts', 'eth']);
   });
 
+  it("keeps only the faucet's own balance and when it was read", () => {
+    const { raw } = createTestDb();
+    const columns = raw.prepare('PRAGMA table_info(faucet_balance)').all().map(c => c.name);
+    expect(columns).toEqual(['id', 'read_at', 'balance_wei']);
+  });
+
+  it('lets one request in the whole site read the balance per turn', async () => {
+    const store = createD1Store(createTestDb().db);
+    expect(await store.lastBalance()).toBeNull();
+    expect(await store.claimBalanceRead(1000, 300)).toBe(true);
+    expect(await store.claimBalanceRead(1000, 300)).toBe(false);
+    expect(await store.claimBalanceRead(1299, 300)).toBe(false);
+    await store.saveBalance(48_500_000_000_000_000_000n);
+    expect(await store.lastBalance()).toBe(48_500_000_000_000_000_000n);
+    expect(await store.claimBalanceRead(1300, 300)).toBe(true);
+    // A turn whose read fails keeps the last balance.
+    expect(await store.lastBalance()).toBe(48_500_000_000_000_000_000n);
+  });
+
   it('counts the claims inside the window, everyone together', async () => {
     const store = createD1Store(createTestDb().db);
     await store.reserve('a', 1000, DAY, 10);

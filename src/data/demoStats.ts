@@ -47,6 +47,5 @@ export function demoStats(now: number): FaucetStats {
     daily,
     byHour,
     recent,
-    chainReadsPaused: false,
   };
 }

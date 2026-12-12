@@ -30,14 +30,6 @@ export const ExplorerUnavailable: Story = {
   },
 };
 
-/** The day's chain reads are spent: the table waits for 00:00 UTC. */
-export const ChainReadsPaused: Story = {
-  args: { stats: storyStatsState('paused') },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(/paused until 00:00 UTC/i);
-  },
-};
-
 export const LoadFailed: Story = { args: { stats: storyStatsState('error') } };
 
 export const Mobile: Story = { globals: { viewport: { value: 'iphonex', isRotated: false } } };

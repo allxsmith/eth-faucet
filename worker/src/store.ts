@@ -42,6 +42,16 @@ export interface ClaimStore {
   /** Hourly payout totals from `sinceHour` on, oldest first. */
   payoutsSince(sinceHour: number): Promise<HourlyPayouts[]>;
   /**
+   * Claims the next read of the faucet's balance if the last one started
+   * `maxAgeSeconds` or more ago (table `faucet_balance`). One statement, so
+   * only one request in the whole site wins each turn.
+   */
+  claimBalanceRead(now: number, maxAgeSeconds: number): Promise<boolean>;
+  /** Saves the balance that a claimed read found, in wei. */
+  saveBalance(wei: bigint): Promise<void>;
+  /** The last balance saved, in wei, or null if none yet. */
+  lastBalance(): Promise<bigint | null>;
+  /**
    * Deletes claim rows older than the window, daily counts from before
    * yesterday and hourly payout totals older than 31 days. Returns how many
    * claim rows went.
@@ -71,10 +81,8 @@ export function utcHour(now: number): number {
  * - `x_lookups`: billed X account lookups, a cap on what X sign-in can cost.
  * - `ens_checks`: ENS sign-in steps that read mainnet, a cap on RPC use.
  * - `ens_claims`: claims made with an ENS sign-in, ENS's share of the faucet.
- * - `stats_reads`: fresh reads of the balance (RPC) and recent payouts
- *   (Blockscout) for /api/stats, a cap on what the public stats can cost.
  */
-export type DailyBucket = 'x_lookups' | 'ens_checks' | 'ens_claims' | 'stats_reads';
+export type DailyBucket = 'x_lookups' | 'ens_checks' | 'ens_claims';
 
 /** The UTC day number for a Unix time in seconds. */
 export function utcDay(now: number): number {
@@ -171,6 +179,29 @@ export function createD1Store(db: D1Like): ClaimStore {
         .bind(sinceHour)
         .all<HourlyPayouts>();
       return results.map(row => ({ hour: Number(row.hour), payouts: Number(row.payouts), eth: Number(row.eth) }));
+    },
+
+    async claimBalanceRead(now, maxAgeSeconds) {
+      const result = await db
+        .prepare(
+          `INSERT INTO faucet_balance (id, read_at, balance_wei) VALUES (1, ?1, NULL)
+           ON CONFLICT(id) DO UPDATE SET read_at = ?1
+           WHERE faucet_balance.read_at <= ?1 - ?2`
+        )
+        .bind(now, maxAgeSeconds)
+        .run();
+      return result.meta.changes > 0;
+    },
+
+    async saveBalance(wei) {
+      await db.prepare('UPDATE faucet_balance SET balance_wei = ?1 WHERE id = 1').bind(wei.toString()).run();
+    },
+
+    async lastBalance() {
+      const row = await db
+        .prepare('SELECT balance_wei FROM faucet_balance WHERE id = 1')
+        .first<{ balance_wei: string | null }>();
+      return row?.balance_wei ? BigInt(row.balance_wei) : null;
     },
 
     async purge(now, windowSeconds) {

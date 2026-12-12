@@ -34,16 +34,6 @@ export const BalanceUnavailable: Story = {
   },
 };
 
-/** The day's chain reads are spent: the counts still show, the balance waits for 00:00 UTC. */
-export const ChainReadsPaused: Story = {
-  args: { stats: storyStatsState('paused') },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText('Paused')).toBeInTheDocument();
-    await expect(canvas.getByText(/paused until 00:00 UTC/i)).toBeInTheDocument();
-  },
-};
-
 export const LoadFailed: Story = {
   args: { stats: storyStatsState('error') },
   play: async ({ canvasElement }) => {

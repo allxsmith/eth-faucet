@@ -171,7 +171,8 @@ every backend change against this list.
 **Privacy promise**
 - D1 stores only `fingerprint` (HMAC of provider and account id) and
   `claimed_at`, deleted after 24 hours, plus `daily_counts` and
-  `hourly_payouts`, which hold counts per day or hour and nothing about who. Never add a column, log line, KV entry
+  `hourly_payouts`, which hold counts per day or hour and nothing about who,
+  and `faucet_balance`, the faucet wallet's own last balance. Never add a column, log line, KV entry
   or analytics event that holds a wallet address, ENS name, username, email,
   signer or tx hash, or anything that links an account to a wallet.
 - Logs are the fixed words in `LogEvent` only. RPC errors can quote the

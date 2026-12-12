@@ -51,11 +51,6 @@ export interface FaucetStats {
   byHour: { weekday: number; hour: number; payouts: number }[];
   /** The last payouts, newest first, or null when they couldn't be read. */
   recent: RecentPayout[] | null;
-  /**
-   * True when the worker's daily budget of chain reads is spent: the balance
-   * and payouts stay empty until 00:00 UTC.
-   */
-  chainReadsPaused: boolean;
 }
 
 /** An error with a short code from the server and a sentence for people. */

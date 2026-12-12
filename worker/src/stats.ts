@@ -54,12 +54,14 @@ export interface StatsBody {
   byHour: HourCell[];
   /** The last payouts from the faucet wallet, newest first, or null if they couldn't be read. */
   recent: RecentPayout[] | null;
-  /**
-   * True when the day's budget of chain reads (STATS_DAILY_READS) is spent:
-   * the balance and payouts are null until the next UTC day.
-   */
-  chainReadsPaused: boolean;
 }
+
+/**
+ * The faucet's balance is read over RPC at most this often for the whole
+ * site, and shared through D1, so the Infura budget doesn't depend on how many
+ * Cloudflare locations or requests miss the edge cache.
+ */
+export const BALANCE_MAX_AGE = 300;
 
 /** Reads the chain for the stats. Swapped for a fake in tests. */
 export interface ChainReader {
@@ -197,18 +199,18 @@ export function chartData(rows: { hour: number; payouts: number; eth: number }[]
 }
 
 /**
- * Gathers the stats. D1 answers the counts; the balance and the payouts come
- * from the chain and are null when it doesn't answer (or `readChain` is
- * false, when the day's read budget is spent), so a slow RPC or explorer never
- * hides the rest. Failures are logged as fixed words only.
+ * Gathers the stats. D1 answers the counts. The balance comes from the RPC
+ * once per BALANCE_MAX_AGE for the whole site, and other requests reuse the
+ * last one saved in D1. The payouts come from Blockscout (keyless). Either is
+ * null when it can't be had, so a slow RPC or explorer never hides the rest.
+ * Failures are logged as fixed words only.
  */
 export async function buildStats(
   store: ClaimStore,
   chain: ChainReader | undefined,
   limits: StatsLimits,
   now: number,
-  log: (event: 'stats_balance_failed' | 'stats_payouts_failed') => void,
-  readChain = true
+  log: (event: 'stats_balance_failed' | 'stats_payouts_failed') => void
 ): Promise<StatsBody> {
   const { dropEth, dailyCapEth, maxClaims, ensMaxClaims, windowSeconds } = limits;
   const address = chain?.faucetAddress() ?? null;
@@ -217,16 +219,8 @@ export async function buildStats(
     store.claimsInWindow(now, windowSeconds),
     ensMaxClaims === null ? Promise.resolve(0) : store.count('ens_claims', utcDay(now)),
     store.payoutsSince(utcHour(now) - PAYOUT_HISTORY_HOURS),
-    chain && address && readChain
-      ? chain.balanceWei(address).then(
-          wei => Number(formatEther(wei)),
-          () => {
-            log('stats_balance_failed');
-            return null;
-          }
-        )
-      : null,
-    chain && address && readChain
+    chain && address ? readBalance(store, chain, address, now, log) : null,
+    chain && address
       ? chain.recentPayouts(address, RECENT_PAYOUTS, now).catch(() => {
           log('stats_payouts_failed');
           return null;
@@ -256,6 +250,32 @@ export async function buildStats(
           },
     ...chartData(rows, now),
     recent,
-    chainReadsPaused: Boolean(chain && address && !readChain),
   };
+}
+
+/** The faucet's balance in ETH: a fresh RPC read if it's this request's turn, else the last one saved. */
+async function readBalance(
+  store: ClaimStore,
+  chain: ChainReader,
+  address: Address,
+  now: number,
+  log: (event: 'stats_balance_failed') => void
+): Promise<number | null> {
+  try {
+    if (await store.claimBalanceRead(now, BALANCE_MAX_AGE)) {
+      try {
+        const wei = await chain.balanceWei(address);
+        await store.saveBalance(wei);
+        return Number(formatEther(wei));
+      } catch {
+        log('stats_balance_failed');
+        // Fall back to the last balance saved, if any.
+      }
+    }
+    const saved = await store.lastBalance();
+    return saved === null ? null : Number(formatEther(saved));
+  } catch {
+    log('stats_balance_failed');
+    return null;
+  }
 }

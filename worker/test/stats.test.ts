@@ -1,6 +1,7 @@
 import { getAddress, parseEther } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  BALANCE_MAX_AGE,
   buildStats,
   chartData,
   createChainReader,
@@ -191,6 +192,23 @@ describe('buildStats', () => {
     expect(stats.recent).toBeNull();
     expect(stats.last24h.leftEth).toBe(250);
     expect(logs.sort()).toEqual(['stats_balance_failed', 'stats_payouts_failed']);
+  });
+
+  it('reads the balance once per 5 minutes for everyone, and reuses it in between', async () => {
+    const store = createD1Store(createTestDb().db);
+    const balanceWei = vi.fn(async () => parseEther('48.5'));
+    const reader = chain({ balanceWei });
+    expect((await buildStats(store, reader, limits, now, () => {})).balanceEth).toBe(48.5);
+    expect((await buildStats(store, reader, limits, now + 60, () => {})).balanceEth).toBe(48.5);
+    expect(balanceWei).toHaveBeenCalledTimes(1);
+    // The next turn's read fails: the last balance still shows.
+    balanceWei.mockRejectedValueOnce(new Error('rpc down'));
+    const logs: string[] = [];
+    expect((await buildStats(store, reader, limits, now + BALANCE_MAX_AGE, event => logs.push(event))).balanceEth).toBe(
+      48.5
+    );
+    expect(logs).toEqual(['stats_balance_failed']);
+    expect(balanceWei).toHaveBeenCalledTimes(2);
   });
 
   it('reads nothing from the chain when the faucet key is not usable', async () => {

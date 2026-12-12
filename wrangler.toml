@@ -30,11 +30,6 @@ ENS_DAILY_CAP_ETH = "25"
 # that way in off for the day.
 X_DAILY_LOOKUPS = "500"
 ENS_DAILY_CHECKS = "3000"
-# The page's live stats are cached for 5 minutes per Cloudflare location; each
-# fresh copy reads the faucet's balance (one RPC call) and its recent payouts
-# (one Blockscout call). Past this many a UTC day, the page shows the counts
-# without them until the next day.
-STATS_DAILY_READS = "2000"
 # GITHUB_PAID_PLANS = "pro,micro,small,medium,large"
 # Public Blockscout API the page's recent payouts are read from (no key).
 # BLOCKSCOUT_API_URL = "https://eth-sepolia.blockscout.com/api/v2"

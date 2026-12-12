@@ -49,12 +49,6 @@ export interface Env {
   /** ENS sign-in steps that read mainnet, allowed per UTC day. Default 3000. */
   ENS_DAILY_CHECKS?: string;
   /**
-   * Fresh chain reads for /api/stats per UTC day (one balance call and one
-   * Blockscout call each). Past it, the page shows the counts without the
-   * balance and payouts until the next UTC day. Default 2000.
-   */
-  STATS_DAILY_READS?: string;
-  /**
    * Blockscout API (v2) for Sepolia, read for the page's recent payouts. It
    * needs no key. Default https://eth-sepolia.blockscout.com/api/v2.
    */
