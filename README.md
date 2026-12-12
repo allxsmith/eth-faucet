@@ -33,8 +33,12 @@ npm run dev
 | `npm run lint` | Lint with Oxlint |
 | `npm run typecheck` | Run TypeScript |
 | `npm test` | Run the Vitest suite once |
+| `npm run storybook` | Browse component stories on port 6006 |
+| `npm run build-storybook` | Build the static Storybook |
 
-CI runs lint, typecheck, tests and build on every pull request.
+CI runs lint, typecheck, tests, build and the Storybook build on every pull
+request. Contributor rules (tests, stories, PR screenshots, agent reviews)
+are in [CLAUDE.md](CLAUDE.md).
 
 ## Page sections
 
