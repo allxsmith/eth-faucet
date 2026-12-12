@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import { createDemoFaucet, type FaucetClient } from './api/faucet';
@@ -44,6 +44,19 @@ describe('App', () => {
     expect(screen.getByText(/never store a link between your github, x or ens account/i)).toBeInTheDocument();
     expect(screen.getByText(/this whole page is bestax-bulma/i)).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+  });
+
+  it('shows the live numbers from the faucet, read again after a claim', async () => {
+    const user = userEvent.setup();
+    const faucet = instantFaucet();
+    const stats = vi.spyOn(faucet, 'stats');
+    render(<App client={faucet} />);
+    expect(await screen.findAllByText(/example data/i)).toHaveLength(3);
+    expect(screen.getAllByRole('link', { name: /^etherscan$/i })).toHaveLength(20);
+    expect(stats).toHaveBeenCalledTimes(1);
+    await signInWithGithub(user);
+    await claim(user);
+    await waitFor(() => expect(stats).toHaveBeenCalledTimes(2));
   });
 
   it('says when it is in demo mode', () => {

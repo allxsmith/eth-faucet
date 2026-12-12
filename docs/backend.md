@@ -48,8 +48,36 @@ is sent.
    looks the hash up. If it still can't tell, the record stays, so the account
    can't be paid twice, and the person sees `payout_unconfirmed`.
 
-An hourly cron deletes rows older than 24 hours, and daily counts from before
-yesterday.
+An hourly cron deletes rows older than 24 hours, daily counts from before
+yesterday, and hourly payout totals older than 31 days.
+
+## Live stats
+
+`GET /api/stats` feeds the page's stats, charts and recent claims. It's public,
+reads no cookie and is the same for everyone, so it's cached for 5 minutes
+(`STATS_MAX_AGE`) in Cloudflare's edge cache under one key, query strings
+ignored. A payout clears that copy in the location where it was claimed, so
+the claimer sees it, and the page asks with `cache: 'no-store'` so the
+browser never serves an old copy. A cache miss counts toward the visitor's
+rate limit (`AUTH_RATE_LIMITER`, 429 past it) and reads D1 and Blockscout.
+The balance is read over RPC at most once per 5 minutes for the whole site
+(`BALANCE_MAX_AGE`): one request wins the turn in table `faucet_balance`, and
+the rest reuse the balance it saved, so the Infura cost doesn't grow with
+traffic or locations.
+
+| Number | Source |
+| --- | --- |
+| Faucet balance | `eth_getBalance` on `SEPOLIA_RPC_URL` for the wallet's public address (worked out from `FAUCET_PRIVATE_KEY`), at most once per 5 minutes, kept in `faucet_balance` |
+| Claimed and left in the last 24 hours | `claims` rows inside the window, against `DAILY_CAP_ETH` |
+| ENS share left today | `daily_counts` `ens_claims`, against `ENS_DAILY_CAP_ETH` (null when ENS sign-in is off) |
+| ETH per day, payouts by weekday and hour | `hourly_payouts` (last 30 days, UTC) |
+| Recent payouts | Blockscout's public API (`BLOCKSCOUT_API_URL`, default `https://eth-sepolia.blockscout.com/api/v2`, no key): the faucet address's outgoing transactions |
+
+If the RPC or Blockscout doesn't answer in 5 seconds, that field comes back
+`null`, the page says it couldn't load, and the rest still shows. Failures
+log the fixed words `stats_balance_failed` and `stats_payouts_failed`. The
+recent payouts are what any block explorer shows for the faucet address:
+recipient, amount, time and hash, never which account or sign-in claimed.
 
 ## Privacy
 
@@ -61,6 +89,14 @@ test fails if any of those turn up in the table or the logs.
 Table `daily_counts` (`worker/migrations/0002_daily_counts.sql`) holds only
 counts per UTC day: billed X lookups, ENS mainnet checks and ENS claims. No
 row says anything about who.
+
+Table `hourly_payouts` (`worker/migrations/0003_hourly_payouts.sql`) holds how
+many payouts went out in each UTC hour and how much ETH, for the charts, kept
+31 days. It's a total for everyone together, and coarser than what the chain
+already shows for each send. No row says anything about who.
+
+Table `faucet_balance` (same migration) is one row: the faucet wallet's own
+last balance and when it was read. Nothing about a person or another wallet.
 
 - Per-visitor rate limits are keyed on an HMAC of the IP with
   `FINGERPRINT_SECRET`, never the IP itself, and the limiter keeps the key

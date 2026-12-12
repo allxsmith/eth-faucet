@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { STORY_FAUCET_ADDRESS, storyStats, storyStatsState } from '../stories/fakeFaucet';
+import { StatsSection } from './StatsSection';
+
+/** The figure shown for a stat, found by its label. */
+function figure(label: RegExp) {
+  return screen.getByText(label).closest('div')!.querySelector('dd')!.textContent;
+}
+
+describe('StatsSection', () => {
+  it('shows the balance, what was claimed and what is left under both caps', () => {
+    const data = {
+      ...storyStats('ready'),
+      balanceEth: 48.25,
+      last24h: { claims: 3, claimedEth: 3, capEth: 250, leftEth: 247 },
+      ensToday: { capEth: 25, leftEth: 24 },
+    };
+    render(<StatsSection stats={{ status: 'ready', data, isDemo: false }} />);
+    expect(figure(/faucet balance/i)).toContain('48.25');
+    expect(figure(/claimed, last 24 hours/i)).toContain('3');
+    expect(screen.getByText('3 claims')).toBeInTheDocument();
+    expect(figure(/left in the 24-hour cap/i)).toContain('247');
+    expect(screen.getByText(/of 250 eth for everyone/i)).toBeInTheDocument();
+    expect(figure(/ens share left today/i)).toContain('24');
+    expect(screen.getByRole('link', { name: /faucet wallet on etherscan/i })).toHaveAttribute(
+      'href',
+      `https://sepolia.etherscan.io/address/${STORY_FAUCET_ADDRESS}`
+    );
+  });
+
+  it('says the balance is unavailable when the RPC did not answer, and keeps the counts', () => {
+    render(<StatsSection stats={storyStatsState('partial')} />);
+    expect(figure(/faucet balance/i)).toBe('Unavailable');
+    expect(figure(/left in the 24-hour cap/i)).toContain('68');
+  });
+
+  it('says when ENS sign-in is off', () => {
+    const data = { ...storyStats('ready'), ensToday: null };
+    render(<StatsSection stats={{ status: 'ready', data, isDemo: false }} />);
+    expect(figure(/ens share left today/i)).toBe('Off');
+  });
+
+  it('marks the numbers as busy while they load', () => {
+    const { container } = render(<StatsSection stats={{ status: 'loading' }} />);
+    expect(container.querySelectorAll('[aria-busy="true"]').length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('says when the numbers could not load', () => {
+    render(<StatsSection stats={{ status: 'error' }} />);
+    expect(screen.getByRole('status')).toHaveTextContent(/couldn.t load/i);
+  });
+
+  it('tags made-up numbers in demo mode', () => {
+    render(<StatsSection stats={storyStatsState('ready', true)} />);
+    expect(screen.getByText(/example data/i)).toBeInTheDocument();
+  });
+});

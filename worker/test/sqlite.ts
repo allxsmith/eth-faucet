@@ -20,6 +20,7 @@ export function createTestDb(): { db: D1Like; raw: DatabaseSync } {
           return { meta: { changes: Number(result.changes) } };
         },
         first: async <T>() => (raw.prepare(sql).get(...(values as SQLInputValue[])) ?? null) as T | null,
+        all: async <T>() => ({ results: raw.prepare(sql).all(...(values as SQLInputValue[])) as T[] }),
       });
       return make([]);
     },
