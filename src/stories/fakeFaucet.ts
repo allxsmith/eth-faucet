@@ -162,7 +162,8 @@ export function fakeFaucet({
         throw errorFor(claim, { nextClaimAt: STORY_NEXT_CLAIM_AT });
       }
       if (claim === 'wallet_needs_mainnet_eth') {
-        throw errorFor(claim, { minMainnetEth: SITE.minMainnetBalanceEth });
+        // Shows the message as it reads with the check on, even while it's off.
+        throw errorFor(claim, { minMainnetEth: SITE.minMainnetBalanceEth || 0.001 });
       }
       if (claim !== 'success') throw errorFor(claim);
       // The worker clears the claim session after a payout.

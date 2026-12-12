@@ -43,8 +43,10 @@ WALLET_CHECKS_PER_VISITOR = "10"
 
 # Who can claim. Keep the first two in step with src/config.ts.
 # The wallet being paid must hold at least this much ETH on Ethereum mainnet
-# (one mainnet read per claim, counted in WALLET_DAILY_CHECKS). "0" turns it off.
-MIN_MAINNET_BALANCE_ETH = "0.001"
+# (one mainnet read per claim, counted in WALLET_DAILY_CHECKS). "0" turns it
+# off. Off since Dec 12, 2026 (owner's call); "0.001" turns it back on, with
+# SITE.minMainnetBalanceEth in src/config.ts.
+MIN_MAINNET_BALANCE_ETH = "0"
 # GitHub and X accounts younger than this many days can't claim. "0" turns it
 # off. ENS names have no age check (see docs/backend.md).
 MIN_ACCOUNT_AGE_DAYS = "30"

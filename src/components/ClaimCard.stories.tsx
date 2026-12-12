@@ -364,7 +364,10 @@ export const BlockedNetwork: Story = {
   },
 };
 
-/** The receiving wallet holds no ETH on mainnet. */
+/**
+ * The receiving wallet holds no ETH on mainnet. Only when
+ * MIN_MAINNET_BALANCE_ETH is on (off for now).
+ */
 export const WalletNeedsMainnetEth: Story = {
   args: { faucet: { signedIn: 'x', claim: 'wallet_needs_mainnet_eth' } },
   play: async ({ canvasElement }) => {

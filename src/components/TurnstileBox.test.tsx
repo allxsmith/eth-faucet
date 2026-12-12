@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TurnstileBox } from './TurnstileBox';
 
@@ -8,7 +8,15 @@ afterEach(() => {
 
 describe('TurnstileBox', () => {
   it('renders the claim check, passes its token on, and resets for a new try', async () => {
-    type Options = { sitekey: string; action: string; callback: (token: string) => void; 'expired-callback': () => void };
+    type Options = {
+      sitekey: string;
+      action: string;
+      appearance: string;
+      callback: (token: string) => void;
+      'expired-callback': () => void;
+      'before-interactive-callback': () => void;
+      'after-interactive-callback': () => void;
+    };
     let options: Options | undefined;
     window.turnstile = {
       render: vi.fn((_element: HTMLElement, given: Options) => {
@@ -19,9 +27,16 @@ describe('TurnstileBox', () => {
       remove: vi.fn(),
     };
     const onToken = vi.fn();
-    const { rerender, unmount } = render(<TurnstileBox siteKey="site-key" onToken={onToken} resetKey={0} />);
+    const { rerender, unmount, getByRole } = render(<TurnstileBox siteKey="site-key" onToken={onToken} resetKey={0} />);
     await vi.waitFor(() => expect(window.turnstile!.render).toHaveBeenCalled());
-    expect(options).toMatchObject({ sitekey: 'site-key', action: 'claim' });
+    // Silent unless Cloudflare needs the person to do something.
+    expect(options).toMatchObject({ sitekey: 'site-key', action: 'claim', appearance: 'interaction-only' });
+    const group = getByRole('group', { name: /human check/i });
+    expect(group).not.toHaveClass('mb-3');
+    act(() => options!['before-interactive-callback']());
+    expect(group).toHaveClass('mb-3');
+    act(() => options!['after-interactive-callback']());
+    expect(group).not.toHaveClass('mb-3');
 
     options!.callback('token-1');
     expect(onToken).toHaveBeenLastCalledWith('token-1');

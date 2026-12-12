@@ -110,13 +110,15 @@ export function PrivacySection() {
                   lookup. Accounts younger than {SITE.minAccountAgeDays} days
                   can't claim. The date isn't kept.
                 </li>
-                <li>
-                  The wallet you claim to: that it holds at least{' '}
-                  {SITE.minMainnetBalanceEth} ETH on Ethereum mainnet, read
-                  through our RPC provider (Infura), which sees the address as it
-                  does for the payout. Nothing is spent, and the balance isn't
-                  kept.
-                </li>
+                {SITE.minMainnetBalanceEth > 0 && (
+                  <li>
+                    The wallet you claim to: that it holds at least{' '}
+                    {SITE.minMainnetBalanceEth} ETH on Ethereum mainnet, read
+                    through our RPC provider (Infura), which sees the address as
+                    it does for the payout. Nothing is spent, and the balance
+                    isn't kept.
+                  </li>
+                )}
                 <li>
                   Your network: Cloudflare tells our server which network your
                   connection belongs to, and whether it's a Tor exit. Claims from

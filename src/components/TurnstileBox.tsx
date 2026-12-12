@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /** The bit of Cloudflare's Turnstile script the box uses. */
 interface TurnstileApi {
@@ -8,9 +8,12 @@ interface TurnstileApi {
       sitekey: string;
       action: string;
       theme: 'auto';
+      appearance: 'interaction-only';
       callback: (token: string) => void;
       'expired-callback': () => void;
       'error-callback': () => void;
+      'before-interactive-callback': () => void;
+      'after-interactive-callback': () => void;
     }
   ): string;
   reset(widgetId: string): void;
@@ -54,14 +57,17 @@ interface TurnstileBoxProps {
 }
 
 /**
- * Cloudflare Turnstile's human check, shown above the claim button when the
- * worker asks for it. Its token goes with the claim; the worker checks it
- * with Cloudflare.
+ * Cloudflare Turnstile's human check, run when the worker asks for it. It
+ * works out of sight (appearance "interaction-only") and only shows when
+ * Cloudflare needs the person to do something, like tick a box. Its token
+ * goes with the claim or sign-in; the worker checks it with Cloudflare.
  */
 export function TurnstileBox({ siteKey, action = 'claim', onToken, resetKey }: TurnstileBoxProps) {
   const box = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
   const tokenHandler = useRef(onToken);
+  // True only while Cloudflare shows something the person must answer.
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     tokenHandler.current = onToken;
   }, [onToken]);
@@ -75,9 +81,12 @@ export function TurnstileBox({ siteKey, action = 'claim', onToken, resetKey }: T
           sitekey: siteKey,
           action,
           theme: 'auto',
+          appearance: 'interaction-only',
           callback: token => tokenHandler.current(token),
           'expired-callback': () => tokenHandler.current(null),
           'error-callback': () => tokenHandler.current(null),
+          'before-interactive-callback': () => setAsking(true),
+          'after-interactive-callback': () => setAsking(false),
         });
       },
       () => tokenHandler.current(null)
@@ -96,5 +105,7 @@ export function TurnstileBox({ siteKey, action = 'claim', onToken, resetKey }: T
     }
   }, [resetKey]);
 
-  return <div ref={box} className="mb-3" role="group" aria-label="Human check" />;
+  // The box stays in the page (Cloudflare needs it) but takes no room until
+  // there's something to answer.
+  return <div ref={box} className={asking ? 'mb-3' : undefined} role="group" aria-label="Human check" />;
 }
