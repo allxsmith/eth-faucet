@@ -14,16 +14,24 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The transaction is still pending: the loader shows. */
-export const Pending: Story = { args: { confirmAfterMs: 60 * 60 * 1000 } };
+/** The transaction is still pending: the pill says Sending. */
+export const Pending: Story = {
+  args: { confirmAfterMs: 60 * 60 * 1000 },
+  play: async () => {
+    await expect(await screen.findByText('Sending…')).toBeInTheDocument();
+  },
+};
 
 /**
- * Confirmed: one transaction line (the short hash links to Etherscan, an
- * icon-only copy button, the tag), one quiet bestax line, and Done.
+ * Confirmed: a bestax Dialog holding an EmptyState (check, amount, status
+ * pill), one transaction line (the short hash links to Etherscan, an
+ * icon-only copy button), a quiet bestax credit under a divider, and Done.
  */
 export const Confirmed: Story = {
   args: { confirmAfterMs: 0 },
   play: async () => {
+    const dialog = await screen.findByRole('alertdialog', { name: '1 Sepolia ETH' });
+    await expect(dialog).toHaveAccessibleDescription('is on its way to your wallet');
     await expect(await screen.findByText('Confirmed')).toBeInTheDocument();
     await expect(screen.getByRole('link', { name: /transaction 0x.* on etherscan/i })).toHaveAttribute(
       'href',

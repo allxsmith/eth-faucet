@@ -76,7 +76,7 @@ are in [CLAUDE.md](CLAUDE.md).
 | 9 | Built-with band | `src/components/BuiltWithBand.tsx` | Box, Columns, IconText, LinkButton |
 | 10 | Footer | `src/components/SiteFooter.tsx` | Footer, Columns, CopyButton |
 
-After a claim: `BuiltWithModal.tsx` (Modal, CopyButton, Loader, Tag) on a
+After a claim: `BuiltWithModal.tsx` (Dialog, EmptyState, CopyButton, Tag, Divider) on a
 browser's first claim, then `ClaimNotification.tsx` (Notification). The
 once-per-browser rule lives in `src/lib/pitch.ts`, and every bestax link gets
 UTM tags from `src/lib/utm.ts`.

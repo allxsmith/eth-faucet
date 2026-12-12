@@ -67,3 +67,14 @@ html[data-theme='dark'] body {
     radial-gradient(1px 1px at 330px 40px, rgb(255 210 122 / 0.3) 90%, transparent);
   background-size: 380px 220px;
 }
+
+/* The claim dialog: one centred Done button, with no rule above it, since
+   the bestax credit already sits under its own divider. */
+.claim-dialog {
+  --bulma-dialog-border-color: transparent;
+}
+
+.claim-dialog .dialog-footer {
+  justify-content: center;
+  padding-top: 0;
+}

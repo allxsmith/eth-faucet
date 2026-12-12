@@ -105,7 +105,7 @@ describe('App', () => {
 
     await signInWithGithub(user);
     await claim(user);
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText(/is on its way/i)).toBeInTheDocument();
     const site = within(dialog).getByRole('link', { name: /see bestax\.io/i });
     expect(site).toHaveAttribute('href', expect.stringContaining('utm_source=faucet'));
@@ -115,13 +115,13 @@ describe('App', () => {
     );
 
     await user.click(within(dialog).getByRole('button', { name: 'Done' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
 
     // A claim ends the session, so the next one needs a fresh sign-in.
     expect(await screen.findByRole('button', { name: /github pro/i })).toBeInTheDocument();
     await signInWithGithub(user);
     await claim(user);
     expect(await screen.findByText(/is on its way/i)).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 });
