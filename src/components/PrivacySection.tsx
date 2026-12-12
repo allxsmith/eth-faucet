@@ -33,6 +33,14 @@ export function PrivacySection() {
                 <li>
                   Both are deleted {SITE.cooldownHours} hours after the claim.
                 </li>
+                <li>
+                  Daily totals, like how many ENS claims there were today, with
+                  nothing about who.
+                </li>
+                <li>
+                  For about a minute, a keyed hash of your IP address, to slow
+                  down bots that hammer sign-in. The address itself isn't kept.
+                </li>
               </ul>
               <h3>What we don't keep</h3>
               <ul>
@@ -48,6 +56,10 @@ export function PrivacySection() {
                 <li>
                   Logs with any of the above. The server logs only short event
                   words like "payout_failed".
+                </li>
+                <li>
+                  Request logs with your IP address. They're switched off on
+                  our server.
                 </li>
               </ul>
               <h3>What we check</h3>

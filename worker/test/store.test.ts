@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createD1Store } from '../src/store';
+import { createD1Store, utcDay } from '../src/store';
 import { createTestDb } from './sqlite';
 
 const DAY = 86_400;
@@ -9,6 +9,12 @@ describe('createD1Store', () => {
     const { raw } = createTestDb();
     const columns = raw.prepare('PRAGMA table_info(claims)').all().map(c => c.name);
     expect(columns).toEqual(['fingerprint', 'claimed_at']);
+  });
+
+  it('keeps daily counts with nothing about a person in them', () => {
+    const { raw } = createTestDb();
+    const columns = raw.prepare('PRAGMA table_info(daily_counts)').all().map(c => c.name);
+    expect(columns).toEqual(['bucket', 'day', 'count']);
   });
 
   it('allows one claim per fingerprint per 24 hours', async () => {
@@ -46,5 +52,41 @@ describe('createD1Store', () => {
     await store.reserve('new', 5000, DAY, 10);
     expect(await store.purge(1000 + DAY, DAY)).toBe(1);
     expect(raw.prepare('SELECT fingerprint FROM claims').all()).toEqual([{ fingerprint: 'new' }]);
+  });
+
+  it('counts up to a daily limit, atomically per bucket and day', async () => {
+    const store = createD1Store(createTestDb().db);
+    expect(await store.take('x_lookups', 100, 2)).toBe(true);
+    expect(await store.take('x_lookups', 100, 2)).toBe(true);
+    expect(await store.take('x_lookups', 100, 2)).toBe(false);
+    expect(await store.count('x_lookups', 100)).toBe(2);
+    // Other buckets and the next day start fresh.
+    expect(await store.take('ens_checks', 100, 2)).toBe(true);
+    expect(await store.take('x_lookups', 101, 2)).toBe(true);
+    // A limit of 0 lets nothing through.
+    expect(await store.take('ens_claims', 100, 0)).toBe(false);
+    expect(await store.count('ens_claims', 100)).toBe(0);
+  });
+
+  it('gives a count back, never below zero', async () => {
+    const store = createD1Store(createTestDb().db);
+    await store.take('ens_claims', 100, 1);
+    expect(await store.take('ens_claims', 100, 1)).toBe(false);
+    await store.giveBack('ens_claims', 100);
+    expect(await store.take('ens_claims', 100, 1)).toBe(true);
+    await store.giveBack('ens_claims', 100);
+    await store.giveBack('ens_claims', 100);
+    expect(await store.count('ens_claims', 100)).toBe(0);
+  });
+
+  it('purges daily counts from before yesterday', async () => {
+    const { db, raw } = createTestDb();
+    const store = createD1Store(db);
+    const now = 200 * DAY + 5;
+    await store.take('x_lookups', utcDay(now) - 2, 10);
+    await store.take('x_lookups', utcDay(now) - 1, 10);
+    await store.take('x_lookups', utcDay(now), 10);
+    await store.purge(now, DAY);
+    expect(raw.prepare('SELECT day FROM daily_counts ORDER BY day').all()).toEqual([{ day: 199 }, { day: 200 }]);
   });
 });

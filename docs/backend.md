@@ -36,11 +36,20 @@ is sent.
    worker resolves the recipient on Sepolia, then in one SQL statement records
    the fingerprint and time if the account has no claim in the last 24 hours
    and fewer than `DAILY_CAP_ETH / DROP_ETH` claims of anyone fall in that
-   window. Then it sends `DROP_ETH` from the hot wallet and returns the tx hash
-   to the browser. If sending fails, the record is removed so the person can
-   try again. The session cookie is cleared after a claim.
+   window. An ENS session also has to fit ENS's own daily share (below). Then
+   it sends `DROP_ETH` from the hot wallet and returns the tx hash to the
+   browser. The session cookie is cleared after a claim.
 
-An hourly cron deletes rows older than 24 hours.
+   Sending signs the transaction first, so its hash is known before it goes
+   out, and the broadcast is never retried by the transport. If the node
+   clearly refused it, the record is removed and the person can try again
+   (`payout_failed`). If the answer was lost (a timeout, an internal error, a
+   dropped connection), the worker sends the same signed bytes again and then
+   looks the hash up. If it still can't tell, the record stays, so the account
+   can't be paid twice, and the person sees `payout_unconfirmed`.
+
+An hourly cron deletes rows older than 24 hours, and daily counts from before
+yesterday.
 
 ## Privacy
 
@@ -49,6 +58,16 @@ What is stored, in D1, table `claims` (see `worker/migrations/0001_claims.sql`):
 address, ENS name, username, email, token, signer or transaction hash, and a
 test fails if any of those turn up in the table or the logs.
 
+Table `daily_counts` (`worker/migrations/0002_daily_counts.sql`) holds only
+counts per UTC day: billed X lookups, ENS mainnet checks and ENS claims. No
+row says anything about who.
+
+- Per-visitor rate limits are keyed on an HMAC of the IP with
+  `FINGERPRINT_SECRET`, never the IP itself, and the limiter keeps the key
+  for a minute at most.
+- Workers invocation logs are off (`[observability.logs] invocation_logs =
+  false`), so Cloudflare doesn't keep each request's IP and time in Workers
+  Logs. The worker's own fixed-word logs still show up there.
 - GitHub and X tokens are used once and dropped.
 - The ENS signer address lives only in a signed cookie in the person's own
   browser for the 10 minutes between "challenge" and "verify".
@@ -74,9 +93,14 @@ name ties them together on-chain. The page suggests a different address.
 | ETH per claim | `DROP_ETH` (wrangler.toml) and `SITE.dropEth` | 1 |
 | ETH per 24 hours, everyone | `DAILY_CAP_ETH` and `SITE.dailyCapEth` | 250 (250 claims) |
 | Claims per account | fixed | 1 per rolling 24 hours |
+| ETH per UTC day through ENS sign-in | `ENS_DAILY_CAP_ETH` and `SITE.ensDailyCapEth` | 25 (25 claims) |
+| Billed X lookups per UTC day | `X_DAILY_LOOKUPS` | 500 (about $5) |
+| ENS mainnet checks per UTC day | `ENS_DAILY_CHECKS` | 3000 (each runs up to 3 reads) |
+| Sign-in and claim requests per visitor (per IPv4 address or IPv6 /64) | `AUTH_RATE_LIMITER` in wrangler.toml | 20 a minute, per Cloudflare location |
 
 Keep the worker vars and `src/config.ts` in step; the page shows the config
-values.
+values. Setting `ENS_DAILY_CAP_ETH`, `X_DAILY_LOOKUPS` or `ENS_DAILY_CHECKS`
+to `"0"` switches that way in off.
 
 Known gaps, fine for a start:
 
@@ -84,12 +108,27 @@ Known gaps, fine for a start:
   instances sending at the same moment can clash; the losing claim fails,
   its record is removed and the person can retry. A Durable Object queue would
   fix this if it happens often.
-- A send that the RPC accepted but then timed out on is treated as failed, so
-  in rare cases one account could get two drops.
+- A claim whose send can't be confirmed either way stays used for 24 hours,
+  even if the ETH never went out. Rare, and safer than paying twice.
+- X has to be asked who the account is before the cooldown can be checked,
+  so every X sign-in costs a lookup. The per-visitor limit and the daily X
+  budget bound that cost, but someone with many IPs can use up the day's
+  budget and lock X sign-in until the next UTC day. The same goes for the ENS
+  check budget. GitHub isn't affected.
+- ENS's share runs per UTC day while the overall cap is a rolling 24 hours,
+  so up to twice the ENS share can go out across midnight UTC, still inside
+  the overall cap.
+- An ENS challenge cookie can be replayed until it expires (10 minutes), and
+  each verify attempt takes one ENS check from the day's budget. The
+  per-visitor limit bounds it.
+- The per-visitor limit counts per Cloudflare location and is meant as a
+  backstop; a rate-limiting rule in the Cloudflare dashboard (see
+  `docs/deploy.md`) is stricter.
 - GitHub Education gives students and teachers Pro for free; the API can't
   tell them from paying accounts.
 - A 5-letter .eth name costs about $5 a year, less than GitHub Pro or X
-  Premium, so ENS is the cheapest way in. The daily cap is the backstop.
+  Premium, so ENS is the cheapest way in. ENS's smaller daily share caps what
+  a pile of cheap names can take.
 
 ## Setup (all yours to do)
 
@@ -138,6 +177,11 @@ For local work, put the same names in `.dev.vars` (git ignores it), set
 | `POST /api/sign-out` | Ends the claim session |
 
 POSTs must be JSON from the site's own origin.
+
+Errors added for the limits: `rate_limited` and `ens_busy` (429, try later),
+`ens_daily_cap` (429, ENS's share is gone for today), `payout_unconfirmed`
+(502, the send may have gone out, so the claim is kept). A sign-in that hits a
+limit comes back as `/?auth=busy&provider=…`.
 
 ## Never commit
 

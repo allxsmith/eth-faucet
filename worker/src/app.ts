@@ -2,10 +2,11 @@ import { getAddress, isAddress, isAddressEqual, isHex, type Address, type Hex } 
 import { accountFingerprint, pkceChallenge, randomToken, signToken, verifyToken } from './crypto';
 import { ensSignInMessage, secondLevelEthName, type EnsVerifier } from './ens';
 import type { Env } from './env';
-import { ethToWei, type Payout } from './payout';
+import { ethToWei, type Payout, type SendResult } from './payout';
 import {
   authorizeUrl,
   fetchAccount,
+  LookupBudgetSpent,
   isConfigured,
   isOAuthProvider,
   PROVIDERS,
@@ -13,7 +14,7 @@ import {
   type Provider,
 } from './providers';
 import { looksLikeRecipient } from './recipient';
-import type { ClaimStore } from './store';
+import { utcDay, type ClaimStore } from './store';
 
 /** One claim per account in any 24 hours. */
 export const WINDOW_SECONDS = 24 * 60 * 60;
@@ -35,6 +36,11 @@ export type LogEvent =
   | 'claim_cap'
   | 'resolve_failed'
   | 'payout_failed'
+  | 'payout_unconfirmed'
+  | 'rate_limited'
+  | 'x_budget'
+  | 'ens_budget'
+  | 'ens_cap'
   | 'purged';
 
 export interface Deps {
@@ -103,15 +109,64 @@ function backToSite(env: Env, params: Record<string, string>, cookies: string[] 
   return new Response(null, { status: 302, headers });
 }
 
-function numberSetting(value: string | undefined, fallback: number): number {
+function numberSetting(value: string | undefined, fallback: number, allowZero = false): number {
+  if (value === undefined || value.trim() === '') return fallback;
   const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  return Number.isFinite(parsed) && (parsed > 0 || (allowZero && parsed === 0)) ? parsed : fallback;
 }
+
+/** Defaults for the limits added after the security review (Dec 2026). */
+export const DEFAULT_ENS_DAILY_CAP_ETH = 25;
+export const DEFAULT_X_DAILY_LOOKUPS = 500;
+export const DEFAULT_ENS_DAILY_CHECKS = 3000;
 
 export function limits(env: Env) {
   const dropEth = numberSetting(env.DROP_ETH, 1);
   const dailyCapEth = numberSetting(env.DAILY_CAP_ETH, 250);
-  return { dropEth, dailyCapEth, maxClaims: Math.max(1, Math.floor(dailyCapEth / dropEth)) };
+  const maxClaims = Math.max(1, Math.floor(dailyCapEth / dropEth));
+  const ensDailyCapEth = numberSetting(env.ENS_DAILY_CAP_ETH, DEFAULT_ENS_DAILY_CAP_ETH, true);
+  return {
+    dropEth,
+    dailyCapEth,
+    maxClaims,
+    /** Claims per UTC day with an ENS sign-in, never more than the overall cap. */
+    ensMaxClaims: Math.min(maxClaims, Math.floor(ensDailyCapEth / dropEth)),
+    xDailyLookups: Math.floor(numberSetting(env.X_DAILY_LOOKUPS, DEFAULT_X_DAILY_LOOKUPS, true)),
+    ensDailyChecks: Math.floor(numberSetting(env.ENS_DAILY_CHECKS, DEFAULT_ENS_DAILY_CHECKS, true)),
+  };
+}
+
+/**
+ * Who the rate limit counts: the IPv4 address, or the /64 network of an IPv6
+ * address, since one IPv6 host can use any address in its /64.
+ */
+export function rateLimitSubject(ip: string): string {
+  // IPv4, and IPv4 written in IPv6 form, count per address.
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [head, tail = ''] = ip.toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = ip.includes('::') && tail ? tail.split(':') : [];
+  const groups = ip.includes('::')
+    ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right]
+    : left;
+  return `${groups.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
+/**
+ * True when this visitor has made too many sign-in or claim requests in the
+ * last minute. The rate limiter gets a keyed hash of the IP, never the IP, and
+ * we store nothing. If the limiter itself fails, the daily budgets still hold.
+ */
+async function overRateLimit(request: Request, env: Env): Promise<boolean> {
+  if (!env.AUTH_RATE_LIMITER) return false;
+  const ip = rateLimitSubject(request.headers.get('CF-Connecting-IP') ?? 'unknown');
+  const key = await accountFingerprint(env.FINGERPRINT_SECRET, 'ip', ip);
+  try {
+    const { success } = await env.AUTH_RATE_LIMITER.limit({ key });
+    return !success;
+  } catch {
+    return false;
+  }
 }
 
 export async function handle(request: Request, env: Env, deps: Deps): Promise<Response> {
@@ -131,6 +186,10 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     if (!isOAuthProvider(name) || !isConfigured(name, env)) {
       return json({ error: 'unknown_provider' }, 404);
     }
+    if (await overRateLimit(request, env)) {
+      log('rate_limited');
+      return backToSite(env, { auth: 'busy', provider: name }, [cookie(OAUTH_COOKIE, '', 0)]);
+    }
     return step === 'start'
       ? startSignIn(name, env, now)
       : finishSignIn(name, request, url, env, deps, now, log);
@@ -141,8 +200,12 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     if (!isConfigured('ens', env) || !deps.ens) return json({ error: 'unknown_provider' }, 404);
     const refused = refuseCrossSite(request, env);
     if (refused) return refused;
+    if (await overRateLimit(request, env)) {
+      log('rate_limited');
+      return json({ error: 'rate_limited' }, 429);
+    }
     return ens[1] === 'challenge'
-      ? ensChallenge(request, env, deps.ens, now, log)
+      ? ensChallenge(request, env, deps, deps.ens, now, log)
       : ensVerify(request, env, deps, deps.ens, now, log);
   }
 
@@ -188,6 +251,16 @@ async function sessionCookie(provider: Provider, fp: string, env: Env, now: numb
 }
 
 /**
+ * Counts one ENS step that reads mainnet against the day's budget, so a flood
+ * of checks can't use up the RPC allowance. False when the budget is spent.
+ */
+async function takeEnsCheck(deps: Deps, env: Env, now: number, log: (event: LogEvent) => void) {
+  if (await deps.store.take('ens_checks', utcDay(now), limits(env).ensDailyChecks)) return true;
+  log('ens_budget');
+  return false;
+}
+
+/**
  * Step 1 of ENS sign-in: check the wallet owns the name now, then hand back a
  * message for it to sign. The address and message ride in a signed cookie in
  * the person's browser; the server keeps nothing.
@@ -195,6 +268,7 @@ async function sessionCookie(provider: Provider, fp: string, env: Env, now: numb
 async function ensChallenge(
   request: Request,
   env: Env,
+  deps: Deps,
   ens: EnsVerifier,
   now: number,
   log: (event: LogEvent) => void
@@ -206,6 +280,12 @@ async function ensChallenge(
     return json({ error: 'bad_address' }, 400);
   }
   const address = getAddress(body.address);
+
+  // Say so before the wallet signs if ENS's share of today's ETH is gone.
+  if ((await deps.store.count('ens_claims', utcDay(now))) >= limits(env).ensMaxClaims) {
+    return json({ error: 'ens_daily_cap' }, 429);
+  }
+  if (!(await takeEnsCheck(deps, env, now, log))) return json({ error: 'ens_busy' }, 429);
 
   let owner: Address | null;
   try {
@@ -246,6 +326,10 @@ async function ensVerify(
   const signature = body?.signature;
   if (typeof signature !== 'string' || !isHex(signature)) {
     return json({ error: 'bad_signature' }, 400, { 'Set-Cookie': clear });
+  }
+
+  if (!(await takeEnsCheck(deps, env, now, log))) {
+    return json({ error: 'ens_busy' }, 429, { 'Set-Cookie': clear });
   }
 
   let valid: boolean;
@@ -310,10 +394,20 @@ async function finishSignIn(
     return backToSite(env, { auth: 'error', provider }, [clearOAuth]);
   }
 
+  // Each X account lookup is billed, and it has to happen before we know the
+  // account, so a daily budget caps what X sign-in can cost. It is counted
+  // only after a good token exchange, so made-up codes can't use it up.
+  const beforeBilledLookup =
+    provider === 'x' ? () => deps.store.take('x_lookups', utcDay(now), limits(env).xDailyLookups) : undefined;
+
   let account;
   try {
-    account = await fetchAccount(provider, env, code, saved.verifier, deps.fetch);
-  } catch {
+    account = await fetchAccount(provider, env, code, saved.verifier, deps.fetch, { beforeBilledLookup });
+  } catch (error) {
+    if (error instanceof LookupBudgetSpent) {
+      log('x_budget');
+      return backToSite(env, { auth: 'busy', provider }, [clearOAuth]);
+    }
     log('provider_failed');
     return backToSite(env, { auth: 'error', provider }, [clearOAuth]);
   }
@@ -343,6 +437,17 @@ async function claim(
 
   const session = await verifyToken<Session>(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET, now);
   if (!session) return json({ error: 'not_signed_in' }, 401);
+  if (await overRateLimit(request, env)) {
+    log('rate_limited');
+    return json({ error: 'rate_limited' }, 429);
+  }
+  // A session cookie stays valid until it expires, so check the cooldown
+  // before spending an RPC call on resolving the recipient.
+  const last = await deps.store.lastClaim(session.fp, now, WINDOW_SECONDS);
+  if (last !== null) {
+    log('claim_cooldown');
+    return json({ error: 'cooldown', nextClaimAt: last + WINDOW_SECONDS }, 429);
+  }
 
   const body = (await request.json().catch(() => null)) as { recipient?: unknown } | null;
   if (!body || !looksLikeRecipient(body.recipient)) return json({ error: 'bad_recipient' }, 400);
@@ -359,25 +464,48 @@ async function claim(
     return json({ error: 'bad_recipient' }, 400);
   }
 
-  const { dropEth, maxClaims } = limits(env);
+  const { dropEth, maxClaims, ensMaxClaims } = limits(env);
+
+  // ENS names are cheap to buy in bulk, so ENS claims share a smaller daily
+  // cap. Taken first, so an ENS claim never holds an overall slot it can't use.
+  const day = utcDay(now);
+  const viaEns = session.provider === 'ens';
+  if (viaEns && !(await deps.store.take('ens_claims', day, ensMaxClaims))) {
+    log('ens_cap');
+    return json({ error: 'ens_daily_cap' }, 429);
+  }
+
   const reserved = await deps.store.reserve(session.fp, now, WINDOW_SECONDS, maxClaims);
   if (!reserved.ok) {
+    if (viaEns) await deps.store.giveBack('ens_claims', day);
     log(reserved.reason === 'cooldown' ? 'claim_cooldown' : 'claim_cap');
     return reserved.reason === 'cooldown'
       ? json({ error: 'cooldown', nextClaimAt: reserved.nextClaimAt }, 429)
       : json({ error: 'daily_cap' }, 429);
   }
 
-  let txHash: string;
+  let result: SendResult;
   try {
-    txHash = await deps.payout.send(to, ethToWei(dropEth));
+    result = await deps.payout.send(to, ethToWei(dropEth));
   } catch {
-    // Error messages from the RPC can quote the address, so only a fixed word is logged.
+    // Not expected: send reports failures itself. Without a clear answer the
+    // claim is kept, so it can't be paid twice.
+    result = { status: 'unknown' };
+  }
+
+  // Error messages from the RPC can quote the address, so only fixed words are logged.
+  if (result.status === 'not_sent') {
     log('payout_failed');
     await deps.store.release(session.fp, now);
+    if (viaEns) await deps.store.giveBack('ens_claims', day);
     return json({ error: 'payout_failed' }, 502);
+  }
+  const endSession = { 'Set-Cookie': cookie(SESSION_COOKIE, '', 0) };
+  if (result.status === 'unknown') {
+    log('payout_unconfirmed');
+    return json({ error: 'payout_unconfirmed' }, 502, endSession);
   }
 
   // The tx hash goes back to this browser only. It is not stored or logged.
-  return json({ txHash, amountEth: dropEth }, 200, { 'Set-Cookie': cookie(SESSION_COOKIE, '', 0) });
+  return json({ txHash: result.hash, amountEth: dropEth }, 200, endSession);
 }

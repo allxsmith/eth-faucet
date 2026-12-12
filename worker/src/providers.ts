@@ -106,6 +106,22 @@ class ProviderError extends Error {
   }
 }
 
+/** Thrown when the account lookup was skipped because its daily budget is spent. */
+export class LookupBudgetSpent extends Error {
+  constructor() {
+    super('Lookup budget spent');
+    this.name = 'LookupBudgetSpent';
+  }
+}
+
+export interface FetchAccountOptions {
+  /**
+   * Runs after a good token exchange and before X's billed account lookup.
+   * Return false to skip the lookup (fetchAccount then throws LookupBudgetSpent).
+   */
+  beforeBilledLookup?: () => Promise<boolean>;
+}
+
 /**
  * Trades the OAuth code for a token, reads the account, and returns only its
  * id and whether it is paid. The token is used once and then dropped: it is
@@ -116,11 +132,12 @@ export async function fetchAccount(
   env: Env,
   code: string,
   codeVerifier: string,
-  fetchImpl: Fetch = fetch
+  fetchImpl: Fetch = fetch,
+  options: FetchAccountOptions = {}
 ): Promise<ProviderAccount> {
   return provider === 'github'
     ? fetchGithubAccount(env, code, codeVerifier, fetchImpl)
-    : fetchXAccount(env, code, codeVerifier, fetchImpl);
+    : fetchXAccount(env, code, codeVerifier, fetchImpl, options);
 }
 
 async function fetchGithubAccount(
@@ -163,7 +180,8 @@ async function fetchXAccount(
   env: Env,
   code: string,
   codeVerifier: string,
-  fetchImpl: Fetch
+  fetchImpl: Fetch,
+  options: FetchAccountOptions
 ): Promise<ProviderAccount> {
   const basic = btoa(`${env.X_CLIENT_ID ?? ''}:${env.X_CLIENT_SECRET ?? ''}`);
   const tokenResponse = await fetchImpl('https://api.x.com/2/oauth2/token', {
@@ -183,6 +201,8 @@ async function fetchXAccount(
   if (!tokenResponse.ok || !token.access_token) {
     throw new ProviderError('X token exchange', tokenResponse.status);
   }
+  // The token exchange is free; the lookup below is billed per call.
+  if (options.beforeBilledLookup && !(await options.beforeBilledLookup())) throw new LookupBudgetSpent();
 
   const userResponse = await fetchImpl(
     'https://api.x.com/2/users/me?user.fields=subscription_type,verified_type',

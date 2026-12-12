@@ -37,4 +37,19 @@ describe('createHttpFaucet', () => {
     expect(error.code).toBe('daily_cap');
     expect(error.message).toMatch(/daily limit/);
   });
+
+  it('explains the limits added for the security review', async () => {
+    const codes = {
+      ens_daily_cap: /ENS sign-ins have used their share/,
+      ens_busy: /GitHub Pro and X Premium still work/,
+      rate_limited: /wait a minute/,
+      payout_unconfirmed: /claim stays used so nobody is paid twice/,
+    };
+    for (const [code, text] of Object.entries(codes)) {
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: code }, { status: 429 })));
+      const error = await createHttpFaucet('/api').claim('0x1').catch(e => e);
+      expect(error.code).toBe(code);
+      expect(error.message).toMatch(text);
+    }
+  });
 });

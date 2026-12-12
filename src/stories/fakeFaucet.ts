@@ -22,6 +22,8 @@ export type ClaimOutcome =
   | 'cooldown'
   | 'daily_cap'
   | 'payout_failed'
+  | 'payout_unconfirmed'
+  | 'ens_daily_cap'
   | 'bad_recipient'
   | 'not_signed_in';
 
@@ -34,7 +36,10 @@ export type EnsOutcome =
   | 'ens_not_owner'
   | 'bad_signature'
   | 'no_wallet'
-  | 'ens_unavailable';
+  | 'ens_unavailable'
+  | 'ens_daily_cap'
+  | 'ens_busy'
+  | 'rate_limited';
 
 export interface FakeFaucetOptions {
   /** Sign-in methods the server offers. Defaults to all three. */

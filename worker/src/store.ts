@@ -25,8 +25,35 @@ export interface ClaimStore {
   ): Promise<ReserveResult>;
   /** Takes back a claim whose payout failed, so the person can try again. */
   release(fingerprint: string, claimedAt: number): Promise<void>;
-  /** Deletes rows older than the window. Returns how many went. */
+  /**
+   * Adds one to today's count in `bucket` if it is still under `limit`. One
+   * statement, so requests at the same moment can't push it past the limit.
+   * True if counted, false if the day's limit was already reached.
+   */
+  take(bucket: DailyBucket, day: number, limit: number): Promise<boolean>;
+  /** Takes one back from a day's count, for something that didn't happen after all. */
+  giveBack(bucket: DailyBucket, day: number): Promise<void>;
+  /** A day's count in `bucket` so far. */
+  count(bucket: DailyBucket, day: number): Promise<number>;
+  /**
+   * Deletes claim rows older than the window and daily counts from before
+   * yesterday. Returns how many claim rows went.
+   */
   purge(now: number, windowSeconds: number): Promise<number>;
+}
+
+/**
+ * Daily counters (table `daily_counts`). They hold counts only, never anything
+ * about a person:
+ * - `x_lookups`: billed X account lookups, a cap on what X sign-in can cost.
+ * - `ens_checks`: ENS sign-in steps that read mainnet, a cap on RPC use.
+ * - `ens_claims`: claims made with an ENS sign-in, ENS's share of the faucet.
+ */
+export type DailyBucket = 'x_lookups' | 'ens_checks' | 'ens_claims';
+
+/** The UTC day number for a Unix time in seconds. */
+export function utcDay(now: number): number {
+  return Math.floor(now / 86_400);
 }
 
 export function createD1Store(db: D1Like): ClaimStore {
@@ -66,10 +93,43 @@ export function createD1Store(db: D1Like): ClaimStore {
         .run();
     },
 
+    async take(bucket, day, limit) {
+      if (limit <= 0) return false;
+      const result = await db
+        .prepare(
+          `INSERT INTO daily_counts (bucket, day, count)
+           SELECT ?1, ?2, 1 WHERE ?3 > 0
+           ON CONFLICT(bucket, day) DO UPDATE SET count = daily_counts.count + 1
+           WHERE daily_counts.count < ?3`
+        )
+        .bind(bucket, day, limit)
+        .run();
+      return result.meta.changes > 0;
+    },
+
+    async giveBack(bucket, day) {
+      await db
+        .prepare('UPDATE daily_counts SET count = count - 1 WHERE bucket = ?1 AND day = ?2 AND count > 0')
+        .bind(bucket, day)
+        .run();
+    },
+
+    async count(bucket, day) {
+      const row = await db
+        .prepare('SELECT count FROM daily_counts WHERE bucket = ?1 AND day = ?2')
+        .bind(bucket, day)
+        .first<{ count: number }>();
+      return row ? Number(row.count) : 0;
+    },
+
     async purge(now, windowSeconds) {
       const result = await db
         .prepare('DELETE FROM claims WHERE claimed_at <= ?1')
         .bind(now - windowSeconds)
+        .run();
+      await db
+        .prepare('DELETE FROM daily_counts WHERE day < ?1')
+        .bind(utcDay(now) - 1)
         .run();
       return result.meta.changes;
     },

@@ -50,6 +50,11 @@ const ERROR_TEXT: Record<string, string> = {
   daily_cap: 'The faucet has sent its daily limit. Please try again later.',
   bad_recipient: "That address or ENS name didn't resolve on Sepolia.",
   payout_failed: "The faucet couldn't send just now, and your claim wasn't used. Please try again.",
+  payout_unconfirmed:
+    "The send may have gone through, but the network didn't confirm it. Check your address on Sepolia Etherscan in a few minutes. Today's claim stays used so nobody is paid twice.",
+  ens_daily_cap: 'ENS sign-ins have used their share of today’s ETH. GitHub Pro and X Premium can still claim, or try ENS again tomorrow.',
+  ens_busy: 'ENS sign-in has hit its limit for today. GitHub Pro and X Premium still work.',
+  rate_limited: 'Too many tries from your connection. Please wait a minute and try again.',
   not_second_level_eth: 'Use a .eth name like whale.eth. Subnames like pod.whale.eth don’t count.',
   ens_not_registered: 'That .eth name is not registered, or it has expired.',
   ens_not_owner: 'The connected wallet does not own that .eth name.',

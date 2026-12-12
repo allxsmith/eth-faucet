@@ -14,6 +14,12 @@ export const SITE = {
    * (250 claims at 1 ETH). Keep in step with DAILY_CAP_ETH in wrangler.toml.
    */
   dailyCapEth: 250,
+  /**
+   * The part of the daily cap that ENS sign-ins may claim, per UTC day. ENS
+   * names are the cheapest way in. Keep in step with ENS_DAILY_CAP_ETH in
+   * wrangler.toml.
+   */
+  ensDailyCapEth: 25,
   /** Hours between claims for one GitHub, X or ENS account. */
   cooldownHours: 24,
   /**

@@ -1,11 +1,15 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { D1Like, D1StatementLike } from '../src/env';
 
-/** An in-memory SQLite database behind the D1 calls the worker uses, with the real migration applied. */
+const MIGRATIONS = new URL('../migrations/', import.meta.url);
+
+/** An in-memory SQLite database behind the D1 calls the worker uses, with every real migration applied in order. */
 export function createTestDb(): { db: D1Like; raw: DatabaseSync } {
   const raw = new DatabaseSync(':memory:');
-  raw.exec(readFileSync(new URL('../migrations/0001_claims.sql', import.meta.url), 'utf8'));
+  for (const file of readdirSync(MIGRATIONS).filter(name => name.endsWith('.sql')).sort()) {
+    raw.exec(readFileSync(new URL(file, MIGRATIONS), 'utf8'));
+  }
 
   const db: D1Like = {
     prepare(sql) {

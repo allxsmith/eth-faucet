@@ -20,6 +20,13 @@ describe('authNotice', () => {
     expect(notice?.text).toMatch(/already claimed in the last 24 hours\. It can claim again after/);
   });
 
+  it('says when sign-in is busy, without blaming the account', () => {
+    const notice = authNotice('?auth=busy&provider=x');
+    expect(notice?.color).toBe('warning');
+    expect(notice?.text).toMatch(/X Premium sign-in is busy right now/);
+    expect(notice?.text).toMatch(/another way to sign in/);
+  });
+
   it('ignores pages with no sign-in status', () => {
     expect(authNotice('')).toBeNull();
     expect(authNotice('?utm_source=x')).toBeNull();
