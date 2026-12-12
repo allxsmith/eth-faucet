@@ -1,4 +1,15 @@
-import { Column, Columns, Container, CopyButton, Footer } from '@allxsmith/bestax-bulma';
+import {
+  Code,
+  Column,
+  Columns,
+  Container,
+  CopyButton,
+  Footer,
+  Group,
+  Link,
+  Paragraph,
+  UnorderedList,
+} from '@allxsmith/bestax-bulma';
 import { LINKS, SITE } from '../config';
 import { withUtm } from '../lib/utm';
 
@@ -14,47 +25,48 @@ export function SiteFooter({ donateAddress = SITE.donateAddress }: SiteFooterPro
       <Container>
         <Columns>
           <Column>
-            <p className="has-text-weight-semibold">Send leftover ETH back</p>
+            <Paragraph textWeight="semibold">Send leftover ETH back</Paragraph>
             {donateAddress ? (
-              <p>
-                <code className="mr-2">{donateAddress}</code>
+              <Group gap="2">
+                <Code>{donateAddress}</Code>
                 <CopyButton value={donateAddress} size="small" />
-              </p>
+              </Group>
             ) : (
-              <p className="has-text-grey">Address coming when the faucet goes live.</p>
+              <Paragraph textColor="grey">Address coming when the faucet goes live.</Paragraph>
             )}
           </Column>
           <Column>
-            <ul>
-              <li>
-                <a href={SITE.repoUrl} target="_blank" rel="noopener">
+            <UnorderedList>
+              <UnorderedList.Item>
+                <Link href={SITE.repoUrl} target="_blank" rel="noopener">
                   Faucet source on GitHub
-                </a>
-              </li>
-              <li>
-                <a href={withUtm(LINKS.bestax, 'footer')} target="_blank" rel="noopener">
+                </Link>
+              </UnorderedList.Item>
+              <UnorderedList.Item>
+                <Link href={withUtm(LINKS.bestax, 'footer')} target="_blank" rel="noopener">
                   bestax.io
-                </a>
-              </li>
-              <li>
-                <a href={LINKS.bestaxNpm} target="_blank" rel="noopener">
+                </Link>
+              </UnorderedList.Item>
+              <UnorderedList.Item>
+                <Link href={LINKS.bestaxNpm} target="_blank" rel="noopener">
                   bestax on npm
-                </a>
-              </li>
-            </ul>
+                </Link>
+              </UnorderedList.Item>
+            </UnorderedList>
           </Column>
           <Column>
-            <p>
+            <Paragraph>
               Built with{' '}
-              <a href={withUtm(LINKS.bestax, 'footer-built-with')} target="_blank" rel="noopener">
+              <Link href={withUtm(LINKS.bestax, 'footer-built-with')} target="_blank" rel="noopener">
                 bestax
-              </a>
+              </Link>
               .
-            </p>
-            <p className="has-text-grey is-size-7">
+            </Paragraph>
+            <Paragraph textColor="grey" textSize="7">
               Privacy: we keep a one-way account fingerprint for 24 hours and
-              never store your wallet address. <a href="#privacy">Details</a>
-            </p>
+              never store your wallet address.{' '}
+              <Link href="#privacy">Details</Link>
+            </Paragraph>
           </Column>
         </Columns>
       </Container>
