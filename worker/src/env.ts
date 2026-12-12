@@ -7,6 +7,7 @@ export interface D1StatementLike {
   bind(...values: unknown[]): D1StatementLike;
   run(): Promise<{ meta: { changes: number } }>;
   first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
 }
 
 /** A Workers rate limiting binding ([[ratelimits]] in wrangler.toml). */
@@ -51,6 +52,11 @@ export interface Env {
   X_LOOKUPS_PER_VISITOR?: string;
   /** ENS checks one visitor may use per UTC day (a sign-in takes two). Default 40. */
   ENS_CHECKS_PER_VISITOR?: string;
+  /**
+   * Blockscout API (v2) for Sepolia, read for the page's recent payouts. It
+   * needs no key. Default https://eth-sepolia.blockscout.com/api/v2.
+   */
+  BLOCKSCOUT_API_URL?: string;
   /** Comma list of GitHub plan names that count as paid. Default below. */
   GITHUB_PAID_PLANS?: string;
 

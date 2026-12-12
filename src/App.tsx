@@ -16,6 +16,7 @@ import { SiteTheme } from './components/SiteTheme';
 import { StatsSection } from './components/StatsSection';
 import { hasSeenPitch, markPitchSeen } from './lib/pitch';
 import { initialColorMode, saveColorMode, type ColorMode } from './lib/theme';
+import { useFaucetStats } from './lib/useFaucetStats';
 
 interface AppProps {
   /** Injected in tests; the page uses the configured client. */
@@ -30,6 +31,7 @@ type AfterClaim =
 export default function App({ client = defaultFaucet }: AppProps) {
   const [mode, setMode] = useState<ColorMode>(initialColorMode);
   const [afterClaim, setAfterClaim] = useState<AfterClaim>({ kind: 'none' });
+  const { stats, refresh } = useFaucetStats(client);
 
   function setDark(dark: boolean) {
     const next = dark ? 'dark' : 'light';
@@ -38,6 +40,7 @@ export default function App({ client = defaultFaucet }: AppProps) {
   }
 
   function handleClaimed(claim: ClaimResult) {
+    void refresh();
     if (hasSeenPitch()) {
       setAfterClaim({ kind: 'notification', claim });
     } else {
@@ -58,9 +61,9 @@ export default function App({ client = defaultFaucet }: AppProps) {
             <ClaimNotification claim={afterClaim.claim} onClose={close} />
           )}
         </HeroSection>
-        <StatsSection />
-        <ActivitySection />
-        <RecentClaims />
+        <StatsSection stats={stats} />
+        <ActivitySection stats={stats} />
+        <RecentClaims stats={stats} />
         <RulesSection />
         <FaqSection />
         <PrivacySection />

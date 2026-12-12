@@ -2,9 +2,11 @@
  * Fake faucet backends for stories. Nothing here touches the network, a
  * wallet or the worker, so every story runs offline with no secrets.
  */
-import { errorFor, type ClaimResult, type FaucetClient, type Provider } from '../api/faucet';
+import { errorFor, type ClaimResult, type FaucetClient, type FaucetStats, type Provider } from '../api/faucet';
 import { createElement, useMemo, type ComponentType } from 'react';
 import { SITE } from '../config';
+import { demoStats } from '../data/demoStats';
+import type { StatsState } from '../lib/useFaucetStats';
 
 /** A made-up but well-formed transaction hash. */
 export const STORY_TX = `0x${'5e'.repeat(32)}`;
@@ -14,6 +16,52 @@ export const STORY_ADDRESS = '0x5eE7dF0000000000000000000000000000c0ffee';
 
 /** A fixed "next claim" time for cooldown stories: 12 Dec 2026, 18:00 UTC. */
 export const STORY_NEXT_CLAIM_AT = Date.UTC(2026, 11, 12, 18) / 1000;
+
+/** The fixed time the story stats were "read": 12 Dec 2026, 04:00 UTC. */
+export const STORY_NOW = Date.UTC(2026, 11, 12, 4) / 1000;
+
+/** A made-up faucet wallet, for the Etherscan link on the balance. */
+export const STORY_FAUCET_ADDRESS = '0xFa0CE00000000000000000000000000000c0ffee';
+
+/** What the fake server's /api/stats answers. */
+export type StatsOutcome =
+  /** Numbers from a busy day. */
+  | 'ready'
+  /** A brand-new faucet: no payouts yet. */
+  | 'empty'
+  /** D1 answered, but the RPC and the explorer didn't: no balance, no payout list. */
+  | 'partial'
+  /** The stats call fails. */
+  | 'error'
+  /** The stats call never answers, to show the loading state. */
+  | 'pending';
+
+/** The stats the fake server answers for an outcome ('error' and 'pending' have none). */
+export function storyStats(
+  outcome: Exclude<StatsOutcome, 'error' | 'pending'> = 'ready',
+  now = STORY_NOW
+): FaucetStats {
+  const busy = { ...demoStats(now), faucetAddress: STORY_FAUCET_ADDRESS, balanceEth: 48.25 };
+  if (outcome === 'partial') return { ...busy, balanceEth: null, recent: null };
+  if (outcome === 'empty') {
+    return {
+      ...busy,
+      last24h: { claims: 0, claimedEth: 0, capEth: SITE.dailyCapEth, leftEth: SITE.dailyCapEth },
+      ensToday: { capEth: SITE.ensDailyCapEth, leftEth: SITE.ensDailyCapEth },
+      daily: busy.daily.map(day => ({ ...day, eth: 0 })),
+      byHour: busy.byHour.map(cell => ({ ...cell, payouts: 0 })),
+      recent: [],
+    };
+  }
+  return busy;
+}
+
+/** A section's `stats` prop for an outcome, for component stories. */
+export function storyStatsState(outcome: StatsOutcome = 'ready', isDemo = false): StatsState {
+  if (outcome === 'pending') return { status: 'loading' };
+  if (outcome === 'error') return { status: 'error' };
+  return { status: 'ready', data: storyStats(outcome), isDemo };
+}
 
 /** What the fake server does when someone presses the claim button. */
 export type ClaimOutcome =
@@ -54,6 +102,8 @@ export interface FakeFaucetOptions {
   isDemo?: boolean;
   /** How long a claim or sign-in takes, in milliseconds. */
   delayMs?: number;
+  /** What the live numbers do. Defaults to 'ready'. */
+  stats?: StatsOutcome;
 }
 
 const never = <T>() => new Promise<T>(() => {});
@@ -68,6 +118,7 @@ export function fakeFaucet({
   statusPending = false,
   isDemo = false,
   delayMs = 300,
+  stats = 'ready',
 }: FakeFaucetOptions = {}): FaucetClient {
   let signedIn: Provider | null = initial;
   return {
@@ -99,6 +150,12 @@ export function fakeFaucet({
       // The worker clears the claim session after a payout.
       signedIn = null;
       return { txHash: STORY_TX, amountEth: SITE.dropEth };
+    },
+    stats: () => {
+      if (stats === 'pending') return never();
+      if (stats === 'error') return Promise.reject(errorFor('stats_unavailable'));
+      // Read "now", like the real worker, so the table's times read as recent.
+      return Promise.resolve(storyStats(stats, Math.floor(Date.now() / 1000)));
     },
   };
 }

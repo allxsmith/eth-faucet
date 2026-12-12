@@ -1,4 +1,5 @@
 import { SITE } from '../config';
+import { demoStats } from '../data/demoStats';
 
 export interface ClaimResult {
   txHash: string;
@@ -19,6 +20,37 @@ export interface FaucetStatus {
   providers: Provider[];
   /** Set while a short claim session is open. */
   signedIn: { provider: Provider } | null;
+}
+
+/** One payout from the faucet wallet, as the chain shows it. */
+export interface RecentPayout {
+  hash: string;
+  to: string;
+  amountEth: number;
+  /** Unix seconds. */
+  timestamp: number;
+  status: 'confirmed' | 'pending';
+}
+
+/** The live numbers the worker serves at /api/stats (worker/src/stats.ts). */
+export interface FaucetStats {
+  /** Unix seconds when the numbers were read. */
+  updatedAt: number;
+  /** The faucet wallet's public address, or null if unknown. */
+  faucetAddress: string | null;
+  /** The wallet's Sepolia balance, or null when the RPC didn't answer. */
+  balanceEth: number | null;
+  dropEth: number;
+  /** The rolling 24-hour cap for everyone together. */
+  last24h: { claims: number; claimedEth: number; capEth: number; leftEth: number };
+  /** ENS sign-ins' share of today's ETH (UTC), or null when ENS sign-in is off. */
+  ensToday: { capEth: number; leftEth: number } | null;
+  /** ETH sent per UTC day (YYYY-MM-DD), the last 30 days, oldest first. */
+  daily: { day: string; eth: number }[];
+  /** Payouts in the last 30 days by weekday (0 is Monday) and hour, UTC. */
+  byHour: { weekday: number; hour: number; payouts: number }[];
+  /** The last payouts, newest first, or null when they couldn't be read. */
+  recent: RecentPayout[] | null;
 }
 
 /** An error with a short code from the server and a sentence for people. */
@@ -42,6 +74,8 @@ export interface FaucetClient {
   signInWithEns(name: string): Promise<void>;
   signOut(): Promise<void>;
   claim(recipient: string): Promise<ClaimResult>;
+  /** The faucet's live numbers: balance, what's left today, charts, recent payouts. */
+  stats(): Promise<FaucetStats>;
 }
 
 const ERROR_TEXT: Record<string, string> = {
@@ -62,6 +96,7 @@ const ERROR_TEXT: Record<string, string> = {
   bad_signature: "The signature didn't match the wallet that owns the name.",
   ens_unavailable: "ENS couldn't be checked just now. Please try again.",
   no_wallet: 'ENS sign-in needs a browser wallet such as MetaMask or Rabby.',
+  stats_unavailable: "The faucet's live numbers couldn't load just now.",
 };
 
 /** The FaucetError the page shows for a server error code. */
@@ -106,6 +141,7 @@ export function createDemoFaucet(delayMs = 1200): FaucetClient {
       signedIn = null;
       return { txHash: fakeTxHash(), amountEth: SITE.dropEth };
     },
+    stats: async () => demoStats(Math.floor(Date.now() / 1000)),
   };
 }
 
@@ -161,6 +197,22 @@ export function createHttpFaucet(
       await post('/sign-out', {});
     },
     claim: recipient => post<ClaimResult>('/claim', { recipient }),
+    async stats() {
+      // Skip the browser's copy, so a refresh after a claim shows it.
+      const response = await fetch(`${root}/stats`, { cache: 'no-store' });
+      const data = (await response.json().catch(() => null)) as FaucetStats | null;
+      if (
+        !response.ok ||
+        !data ||
+        !Array.isArray(data.daily) ||
+        !Array.isArray(data.byHour) ||
+        !data.last24h ||
+        typeof data.updatedAt !== 'number'
+      ) {
+        throw errorFor('stats_unavailable');
+      }
+      return data;
+    },
   };
 }
 

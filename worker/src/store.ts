@@ -35,6 +35,22 @@ export interface ClaimStore {
   giveBack(bucket: DailyBucket, day: number): Promise<void>;
   /** A day's count in `bucket` so far. */
   count(bucket: DailyBucket, day: number): Promise<number>;
+  /** How many claims fall inside the window, everyone together. */
+  claimsInWindow(now: number, windowSeconds: number): Promise<number>;
+  /** Adds one payout of `eth` to its hour's totals (table `hourly_payouts`). */
+  recordPayout(now: number, eth: number): Promise<void>;
+  /** Hourly payout totals from `sinceHour` on, oldest first. */
+  payoutsSince(sinceHour: number): Promise<HourlyPayouts[]>;
+  /**
+   * Claims the next read of the faucet's balance if the last one started
+   * `maxAgeSeconds` or more ago (table `faucet_balance`). One statement, so
+   * only one request in the whole site wins each turn.
+   */
+  claimBalanceRead(now: number, maxAgeSeconds: number): Promise<boolean>;
+  /** Saves the balance that a claimed read found, in wei. */
+  saveBalance(wei: bigint): Promise<void>;
+  /** The last balance saved, in wei, or null if none yet. */
+  lastBalance(): Promise<bigint | null>;
   /**
    * Like `take`, for one visitor (a daily, keyed hash of the IP; see
    * `visitor_counts`). True if counted, false if that visitor's limit is reached.
@@ -44,11 +60,27 @@ export interface ClaimStore {
   giveBackForVisitor(visitor: string, bucket: VisitorBucket, day: number): Promise<void>;
   /**
    * Deletes claim rows older than the window, daily counts from before
-   * yesterday and visitor counts from before today. Returns how many claim
-   * rows went.
+   * yesterday, visitor counts from before today and hourly payout totals older
+   * than 31 days. Returns how many claim rows went.
    */
   purge(now: number, windowSeconds: number): Promise<number>;
 }
+
+/** One hour's payouts, everyone together. `hour` is Unix seconds / 3600. */
+export interface HourlyPayouts {
+  hour: number;
+  payouts: number;
+  eth: number;
+}
+
+/** Hourly payout totals are kept this long, for the 30-day chart. */
+export const PAYOUT_HISTORY_HOURS = 31 * 24;
+
+/** The UTC hour number for a Unix time in seconds. */
+export function utcHour(now: number): number {
+  return Math.floor(now / 3600);
+}
+
 
 /**
  * Daily counters (table `daily_counts`). They hold counts only, never anything
@@ -133,6 +165,55 @@ export function createD1Store(db: D1Like): ClaimStore {
       return row ? Number(row.count) : 0;
     },
 
+    async claimsInWindow(now, windowSeconds) {
+      const row = await db
+        .prepare('SELECT COUNT(*) AS n FROM claims WHERE claimed_at > ?1')
+        .bind(now - windowSeconds)
+        .first<{ n: number }>();
+      return row ? Number(row.n) : 0;
+    },
+
+    async recordPayout(now, eth) {
+      await db
+        .prepare(
+          `INSERT INTO hourly_payouts (hour, payouts, eth) VALUES (?1, 1, ?2)
+           ON CONFLICT(hour) DO UPDATE SET payouts = payouts + 1, eth = eth + excluded.eth`
+        )
+        .bind(utcHour(now), eth)
+        .run();
+    },
+
+    async payoutsSince(sinceHour) {
+      const { results } = await db
+        .prepare('SELECT hour, payouts, eth FROM hourly_payouts WHERE hour >= ?1 ORDER BY hour')
+        .bind(sinceHour)
+        .all<HourlyPayouts>();
+      return results.map(row => ({ hour: Number(row.hour), payouts: Number(row.payouts), eth: Number(row.eth) }));
+    },
+
+    async claimBalanceRead(now, maxAgeSeconds) {
+      const result = await db
+        .prepare(
+          `INSERT INTO faucet_balance (id, read_at, balance_wei) VALUES (1, ?1, NULL)
+           ON CONFLICT(id) DO UPDATE SET read_at = ?1
+           WHERE faucet_balance.read_at <= ?1 - ?2`
+        )
+        .bind(now, maxAgeSeconds)
+        .run();
+      return result.meta.changes > 0;
+    },
+
+    async saveBalance(wei) {
+      await db.prepare('UPDATE faucet_balance SET balance_wei = ?1 WHERE id = 1').bind(wei.toString()).run();
+    },
+
+    async lastBalance() {
+      const row = await db
+        .prepare('SELECT balance_wei FROM faucet_balance WHERE id = 1')
+        .first<{ balance_wei: string | null }>();
+      return row?.balance_wei ? BigInt(row.balance_wei) : null;
+    },
+
     async takeForVisitor(visitor, bucket, day, limit) {
       if (limit <= 0) return false;
       const result = await db
@@ -164,6 +245,10 @@ export function createD1Store(db: D1Like): ClaimStore {
       await db
         .prepare('DELETE FROM daily_counts WHERE day < ?1')
         .bind(utcDay(now) - 1)
+        .run();
+      await db
+        .prepare('DELETE FROM hourly_payouts WHERE hour < ?1')
+        .bind(utcHour(now) - PAYOUT_HISTORY_HOURS)
         .run();
       await db.prepare('DELETE FROM visitor_counts WHERE day < ?1').bind(utcDay(now)).run();
       return result.meta.changes;

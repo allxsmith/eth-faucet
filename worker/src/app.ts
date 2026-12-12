@@ -14,6 +14,7 @@ import {
   type Provider,
 } from './providers';
 import { looksLikeRecipient } from './recipient';
+import { buildStats, type ChainReader } from './stats';
 import { utcDay, type ClaimStore } from './store';
 
 /** One claim per account in any 24 hours. */
@@ -42,6 +43,9 @@ export type LogEvent =
   | 'ens_budget'
   | 'ens_cap'
   | 'visitor_limit'
+  | 'stats_failed'
+  | 'stats_balance_failed'
+  | 'stats_payouts_failed'
   | 'purged';
 
 export interface Deps {
@@ -49,9 +53,32 @@ export interface Deps {
   payout: Payout;
   /** Needed only when ENS sign-in is on (MAINNET_RPC_URL set). */
   ens?: EnsVerifier;
+  /** Reads the faucet's balance and recent payouts for /api/stats. Unset: both show as unavailable. */
+  chain?: ChainReader;
+  /** Edge cache for /api/stats (the Workers Cache API). Unset: no caching. */
+  cache?: CacheLike;
   now?: () => number;
   fetch?: typeof fetch;
   log?: (event: LogEvent) => void;
+}
+
+/** The Cache API methods the stats route uses. */
+export interface CacheLike {
+  match(request: Request): Promise<Response | undefined>;
+  put(request: Request, response: Response): Promise<void>;
+  delete(request: Request): Promise<boolean>;
+}
+
+/**
+ * Seconds the public stats are cached for at the edge, per Cloudflare
+ * location. A miss reads D1 and Blockscout; the RPC balance read is shared
+ * site-wide through D1 (BALANCE_MAX_AGE in stats.ts). A payout clears the
+ * copy where it was claimed, so the claimer sees it.
+ */
+export const STATS_MAX_AGE = 300;
+
+function statsCacheKey(env: Env): Request {
+  return new Request(`${siteUrl(env)}/api/stats`);
 }
 
 interface OAuthState {
@@ -229,6 +256,10 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     });
   }
 
+  if (path === '/api/stats' && request.method === 'GET') {
+    return publicStats(request, env, deps, now, log);
+  }
+
   if (path === '/api/claim' && request.method === 'POST') {
     return claim(request, env, deps, now, log);
   }
@@ -238,6 +269,65 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
   }
 
   return json({ error: 'not_found' }, 404);
+}
+
+/**
+ * The page's live numbers. Public and the same for everyone, so they're
+ * cached for STATS_MAX_AGE under one key (any query string is ignored). A
+ * miss is rate-limited per visitor like sign-in, reads D1 and Blockscout, and
+ * shares one RPC balance read per 5 minutes with the whole site. No cookie is
+ * read or set.
+ */
+async function publicStats(
+  request: Request,
+  env: Env,
+  deps: Deps,
+  now: number,
+  log: (event: LogEvent) => void
+): Promise<Response> {
+  const key = statsCacheKey(env);
+  if (deps.cache) {
+    try {
+      const hit = await deps.cache.match(key);
+      if (hit) return hit;
+    } catch {
+      // A cache that doesn't answer only costs a fresh read.
+    }
+  }
+  // Only a miss costs reads, so only a miss counts toward the visitor's limit.
+  if (await overRateLimit(request, env)) {
+    log('rate_limited');
+    return json({ error: 'rate_limited' }, 429);
+  }
+  const { dropEth, dailyCapEth, maxClaims, ensMaxClaims } = limits(env);
+  let body;
+  try {
+    body = await buildStats(
+      deps.store,
+      deps.chain,
+      {
+        dropEth,
+        dailyCapEth,
+        maxClaims,
+        ensMaxClaims: isConfigured('ens', env) && deps.ens ? ensMaxClaims : null,
+        windowSeconds: WINDOW_SECONDS,
+      },
+      now,
+      log
+    );
+  } catch {
+    log('stats_failed');
+    return json({ error: 'stats_unavailable' }, 503);
+  }
+  const response = json(body, 200, { 'Cache-Control': `public, max-age=${STATS_MAX_AGE}` });
+  if (deps.cache) {
+    try {
+      await deps.cache.put(key, response.clone());
+    } catch {
+      // Served uncached this time.
+    }
+  }
+  return response;
 }
 
 /** POSTs must come from the site itself, as JSON. Cookies are SameSite=Lax as well. */
@@ -568,6 +658,20 @@ async function claim(
   if (result.status === 'unknown') {
     log('payout_unconfirmed');
     return json({ error: 'payout_unconfirmed' }, 502, endSession);
+  }
+
+  // For the page's charts: one more payout this hour, a count with nothing
+  // about who. A failed write mustn't fail a claim that was paid.
+  try {
+    await deps.store.recordPayout(now, dropEth);
+  } catch {
+    // The chart misses one payout.
+  }
+  // So the claimer's next stats read shows their payout (this location only).
+  try {
+    await deps.cache?.delete(statsCacheKey(env));
+  } catch {
+    // The stats catch up within STATS_MAX_AGE.
   }
 
   // The tx hash goes back to this browser only. It is not stored or logged.

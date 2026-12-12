@@ -1,10 +1,11 @@
 import { verifyMessage, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dailyVisitorSubject, handle, rateLimitSubject, type Deps, type LogEvent } from '../src/app';
+import { dailyVisitorSubject, handle, rateLimitSubject, type CacheLike, type Deps, type LogEvent } from '../src/app';
 import type { EnsVerifier } from '../src/ens';
 import type { Env, RateLimitLike } from '../src/env';
 import type { Payout, SendResult } from '../src/payout';
+import type { ChainReader, StatsBody } from '../src/stats';
 import { createD1Store } from '../src/store';
 import { createTestDb } from './sqlite';
 
@@ -36,6 +37,8 @@ function setup(options: {
   ensOwner?: Address | null;
   payout?: SendResult['status'] | 'throws';
   env?: Partial<Env>;
+  chain?: ChainReader;
+  cache?: CacheLike;
 } = {}) {
   const { db, raw } = createTestDb();
   const env: Env = {
@@ -95,6 +98,8 @@ function setup(options: {
     payout,
     ens,
     fetch: providerFetch,
+    chain: options.chain,
+    cache: options.cache,
     now: () => clock,
     log: event => logs.push(event),
   };
@@ -494,12 +499,139 @@ describe('limits from the security review', () => {
   });
 });
 
+/** A chain reader that answers from fixed values and counts its reads. */
+function fakeChain(overrides: Partial<ChainReader> = {}): ChainReader & { reads: number } {
+  const chain = {
+    reads: 0,
+    faucetAddress: (): Address | null => '0x00000000000000000000000000000000000Fa0cE' as Address,
+    async balanceWei() {
+      chain.reads++;
+      return 48_500_000_000_000_000_000n;
+    },
+    async recentPayouts() {
+      return [{ hash: TX, to: WALLET as Address, amountEth: 1, timestamp: 1_799_999_000, status: 'confirmed' as const }];
+    },
+  };
+  return Object.assign(chain, overrides);
+}
+
+/** An in-memory stand-in for caches.default. */
+function fakeCache(): CacheLike & { keys: string[] } {
+  const stored = new Map<string, Response>();
+  return {
+    keys: [...stored.keys()],
+    async match(request) {
+      return stored.get(request.url)?.clone();
+    },
+    async put(request, response) {
+      stored.set(request.url, response);
+      this.keys.push(request.url);
+    },
+    async delete(request) {
+      return stored.delete(request.url);
+    },
+  };
+}
+
+describe('public stats', () => {
+  it('shows the balance, what was claimed, what is left and the recent payouts', async () => {
+    const app = setup({ chain: fakeChain() });
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    const response = await app.request('/api/stats');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=300');
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    const stats = (await response.json()) as StatsBody;
+    expect(stats).toMatchObject({
+      faucetAddress: '0x00000000000000000000000000000000000Fa0cE',
+      balanceEth: 48.5,
+      dropEth: 1,
+      last24h: { claims: 1, claimedEth: 1, capEth: 250, leftEth: 249 },
+      ensToday: { capEth: 25, leftEth: 25 },
+    });
+    expect(stats.daily.at(-1)?.eth).toBe(1);
+    expect(stats.byHour.reduce((sum, cell) => sum + cell.payouts, 0)).toBe(1);
+    expect(stats.recent).toHaveLength(1);
+  });
+
+  it('counts a payout in the charts only when it was sent', async () => {
+    const app = setup({ payout: 'not_sent' });
+    await app.signIn('github');
+    await app.claim(WALLET);
+    app.state.payout = 'unknown';
+    await app.claim(WALLET);
+    expect(app.raw.prepare('SELECT * FROM hourly_payouts').all()).toEqual([]);
+  });
+
+  it('clears the cached copy after a payout, so the claimer sees it', async () => {
+    const chain = fakeChain();
+    const cache = fakeCache();
+    const app = setup({ chain, cache });
+    await app.request('/api/stats');
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    const after = (await (await app.request('/api/stats')).json()) as StatsBody;
+    expect(after.last24h.claims).toBe(1);
+  });
+
+  it('turns away a visitor who misses the cache too often', async () => {
+    const app = setup({ chain: fakeChain(), env: { AUTH_RATE_LIMITER: fakeLimiter(0) } });
+    const response = await app.request('/api/stats');
+    expect(response.status).toBe(429);
+    expect(app.logs).toEqual(['rate_limited']);
+  });
+
+  it('serves one cached copy at a time, whatever the query string', async () => {
+    const chain = fakeChain();
+    const cache = fakeCache();
+    const app = setup({ chain, cache });
+    expect((await app.request('/api/stats')).status).toBe(200);
+    expect((await app.request('/api/stats?bust=1')).status).toBe(200);
+    expect((await app.request('/api/stats?bust=2')).status).toBe(200);
+    expect(chain.reads).toBe(1);
+    expect(cache.keys).toEqual([`${SITE}/api/stats`]);
+  });
+
+  it('still answers without a chain reader, with the balance and payouts left empty', async () => {
+    const stats = (await (await setup().request('/api/stats')).json()) as StatsBody;
+    expect(stats).toMatchObject({ faucetAddress: null, balanceEth: null, recent: null });
+  });
+
+  it('reads the balance over RPC once per 5 minutes for the whole site', async () => {
+    const chain = fakeChain();
+    const app = setup({ chain });
+    for (let i = 0; i < 3; i++) {
+      expect(((await (await app.request('/api/stats')).json()) as StatsBody).balanceEth).toBe(48.5);
+    }
+    expect(chain.reads).toBe(1);
+    app.advance(300);
+    await app.request('/api/stats');
+    expect(chain.reads).toBe(2);
+  });
+
+  it('leaves the ENS share out when ENS sign-in is off', async () => {
+    const app = setup({ env: { MAINNET_RPC_URL: undefined } });
+    const stats = (await (await app.request('/api/stats')).json()) as StatsBody;
+    expect(stats.ensToday).toBeNull();
+  });
+});
+
 describe('privacy', () => {
   it('never stores or logs an account id, username, ENS name, signer, wallet or tx hash', async () => {
     const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(level =>
       vi.spyOn(console, level).mockImplementation(() => {})
     );
-    const app = setup({ ensOwner: owner.address });
+    const failingChain: ChainReader = {
+      faucetAddress: () => '0x00000000000000000000000000000000000Fa0cE' as Address,
+      balanceWei: async () => {
+        throw new Error(`rpc down for ${WALLET}`);
+      },
+      recentPayouts: async () => {
+        throw new Error(`explorer down for ${TX}`);
+      },
+    };
+    const app = setup({ ensOwner: owner.address, chain: failingChain });
     await app.signIn('github');
     await app.claim(WALLET);
     await app.signIn('x');
@@ -508,16 +640,23 @@ describe('privacy', () => {
     const { message } = await challenge.json();
     await app.postJson('/api/auth/ens/verify', { signature: await owner.signMessage({ message }) });
     await app.claim(WALLET);
+    // Stats with the chain failing.
+    expect((await app.request(`/api/stats?wallet=${WALLET}`)).status).toBe(200);
+    expect(app.logs).toEqual(expect.arrayContaining(['stats_balance_failed', 'stats_payouts_failed']));
 
     const rows = app.raw.prepare('SELECT * FROM claims').all();
     expect(rows).toHaveLength(3);
     const counts = app.raw.prepare('SELECT * FROM daily_counts').all();
     expect(counts.map(row => row.bucket).sort()).toEqual(['ens_checks', 'ens_claims', 'x_lookups']);
+    const hourly = app.raw.prepare('SELECT * FROM hourly_payouts').all();
+    expect(hourly).toEqual([{ hour: expect.any(Number), payouts: 3, eth: 3 }]);
+    const balance = app.raw.prepare('SELECT * FROM faucet_balance').all();
+    expect(balance).toEqual([{ id: 1, read_at: expect.any(Number), balance_wei: null }]);
     const visitors = app.raw.prepare('SELECT * FROM visitor_counts').all();
     expect(visitors.map(row => row.bucket).sort()).toEqual(['ens_checks', 'x_lookups']);
     // One visitor, one keyed hash for the day, and never the IP itself.
     expect(new Set(visitors.map(row => row.visitor)).size).toBe(1);
-    const stored = JSON.stringify([rows, counts, visitors]).toLowerCase();
+    const stored = JSON.stringify([rows, counts, hourly, balance, visitors]).toLowerCase();
     const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]).toLowerCase();
     for (const secret of [
       String(GITHUB_ID), X_ID, 'whalefan', 'whale.eth', owner.address, WALLET, TX, 'provider-token', IP,

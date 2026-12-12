@@ -36,6 +36,8 @@ ENS_DAILY_CHECKS = "3000"
 X_LOOKUPS_PER_VISITOR = "5"
 ENS_CHECKS_PER_VISITOR = "40"
 # GITHUB_PAID_PLANS = "pro,micro,small,medium,large"
+# Public Blockscout API the page's recent payouts are read from (no key).
+# BLOCKSCOUT_API_URL = "https://eth-sepolia.blockscout.com/api/v2"
 
 # cosmicwhale.dev is a Cloudflare zone in the same account. Custom Domain:
 # Cloudflare makes the DNS record and certificate on deploy.
@@ -65,7 +67,8 @@ namespace_id = "4201"
   period = 60
 
 [triggers]
-# Hourly: delete claim fingerprints older than 24 hours.
+# Hourly: delete claim fingerprints older than 24 hours, and old daily and
+# hourly counts.
 crons = ["17 * * * *"]
 
 [observability]
