@@ -9,11 +9,16 @@ import {
   Steps,
   Tag,
 } from '@allxsmith/bestax-bulma';
-import type { ClaimResult, FaucetClient, FaucetStatus } from '../api/faucet';
+import { errorFor, FaucetError, type ClaimResult, type FaucetClient, type FaucetStatus } from '../api/faucet';
 import { SITE } from '../config';
 import { checkRecipient } from '../lib/address';
 import { authNotice, clearAuthParams, type AuthNotice } from '../lib/authNotice';
+import { claimedUntil, markClaimed } from '../lib/claimedStamp';
 import { SignInPanel } from './SignInPanel';
+import { TurnstileBox } from './TurnstileBox';
+
+/** How long a claim marks this browser, as the worker's cookie does. */
+const CLAIMED_SECONDS = 24 * 60 * 60;
 
 interface ClaimCardProps {
   client: FaucetClient;
@@ -33,6 +38,8 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<FaucetStatus>({ providers: [], signedIn: null });
+  const [humanToken, setHumanToken] = useState<string | null>(null);
+  const [humanReset, setHumanReset] = useState(0);
   const [notice, setNotice] = useState<AuthNotice | null>(() =>
     typeof window === 'undefined' ? null : authNotice(window.location.search)
   );
@@ -47,6 +54,8 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   }, [refresh]);
 
   const signedIn = status.signedIn?.provider ?? null;
+  const siteKey = status.turnstileSiteKey ?? null;
+  const needsHuman = !!siteKey && !humanToken;
   const check = checkRecipient(recipient);
   const showError = touched && !check.valid;
   const step = sending ? 2 : signedIn ? 1 : 0;
@@ -54,19 +63,35 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setTouched(true);
-    if (!check.valid || sending || !signedIn) return;
+    if (!check.valid || sending || !signedIn || needsHuman) return;
+    // This browser claimed in the last 24 hours (a hint; the worker decides).
+    // Demo mode sends nothing, so it neither reads nor sets the mark.
+    const until = client.isDemo ? null : claimedUntil();
+    if (until) {
+      setError(errorFor('browser_cooldown', { nextClaimAt: until }).message);
+      return;
+    }
     setSending(true);
     setError(null);
     setNotice(null);
+    const now = Math.floor(Date.now() / 1000);
     try {
-      const result = await client.claim(recipient.trim());
+      const result = await client.claim(recipient.trim(), humanToken ?? undefined);
+      if (!client.isDemo) markClaimed(now + CLAIMED_SECONDS);
       onClaimed(result);
       setRecipient('');
       setTouched(false);
     } catch (err) {
+      if (err instanceof FaucetError && !client.isDemo) {
+        // The send may have gone out, or the worker already knows this browser claimed.
+        if (err.code === 'payout_unconfirmed') markClaimed(now + CLAIMED_SECONDS);
+        if (err.code === 'browser_cooldown' && err.nextClaimAt) markClaimed(err.nextClaimAt);
+      }
       setError(err instanceof Error ? err.message : 'The claim failed.');
     } finally {
       setSending(false);
+      // A Turnstile token works once, so every try gets a fresh check.
+      if (siteKey) setHumanReset(value => value + 1);
       refresh();
     }
   }
@@ -121,6 +146,9 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
               name, so the claim isn't tied to it on-chain.
             </p>
           )}
+          {signedIn && siteKey && (
+            <TurnstileBox siteKey={siteKey} onToken={setHumanToken} resetKey={humanReset} />
+          )}
           {sending && (
             <Progress color="primary" size="small" mb="4">
               Sending
@@ -137,7 +165,7 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
               color="primary"
               isFullwidth
               isLoading={sending}
-              disabled={sending || !signedIn}
+              disabled={sending || !signedIn || needsHuman}
             >
               Send me {SITE.dropEth} ETH
             </Button>

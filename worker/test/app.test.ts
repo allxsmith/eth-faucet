@@ -64,8 +64,21 @@ function setup(options: {
   const logs: LogEvent[] = [];
   const sent: { to: string; wei: bigint }[] = [];
   const resolved: string[] = [];
+  const siteverifyBodies: string[] = [];
+  const mainnetReads: string[] = [];
   /** How the next payouts go. Tests may change it. */
-  const state = { payout: options.payout ?? 'sent', ip: IP };
+  const state = {
+    payout: options.payout ?? 'sent',
+    ip: IP,
+    /** Cloudflare's request.cf for the next requests (network number, country). */
+    cf: undefined as { asn?: number; country?: string } | undefined,
+    /** The receiving wallet's mainnet balance, or 'throws' for a failed read. */
+    mainnetWei: 10n ** 18n as bigint | 'throws',
+    /** When the GitHub and X accounts were made (ISO), or undefined to leave it out. */
+    createdAt: '2015-01-01T00:00:00Z' as string | undefined,
+    /** What Cloudflare's siteverify answers. */
+    siteverify: { status: 200, hostname: 'faucet.example.com', action: 'claim' },
+  };
   const providerFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('access_token') || url.includes('oauth2/token')) {
@@ -74,10 +87,32 @@ function setup(options: {
       return Response.json({ access_token: 'provider-token' });
     }
     if (url === 'https://api.github.com/user') {
-      return Response.json({ id: GITHUB_ID, login: 'whalefan', plan: { name: options.githubPlan ?? 'pro' } });
+      return Response.json({
+        id: GITHUB_ID,
+        login: 'whalefan',
+        plan: { name: options.githubPlan ?? 'pro' },
+        created_at: state.createdAt,
+      });
     }
     if (url.startsWith('https://api.x.com/2/users/me')) {
-      return Response.json({ data: { id: X_ID, username: 'whalefan', subscription_type: options.xSubscription ?? 'Premium' } });
+      return Response.json({
+        data: {
+          id: X_ID,
+          username: 'whalefan',
+          subscription_type: options.xSubscription ?? 'Premium',
+          created_at: state.createdAt,
+        },
+      });
+    }
+    if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+      siteverifyBodies.push(String(init?.body));
+      const token = new URLSearchParams(String(init?.body)).get('response');
+      if (state.siteverify.status !== 200) return new Response('down', { status: state.siteverify.status });
+      return Response.json({
+        success: token === 'human-token',
+        hostname: state.siteverify.hostname,
+        action: state.siteverify.action,
+      });
     }
     return new Response('nope', { status: 404 });
   }) as unknown as typeof fetch;
@@ -92,6 +127,12 @@ function setup(options: {
       if (state.payout === 'unknown') return { status: 'unknown' };
       sent.push({ to, wei });
       return { status: 'sent', hash: TX };
+    },
+    mainnetBalanceWei: async address => {
+      mainnetReads.push(address);
+      if (env.MAINNET_RPC_URL === undefined) return null;
+      if (state.mainnetWei === 'throws') throw new Error(`rpc down for ${address}`);
+      return state.mainnetWei;
     },
   };
   const ens: EnsVerifier = {
@@ -115,7 +156,9 @@ function setup(options: {
     const headers = new Headers(init.headers);
     headers.set('CF-Connecting-IP', state.ip);
     if (jar.size) headers.set('Cookie', [...jar].map(([k, v]) => `${k}=${v}`).join('; '));
-    const response = await handle(new Request(`${SITE}${path}`, { ...init, headers }), env, deps);
+    const req = new Request(`${SITE}${path}`, { ...init, headers });
+    if (state.cf) Object.defineProperty(req, 'cf', { value: state.cf });
+    const response = await handle(req, env, deps);
     for (const value of response.headers.getSetCookie()) {
       const [pair] = value.split(';');
       const [name, ...rest] = pair.split('=');
@@ -150,7 +193,7 @@ function setup(options: {
     ).length;
 
   return {
-    env, raw, deps, logs, sent, resolved, jar, state, request, signIn, claim, postJson, xLookups,
+    env, raw, deps, logs, sent, resolved, siteverifyBodies, mainnetReads, jar, state, request, signIn, claim, postJson, xLookups,
     advance: (seconds: number) => (clock += seconds * 1000),
   };
 }
@@ -453,6 +496,117 @@ describe('an empty faucet', () => {
     expect(app.sent).toEqual([]);
     expect(app.raw.prepare('SELECT COUNT(*) AS n FROM claims').get()).toEqual({ n: 0 });
     expect(app.raw.prepare('SELECT COUNT(*) AS n FROM daily_marks').get()).toEqual({ n: 0 });
+  });
+});
+
+describe('who can claim', () => {
+  const BLOCKING = { BLOCKED_ASNS: '14061, 16509', BLOCK_TOR: 'true' };
+
+  it('turns away cloud hosts, VPN networks and Tor before any lookup', async () => {
+    const app = setup({ ensOwner: owner.address, env: BLOCKING });
+    await app.signIn('github');
+    app.state.cf = { asn: 14061, country: 'US' };
+    const start = await app.request('/api/auth/x/start');
+    expect(new URL(start.headers.get('Location')!).searchParams.get('auth')).toBe('network');
+    expect(app.xLookups()).toBe(0);
+    const challenge = await app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address });
+    expect(challenge.status).toBe(403);
+    // A session opened from another network can't be used from this one.
+    const claim = await app.claim(WALLET);
+    expect(claim.status).toBe(403);
+    expect(await claim.json()).toEqual({ error: 'network_blocked' });
+    app.state.cf = { asn: 7922, country: 'T1' };
+    expect((await app.claim(WALLET)).status).toBe(403);
+    // A home connection is fine. The network number is never stored or logged.
+    app.state.cf = { asn: 7922, country: 'US' };
+    expect((await app.claim(WALLET)).status).toBe(200);
+    expect(app.logs).toContain('network_blocked');
+    expect(JSON.stringify(app.raw.prepare('SELECT * FROM daily_marks').all())).not.toMatch(/7922|14061/);
+  });
+
+  it('refuses GitHub and X accounts younger than the minimum age', async () => {
+    const app = setup({ env: { MIN_ACCOUNT_AGE_DAYS: '30' } });
+    app.state.createdAt = new Date((1_800_000_000 - 29 * 86_400) * 1000).toISOString();
+    expect((await app.signIn('github')).searchParams.get('auth')).toBe('too-new');
+    expect(app.jar.has('__Host-cwf_session')).toBe(false);
+    // An account whose age X leaves out counts as too new.
+    app.state.createdAt = undefined;
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('too-new');
+    expect(app.logs).toContain('account_too_new');
+    app.state.createdAt = new Date((1_800_000_000 - 31 * 86_400) * 1000).toISOString();
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    // The age rides on the same X lookup: one billed read per sign-in.
+    expect(app.xLookups()).toBe(2);
+  });
+
+  it('pauses claims clearly while the human check is asked for but not set up', async () => {
+    const app = setup({ env: { REQUIRE_TURNSTILE: 'true' } });
+    const status = await (await app.request('/api/status')).json();
+    expect(status).toMatchObject({ humanCheck: 'missing', turnstileSiteKey: null });
+    await app.signIn('github');
+    const claim = await app.claim(WALLET);
+    expect(claim.status).toBe(503);
+    expect(await claim.json()).toEqual({ error: 'human_check_not_set_up' });
+    expect(app.logs).toContain('human_check_missing');
+    expect(app.sent).toEqual([]);
+  });
+
+  it('checks the Turnstile token with Cloudflare, for this site and the claim action', async () => {
+    const app = setup({
+      env: { REQUIRE_TURNSTILE: 'true', TURNSTILE_SITE_KEY: 'site-key', TURNSTILE_SECRET_KEY: 'turnstile-secret' },
+    });
+    const status = await (await app.request('/api/status')).json();
+    expect(status).toMatchObject({ humanCheck: 'on', turnstileSiteKey: 'site-key' });
+    await app.signIn('github');
+    const send = (token?: string) => app.postJson('/api/claim', { recipient: WALLET, turnstileToken: token });
+
+    expect(await (await send()).json()).toEqual({ error: 'human_check_failed' });
+    expect(await (await send('robot')).json()).toEqual({ error: 'human_check_failed' });
+    app.state.siteverify = { status: 200, hostname: 'evil.example', action: 'claim' };
+    expect((await send('human-token')).status).toBe(403);
+    app.state.siteverify = { status: 503, hostname: 'faucet.example.com', action: 'claim' };
+    const down = await send('human-token');
+    expect(down.status).toBe(502);
+    expect(await down.json()).toEqual({ error: 'human_check_unavailable' });
+    expect(app.resolved).toEqual([]);
+
+    app.state.siteverify = { status: 200, hostname: 'faucet.example.com', action: 'claim' };
+    expect((await send('human-token')).status).toBe(200);
+    // Only the secret and the token go to Cloudflare, not the visitor's IP.
+    const body = new URLSearchParams(app.siteverifyBodies.at(-1));
+    expect([...body.keys()].sort()).toEqual(['response', 'secret']);
+    expect(app.siteverifyBodies.join(' ')).not.toContain(IP);
+  });
+
+  it('pays only wallets that hold the minimum on mainnet, within the daily read budget', async () => {
+    const app = setup({ env: { MIN_MAINNET_BALANCE_ETH: '0.001' } });
+    await app.signIn('github');
+    app.state.mainnetWei = 10n ** 15n - 1n;
+    const poor = await app.claim(WALLET);
+    expect(poor.status).toBe(403);
+    expect(await poor.json()).toEqual({ error: 'wallet_needs_mainnet_eth', minMainnetEth: 0.001 });
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM daily_marks').get()).toEqual({ n: 0 });
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM claims').get()).toEqual({ n: 0 });
+
+    app.state.mainnetWei = 'throws';
+    const down = await app.claim(WALLET);
+    expect(down.status).toBe(502);
+    expect(await down.json()).toEqual({ error: 'wallet_check_unavailable' });
+    expect(app.logs).not.toContain(WALLET);
+
+    app.state.mainnetWei = 10n ** 15n;
+    expect((await app.claim(WALLET)).status).toBe(200);
+    expect(app.mainnetReads).toHaveLength(3);
+
+    const noBudget = setup({ env: { MIN_MAINNET_BALANCE_ETH: '0.001', ENS_DAILY_CHECKS: '0' } });
+    await noBudget.signIn('github');
+    expect(await (await noBudget.claim(WALLET)).json()).toEqual({ error: 'wallet_check_busy' });
+
+    const noMainnet = setup({ env: { MIN_MAINNET_BALANCE_ETH: '0.001', MAINNET_RPC_URL: undefined } });
+    await noMainnet.signIn('github');
+    const off = await noMainnet.claim(WALLET);
+    expect(off.status).toBe(503);
+    expect(noMainnet.sent).toEqual([]);
   });
 });
 

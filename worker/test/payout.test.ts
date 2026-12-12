@@ -151,5 +151,7 @@ describe('recipients', () => {
     } as Env);
     expect(await payout.resolve('whale.eth')).toBeNull();
     expect(await payout.resolve(TO.toLowerCase())).toBe(getAddress(TO));
+    // And no mainnet balance to read.
+    expect(await payout.mainnetBalanceWei(getAddress(TO))).toBeNull();
   });
 });

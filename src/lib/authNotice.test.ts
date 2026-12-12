@@ -47,6 +47,13 @@ describe('authNotice', () => {
     expect(authNotice('?auth=browser&provider=x')?.text).toBe('This browser already claimed in the last 24 hours.');
   });
 
+  it('turns away VPNs, Tor, cloud servers and new accounts', () => {
+    expect(authNotice('?auth=network&provider=x')?.text).toMatch(/VPNs, Tor and cloud servers/);
+    expect(authNotice('?auth=too-new&provider=github')?.text).toBe(
+      "That GitHub Pro account is less than 30 days old, so it can't claim yet."
+    );
+  });
+
   it('ignores pages with no sign-in status', () => {
     expect(authNotice('')).toBeNull();
     expect(authNotice('?utm_source=x')).toBeNull();

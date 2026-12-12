@@ -16,7 +16,7 @@ is sent.
      personal plans `micro`, `small`, `medium`, `large`; change with
      `GITHUB_PAID_PLANS`).
    - **X Premium.** OAuth 2.0 with PKCE and the `users.read tweet.read` scopes. The
-     worker reads `GET /2/users/me?user.fields=subscription_type,verified_type`
+     worker reads `GET /2/users/me?user.fields=subscription_type,verified_type,created_at`
      and accepts `subscription_type` Premium or PremiumPlus; Basic and None
      don't count. If X leaves `subscription_type` out, a `blue` `verified_type`
      counts (only Premium tiers get it); `business` and `government` don't.
@@ -27,6 +27,13 @@ is sent.
      is read from the ENSv2 ETH Registry (`findOwner`), falling back to the v1
      .eth registrar and Name Wrapper for names not yet migrated. Expired names
      have no owner.
+
+   Before any of these, a sign-in from a network in `BLOCKED_ASNS` or from Tor
+   (`BLOCK_TOR`) is refused (`/?auth=network`). After a GitHub or X account
+   passes, its `created_at` (from the same lookup, no extra call) must be at
+   least `MIN_ACCOUNT_AGE_DAYS` old (`/?auth=too-new`); the date isn't kept.
+   ENS names get no age check: no single mainnet read gives a name's
+   registration date (it needs event logs or an indexer).
 2. **Fingerprint.** The worker computes
    `HMAC-SHA256(FINGERPRINT_SECRET, "<provider>:<account id or ENS name>")`.
    If that fingerprint claimed in the last 24 hours, it says so and stops.
@@ -36,6 +43,14 @@ is sent.
    The worker:
    - refuses a browser that still holds a valid "already claimed" cookie
      (`browser_cooldown`, see below);
+   - refuses networks in `BLOCKED_ASNS` and Tor (`network_blocked`), read
+     from Cloudflare's `request.cf` for this request only;
+   - checks the Cloudflare Turnstile token (`turnstileToken` in the body)
+     with Turnstile's siteverify, sending only the secret and the token, not
+     the IP, and requiring the `claim` action and this site's hostname
+     (`human_check_failed`, `human_check_unavailable`). With
+     `REQUIRE_TURNSTILE="true"` and a key missing it refuses every claim
+     (`human_check_not_set_up`);
    - refuses while the faucet's last known balance is under one drop
      (`faucet_empty`);
    - resolves a `.eth` recipient on Ethereum mainnet (ENS names live there;
@@ -44,6 +59,10 @@ is sent.
      ENS check from the day's budget (`name_lookup_busy` when it's gone), and
      with no `MAINNET_RPC_URL` only `0x` addresses are accepted. The zero
      address is refused;
+   - reads the receiving wallet's mainnet balance, taking one ENS check from
+     the day's budget (`wallet_check_busy`), and refuses wallets holding less
+     than `MIN_MAINNET_BALANCE_ETH` (`wallet_needs_mainnet_eth`) or when the
+     read fails (`wallet_check_unavailable`). The balance isn't kept;
    - takes ENS's own daily share for an ENS session (below);
    - takes today's mark for the receiving wallet (`wallet_cooldown` if it was
      already paid today) and today's mark for the connection, the IPv4 address
@@ -185,7 +204,17 @@ last balance and when it was read. Nothing about a person or another wallet.
   `FINGERPRINT_SECRET` could test whether a given wallet or IPv4 address
   claimed today.
 - The "already claimed" cookie holds only its own expiry, signed, in the
-  person's browser.
+  person's browser. The page also keeps that expiry in localStorage
+  (`cwf_claimed_until`). Both are hints: clearing them only gets as far as
+  the account, wallet and connection checks.
+- The network number (ASN) and Tor flag Cloudflare attaches to a request are
+  read in memory and dropped. GitHub and X account creation dates are read
+  and dropped. The receiving wallet's mainnet balance is read through
+  `MAINNET_RPC_URL` (the RPC provider sees the address, as it does for the
+  payout) and dropped.
+- Turnstile runs in the person's browser and Cloudflare handles it under its
+  own privacy policy. The worker sends siteverify only the one-time token
+  and the secret, never the IP.
 - Logs carry fixed words only (`payout_failed`, `claim_cooldown` …), never
   ids, addresses or hashes. RPC errors aren't logged because they can quote
   the address.
@@ -211,7 +240,11 @@ name ties them together on-chain. The page suggests a different address.
 | Claims per account | fixed | 1 per rolling 24 hours |
 | Payouts per receiving wallet | fixed | 1 per UTC day |
 | Payouts per connection (IPv4 address or IPv6 /48) | fixed | 1 per UTC day |
-| Claims per browser | `__Host-cwf_claimed` cookie | 1 per 24 hours (a hint only) |
+| Claims per browser | `__Host-cwf_claimed` cookie and localStorage | 1 per 24 hours (a hint only) |
+| Mainnet balance of the receiving wallet | `MIN_MAINNET_BALANCE_ETH` and `SITE.minMainnetBalanceEth` | at least 0.001 ETH |
+| GitHub and X account age | `MIN_ACCOUNT_AGE_DAYS` and `SITE.minAccountAgeDays` | at least 30 days |
+| Networks refused | `BLOCKED_ASNS`, `BLOCK_TOR` | cloud hosts, VPN-heavy hosts, Tor |
+| Human check on claims | `REQUIRE_TURNSTILE`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | on; claims pause until the keys are set |
 | ETH per UTC day through ENS sign-in | `ENS_DAILY_CAP_ETH` and `SITE.ensDailyCapEth` | 25 (25 claims) |
 | Billed X lookups per UTC day | `X_DAILY_LOOKUPS` | 500 (about $5) |
 | ENS mainnet checks per UTC day | `ENS_DAILY_CHECKS` | 3000 (each runs up to 3 reads) |
@@ -251,6 +284,12 @@ Known gaps, fine for a start:
 - The per-minute limit counts per Cloudflare location and is meant as a
   backstop; a rate-limiting rule in the Cloudflare dashboard (see
   `docs/deploy.md`) is stricter.
+- The network list catches cloud servers and the big VPN hosts, not every
+  VPN or residential proxy. AS 8075 (Microsoft) also covers some office
+  networks; drop it from `BLOCKED_ASNS` if that bites. Cloudflare's Tor flag
+  depends on its own IP data.
+- The mainnet balance check uses the ENS check budget, so a busy ENS day
+  can also pause claims with `wallet_check_busy` until midnight UTC.
 - GitHub Education gives students and teachers Pro for free; the API can't
   tell them from paying accounts.
 - A 5-letter .eth name costs about $5 a year, less than GitHub Pro or X
@@ -300,7 +339,7 @@ For local work, put the same names in `.dev.vars` (git ignores it), set
 | `GET /api/auth/{github,x}/callback` | Checks the account, back to `/?auth=…#claim` |
 | `POST /api/auth/ens/challenge` | `{ name, address }` → `{ message }` to sign |
 | `POST /api/auth/ens/verify` | `{ signature }` → starts a claim session |
-| `POST /api/claim` | `{ recipient }` → `{ txHash, amountEth }` |
+| `POST /api/claim` | `{ recipient, turnstileToken }` → `{ txHash, amountEth }` |
 | `POST /api/sign-out` | Ends the claim session (same-site only) |
 
 POSTs must be JSON from the site's own origin.
@@ -309,11 +348,16 @@ Errors added for the limits: `rate_limited` and `ens_busy` (429, try later),
 `ens_daily_cap` (429, ENS's share is gone for today), `wallet_cooldown` and
 `ip_cooldown` (429, that wallet or connection was paid today),
 `browser_cooldown` (429, with `nextClaimAt`), `name_lookup_busy` (429, today's
-name lookups are used up), `faucet_empty` (503), `payout_unconfirmed`
+name lookups are used up), `network_blocked` (403), `human_check_failed`
+(403), `human_check_unavailable` (502), `human_check_not_set_up` (503),
+`wallet_needs_mainnet_eth` (403, with `minMainnetEth`), `wallet_check_busy`
+(429), `wallet_check_unavailable` (502/503), `faucet_empty` (503), `payout_unconfirmed`
 (502, the send may have gone out, so the claim is kept). A sign-in that hits a
 limit comes back as `/?auth=busy&provider=…` (wait a minute),
 `/?auth=limit&provider=…` (today's limit, for this visitor or everyone),
-`/?auth=empty&provider=…` (the faucet is out of ETH) or
+`/?auth=empty&provider=…` (the faucet is out of ETH),
+`/?auth=network&provider=…` (VPN, Tor or cloud network),
+`/?auth=too-new&provider=…` (account under `MIN_ACCOUNT_AGE_DAYS`) or
 `/?auth=browser&provider=…&next=…` (this browser claimed in the last 24
 hours).
 

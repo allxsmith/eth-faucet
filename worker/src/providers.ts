@@ -14,6 +14,15 @@ export function isOAuthProvider(value: string): value is OAuthProvider {
 export interface ProviderAccount {
   id: string;
   paid: boolean;
+  /** When the account was made, in Unix seconds, or null if the provider didn't say. */
+  createdAt: number | null;
+}
+
+/** An ISO date from a provider as Unix seconds, or null. */
+export function parseCreatedAt(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
 /**
@@ -171,9 +180,17 @@ async function fetchGithubAccount(
     },
   });
   if (!userResponse.ok) throw new ProviderError('GitHub user lookup', userResponse.status);
-  const user = (await userResponse.json()) as { id?: number; plan?: { name?: string } | null };
+  const user = (await userResponse.json()) as {
+    id?: number;
+    plan?: { name?: string } | null;
+    created_at?: string;
+  };
   if (typeof user.id !== 'number') throw new ProviderError('GitHub user lookup', 502);
-  return { id: String(user.id), paid: isPaidGithub(user, githubPaidPlans(env)) };
+  return {
+    id: String(user.id),
+    paid: isPaidGithub(user, githubPaidPlans(env)),
+    createdAt: parseCreatedAt(user.created_at),
+  };
 }
 
 async function fetchXAccount(
@@ -205,13 +222,14 @@ async function fetchXAccount(
   if (options.beforeBilledLookup && !(await options.beforeBilledLookup())) throw new LookupBudgetSpent();
 
   const userResponse = await fetchImpl(
-    'https://api.x.com/2/users/me?user.fields=subscription_type,verified_type',
+    // created_at rides on the same billed read; X bills per user, not per field.
+    'https://api.x.com/2/users/me?user.fields=subscription_type,verified_type,created_at',
     { headers: { Authorization: `Bearer ${token.access_token}` } }
   );
   if (!userResponse.ok) throw new ProviderError('X user lookup', userResponse.status);
   const body = (await userResponse.json()) as {
-    data?: { id?: string; subscription_type?: string; verified_type?: string };
+    data?: { id?: string; subscription_type?: string; verified_type?: string; created_at?: string };
   };
   if (!body.data?.id) throw new ProviderError('X user lookup', 502);
-  return { id: body.data.id, paid: isPremiumX(body.data) };
+  return { id: body.data.id, paid: isPremiumX(body.data), createdAt: parseCreatedAt(body.data.created_at) };
 }

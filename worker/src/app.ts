@@ -13,6 +13,13 @@ import {
   type OAuthProvider,
   type Provider,
 } from './providers';
+import {
+  accountTooNew,
+  fromBlockedNetwork,
+  minMainnetBalanceEth,
+  turnstileState,
+  verifyTurnstile,
+} from './guards';
 import { looksLikeRecipient } from './recipient';
 import { buildStats, readBalance, type ChainReader } from './stats';
 import { utcDay, type ClaimStore } from './store';
@@ -53,6 +60,13 @@ export type LogEvent =
   | 'ens_replay'
   | 'browser_cooldown'
   | 'give_back_failed'
+  | 'network_blocked'
+  | 'account_too_new'
+  | 'human_check_missing'
+  | 'human_check_failed'
+  | 'human_check_unavailable'
+  | 'wallet_check_failed'
+  | 'wallet_no_mainnet_eth'
   | 'stats_failed'
   | 'stats_balance_failed'
   | 'stats_payouts_failed'
@@ -268,6 +282,12 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       log('browser_cooldown');
       return backToSite(env, { auth: 'browser', provider: name, next: String(claimed.exp) });
     }
+    // Cloud hosts, VPN providers and Tor can't sign in, so they can't run up
+    // X lookups either.
+    if (fromBlockedNetwork(request, env)) {
+      log('network_blocked');
+      return backToSite(env, { auth: 'network', provider: name }, [cookie(OAUTH_COOKIE, '', 0)]);
+    }
     // No sign-in (and no billed X lookup) while the faucet can't pay a drop.
     if (await cantPay(env, deps, now, log)) {
       return backToSite(env, { auth: 'empty', provider: name }, [cookie(OAUTH_COOKIE, '', 0)]);
@@ -292,6 +312,10 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
         log('browser_cooldown');
         return json({ error: 'browser_cooldown', nextClaimAt: claimed.exp }, 429);
       }
+      if (fromBlockedNetwork(request, env)) {
+        log('network_blocked');
+        return json({ error: 'network_blocked' }, 403);
+      }
       if (await cantPay(env, deps, now, log)) return json({ error: 'faucet_empty' }, 503);
     }
     return ens[1] === 'challenge'
@@ -302,11 +326,15 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
   if (path === '/api/status' && request.method === 'GET') {
     const session = await readSession(request, env, now);
     const { dropEth, dailyCapEth } = limits(env);
+    const humanCheck = turnstileState(env);
     return json({
       providers: PROVIDERS.filter(provider => isConfigured(provider, env)),
       signedIn: session ? { provider: session.provider, expiresAt: session.exp } : null,
       dropEth,
       dailyCapEth,
+      // The Turnstile site key is public; the page needs it to show the widget.
+      humanCheck,
+      turnstileSiteKey: humanCheck === 'on' ? env.TURNSTILE_SITE_KEY : null,
     });
   }
 
@@ -661,6 +689,12 @@ async function finishSignIn(
     return backToSite(env, { auth: 'error', provider }, [clearOAuth]);
   }
   if (!account.paid) return backToSite(env, { auth: 'not-paid', provider }, [clearOAuth]);
+  // Fresh accounts made just for the faucet don't count. The date is read in
+  // memory and dropped, like the id.
+  if (accountTooNew(account.createdAt, env, now)) {
+    log('account_too_new');
+    return backToSite(env, { auth: 'too-new', provider }, [clearOAuth]);
+  }
 
   const fp = await accountFingerprint(env.FINGERPRINT_SECRET, provider, account.id);
   const last = await deps.store.lastClaim(fp, now, WINDOW_SECONDS);
@@ -697,6 +731,10 @@ async function claim(
     log('browser_cooldown');
     return json({ error: 'browser_cooldown', nextClaimAt: claimed.exp }, 429);
   }
+  if (fromBlockedNetwork(request, env)) {
+    log('network_blocked');
+    return json({ error: 'network_blocked' }, 403);
+  }
 
   // A session cookie stays valid until it expires, so check the cooldown
   // before spending an RPC call on resolving the recipient.
@@ -709,9 +747,29 @@ async function claim(
   // Nothing more (no lookups, no marks) while the faucet can't pay a drop.
   if (await cantPay(env, deps, now, log)) return json({ error: 'faucet_empty' }, 503);
 
-  const body = (await request.json().catch(() => null)) as { recipient?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { recipient?: unknown; turnstileToken?: unknown } | null;
   if (!body || !looksLikeRecipient(body.recipient)) return json({ error: 'bad_recipient' }, 400);
   const recipient = body.recipient.trim();
+
+  // The Turnstile human check, before anything that costs an RPC read.
+  const humanCheck = turnstileState(env);
+  if (humanCheck === 'missing') {
+    log('human_check_missing');
+    return json({ error: 'human_check_not_set_up' }, 503);
+  }
+  if (humanCheck === 'on') {
+    const token = body.turnstileToken;
+    const verdict =
+      typeof token === 'string' && token.length > 0 && token.length <= 2048
+        ? await verifyTurnstile(token, env, deps.fetch ?? fetch)
+        : 'failed';
+    if (verdict !== 'ok') {
+      log(verdict === 'failed' ? 'human_check_failed' : 'human_check_unavailable');
+      return verdict === 'failed'
+        ? json({ error: 'human_check_failed' }, 403)
+        : json({ error: 'human_check_unavailable' }, 502);
+    }
+  }
 
   // An ENS name is read on mainnet, so it takes from the same daily budget
   // (and the visitor's share of it) as the ENS sign-in checks.
@@ -733,6 +791,34 @@ async function claim(
   if (!to || isAddressEqual(to, zeroAddress)) {
     log('resolve_failed');
     return json({ error: 'bad_recipient' }, 400);
+  }
+
+  // The receiving wallet must already hold a little real ETH on mainnet, so
+  // a farm of fresh wallets costs money. One mainnet read, from the same
+  // daily budget as the ENS checks. The balance is compared and dropped.
+  const minMainnetEth = minMainnetBalanceEth(env);
+  if (minMainnetEth > 0) {
+    if (!isConfigured('ens', env)) {
+      log('wallet_check_failed');
+      return json({ error: 'wallet_check_unavailable' }, 503);
+    }
+    if (!(await takeBudget('ens_checks', request, env, deps, now, log))) {
+      return json({ error: 'wallet_check_busy' }, 429);
+    }
+    let balance: bigint | null;
+    try {
+      balance = await deps.payout.mainnetBalanceWei(to);
+    } catch {
+      balance = null;
+    }
+    if (balance === null) {
+      log('wallet_check_failed');
+      return json({ error: 'wallet_check_unavailable' }, 502);
+    }
+    if (balance < ethToWei(minMainnetEth)) {
+      log('wallet_no_mainnet_eth');
+      return json({ error: 'wallet_needs_mainnet_eth', minMainnetEth }, 403);
+    }
   }
 
   const payTo: Address = to;

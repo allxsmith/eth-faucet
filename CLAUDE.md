@@ -172,7 +172,18 @@ every backend change against this list.
   under one drop.
 - The session cookie is cleared after a claim and the signed
   `__Host-cwf_claimed` cookie (expiry only) is set for 24 hours; keep it that
-  way. That cookie is a hint, never the only check.
+  way. That cookie and the page's `cwf_claimed_until` localStorage stamp are
+  hints, never the only check.
+- Who can claim: networks in `BLOCKED_ASNS` and Tor (`BLOCK_TOR`) are refused
+  at sign-in and claim; GitHub and X accounts younger than
+  `MIN_ACCOUNT_AGE_DAYS` are refused, using `created_at` from the lookup that
+  already runs (never add a second billed X call for it); the receiving
+  wallet must hold `MIN_MAINNET_BALANCE_ETH` on mainnet, read once and taken
+  from the ENS checks budget, before any mark is taken; and with
+  `REQUIRE_TURNSTILE="true"` every claim needs a Turnstile token verified
+  server-side (action `claim`, this site's hostname), and refuses every claim
+  when a key is missing. Never send the visitor's IP to siteverify, and never
+  keep the ASN, the creation date or the balance.
 - Drop size and caps come from `DROP_ETH`, `DAILY_CAP_ETH` and
   `ENS_DAILY_CAP_ETH` in `wrangler.toml`; keep `src/config.ts` in step.
 - Known gaps, don't make them worse: one person with GitHub, X and a .eth name

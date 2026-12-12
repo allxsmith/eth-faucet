@@ -81,4 +81,33 @@ export interface Env {
    * name and to check signatures. Leave unset to hide ENS sign-in.
    */
   MAINNET_RPC_URL?: string;
+
+  /**
+   * "true" to ask for a Cloudflare Turnstile human check on every claim. With
+   * it on and TURNSTILE_SITE_KEY or TURNSTILE_SECRET_KEY unset, claims are
+   * refused with `human_check_unavailable` until both are set. Default off.
+   */
+  REQUIRE_TURNSTILE?: string;
+  /** Turnstile widget's site key (public; the page reads it from /api/status). */
+  TURNSTILE_SITE_KEY?: string;
+  /** Secret: Turnstile widget's secret key, for siteverify. */
+  TURNSTILE_SECRET_KEY?: string;
+  /**
+   * ETH the receiving wallet must already hold on Ethereum mainnet, so a farm
+   * of fresh wallets costs real money. "0" or unset turns the check off.
+   */
+  MIN_MAINNET_BALANCE_ETH?: string;
+  /**
+   * Days a GitHub or X account must have existed before it can claim. "0" or
+   * unset turns the check off. ENS names have no account age to read.
+   */
+  MIN_ACCOUNT_AGE_DAYS?: string;
+  /**
+   * Comma list of network (AS) numbers whose visitors can't sign in or claim:
+   * cloud hosts and VPN providers. Read from Cloudflare's request.cf.asn in
+   * memory only. Unset means none.
+   */
+  BLOCKED_ASNS?: string;
+  /** "true" to refuse Tor exit nodes (Cloudflare reports their country as T1). */
+  BLOCK_TOR?: string;
 }

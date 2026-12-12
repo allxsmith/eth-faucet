@@ -20,6 +20,11 @@ export interface FaucetStatus {
   providers: Provider[];
   /** Set while a short claim session is open. */
   signedIn: { provider: Provider } | null;
+  /**
+   * The Cloudflare Turnstile site key when claims need a human check, so the
+   * card can show the widget. Null or missing when they don't.
+   */
+  turnstileSiteKey?: string | null;
 }
 
 /** One payout from the faucet wallet, as the chain shows it. */
@@ -56,10 +61,13 @@ export interface FaucetStats {
 /** An error with a short code from the server and a sentence for people. */
 export class FaucetError extends Error {
   readonly code: string;
-  constructor(code: string, message: string) {
+  /** For cooldowns: when the next claim is allowed, in Unix seconds. */
+  readonly nextClaimAt?: number;
+  constructor(code: string, message: string, nextClaimAt?: number) {
     super(message);
     this.name = 'FaucetError';
     this.code = code;
+    this.nextClaimAt = nextClaimAt;
   }
 }
 
@@ -73,7 +81,8 @@ export interface FaucetClient {
   /** ENS: asks the browser wallet to sign, proving it owns `name`. */
   signInWithEns(name: string): Promise<void>;
   signOut(): Promise<void>;
-  claim(recipient: string): Promise<ClaimResult>;
+  /** `turnstileToken` is the widget's answer when the status asked for a human check. */
+  claim(recipient: string, turnstileToken?: string): Promise<ClaimResult>;
   /** The faucet's live numbers: balance, what's left today, charts, recent payouts. */
   stats(): Promise<FaucetStats>;
 }
@@ -88,6 +97,15 @@ const ERROR_TEXT: Record<string, string> = {
   ip_cooldown:
     'Someone on your internet connection already claimed today. Each connection gets one payout per day (UTC), so people on a shared network (an office, a campus, some mobile carriers) share it.',
   browser_cooldown: 'This browser already claimed in the last 24 hours.',
+  network_blocked:
+    "Claims from VPNs, Tor and cloud servers aren't accepted. Please try again from your home or mobile connection.",
+  human_check_failed: "The human check didn't pass. Please complete it again and retry.",
+  human_check_unavailable: "The human check couldn't be confirmed just now. Please try again.",
+  human_check_not_set_up: "Claims are paused while the faucet's human check is being set up. Please check back soon.",
+  wallet_needs_mainnet_eth:
+    "To claim, the receiving wallet needs a little ETH on Ethereum mainnet. It isn't spent; it just shows the wallet is real.",
+  wallet_check_unavailable: "The wallet's mainnet balance couldn't be checked just now. Please try again.",
+  wallet_check_busy: "Today's wallet checks are used up. Please try again tomorrow (UTC).",
   name_lookup_busy: 'ENS name lookups have reached their limit for today. Please paste the 0x address instead.',
   payout_failed: "The faucet couldn't send just now, and your claim wasn't used. Please try again.",
   payout_unconfirmed:
@@ -106,7 +124,7 @@ const ERROR_TEXT: Record<string, string> = {
 };
 
 /** The FaucetError the page shows for a server error code. */
-export function errorFor(code: string, extra?: { nextClaimAt?: number }): FaucetError {
+export function errorFor(code: string, extra?: { nextClaimAt?: number; minMainnetEth?: number }): FaucetError {
   let text = ERROR_TEXT[code] ?? 'Something went wrong. Please try again.';
   if (code === 'cooldown' && extra?.nextClaimAt) {
     text = `This account already claimed. It can claim again after ${new Date(
@@ -118,7 +136,10 @@ export function errorFor(code: string, extra?: { nextClaimAt?: number }): Faucet
       extra.nextClaimAt * 1000
     ).toLocaleString()}.`;
   }
-  return new FaucetError(code, text);
+  if (code === 'wallet_needs_mainnet_eth' && extra?.minMainnetEth) {
+    text = `To claim, the receiving wallet needs at least ${extra.minMainnetEth} ETH on Ethereum mainnet. It isn't spent; it just shows the wallet is real.`;
+  }
+  return new FaucetError(code, text, extra?.nextClaimAt);
 }
 
 function fakeTxHash(): string {
@@ -178,7 +199,11 @@ export function createHttpFaucet(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const data = (await response.json().catch(() => ({}))) as T & { error?: string; nextClaimAt?: number };
+    const data = (await response.json().catch(() => ({}))) as T & {
+      error?: string;
+      nextClaimAt?: number;
+      minMainnetEth?: number;
+    };
     if (!response.ok) throw errorFor(data.error ?? 'unknown', data);
     return data;
   }
@@ -188,7 +213,11 @@ export function createHttpFaucet(
     async status() {
       const response = await fetch(`${root}/status`, { credentials: 'same-origin' });
       const data = (await response.json()) as FaucetStatus;
-      return { providers: data.providers ?? [], signedIn: data.signedIn ?? null };
+      return {
+        providers: data.providers ?? [],
+        signedIn: data.signedIn ?? null,
+        turnstileSiteKey: data.turnstileSiteKey ?? null,
+      };
     },
     async startSignIn(provider) {
       window.location.assign(`${root}/auth/${provider}/start`);
@@ -207,7 +236,7 @@ export function createHttpFaucet(
     async signOut() {
       await post('/sign-out', {});
     },
-    claim: recipient => post<ClaimResult>('/claim', { recipient }),
+    claim: (recipient, turnstileToken) => post<ClaimResult>('/claim', { recipient, turnstileToken }),
     async stats() {
       // Skip the browser's copy, so a refresh after a claim shows it.
       const response = await fetch(`${root}/stats`, { cache: 'no-store' });

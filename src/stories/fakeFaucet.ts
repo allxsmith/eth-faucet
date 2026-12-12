@@ -78,7 +78,10 @@ export type ClaimOutcome =
   | 'wallet_cooldown'
   | 'ip_cooldown'
   | 'browser_cooldown'
-  | 'name_lookup_busy';
+  | 'name_lookup_busy'
+  | 'network_blocked'
+  | 'human_check_not_set_up'
+  | 'wallet_needs_mainnet_eth';
 
 /** What the fake server does for an ENS sign-in. */
 export type EnsOutcome =
@@ -152,6 +155,9 @@ export function fakeFaucet({
       if (!signedIn || claim === 'not_signed_in') throw errorFor('not_signed_in');
       if (claim === 'cooldown' || claim === 'browser_cooldown') {
         throw errorFor(claim, { nextClaimAt: STORY_NEXT_CLAIM_AT });
+      }
+      if (claim === 'wallet_needs_mainnet_eth') {
+        throw errorFor(claim, { minMainnetEth: SITE.minMainnetBalanceEth });
       }
       if (claim !== 'success') throw errorFor(claim);
       // The worker clears the claim session after a payout.

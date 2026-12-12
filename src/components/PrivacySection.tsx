@@ -65,9 +65,9 @@ export function PrivacySection() {
                 </li>
                 <li>
                   In your own browser, for {SITE.cooldownHours} hours after a
-                  claim, a signed cookie that says only when that time runs
-                  out, so the same browser can't claim again straight away. It
-                  holds no account, wallet or IP.
+                  claim, a signed cookie and a localStorage entry that say only
+                  when that time runs out, so the same browser can't claim
+                  again straight away. They hold no account, wallet or IP.
                 </li>
                 <li>The IP address itself isn't kept.</li>
               </ul>
@@ -107,6 +107,30 @@ export function PrivacySection() {
                 <li>
                   ENS: that the wallet you sign with owns the .eth name on
                   Ethereum mainnet. Signing is free and sends nothing.
+                </li>
+                <li>
+                  GitHub and X: when the account was made, from the same
+                  lookup. Accounts younger than {SITE.minAccountAgeDays} days
+                  can't claim. The date isn't kept.
+                </li>
+                <li>
+                  The wallet you claim to: that it holds at least{' '}
+                  {SITE.minMainnetBalanceEth} ETH on Ethereum mainnet, read
+                  through our RPC provider (Infura), which sees the address as it
+                  does for the payout. Nothing is spent, and the balance isn't
+                  kept.
+                </li>
+                <li>
+                  Your network: Cloudflare tells our server which network your
+                  connection belongs to, and whether it's a Tor exit. Claims from
+                  cloud servers, some VPN providers and Tor are refused. This is
+                  read and dropped, never kept.
+                </li>
+                <li>
+                  A human check from Cloudflare Turnstile on the claim button.
+                  Cloudflare runs it in your browser under its own privacy
+                  policy; we send Cloudflare only the check's one-time answer,
+                  not your IP.
                 </li>
               </ul>
             </Content>

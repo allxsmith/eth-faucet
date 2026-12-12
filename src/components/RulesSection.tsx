@@ -39,6 +39,18 @@ export function RulesSection() {
                 value="GitHub Pro accounts, X Premium accounts, and owners of a .eth name (not subnames)"
               />
               <DescriptionList.Item
+                label="Account age"
+                value={`GitHub and X accounts must be at least ${SITE.minAccountAgeDays} days old`}
+              />
+              <DescriptionList.Item
+                label="Wallet"
+                value={`The wallet you claim to must hold at least ${SITE.minMainnetBalanceEth} ETH on Ethereum mainnet`}
+              />
+              <DescriptionList.Item
+                label="Connection"
+                value="No claims from VPNs, Tor or cloud servers, and a quick human check before each claim"
+              />
+              <DescriptionList.Item
                 label="Daily cap"
                 value={`${SITE.dailyCapEth} ETH for everyone together`}
               />

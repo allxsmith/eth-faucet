@@ -44,6 +44,11 @@ export interface Payout {
   resolve(recipient: string): Promise<`0x${string}` | null>;
   /** Sends `wei` to `to` and says what it knows about the result. */
   send(to: `0x${string}`, wei: bigint): Promise<SendResult>;
+  /**
+   * The address's balance on Ethereum mainnet, in wei, or null when mainnet
+   * isn't set up. Throws when the read fails.
+   */
+  mainnetBalanceWei(address: `0x${string}`): Promise<bigint | null>;
 }
 
 export function ethToWei(eth: string | number): bigint {
@@ -218,5 +223,8 @@ export function createViemPayout(
       return address ? getAddress(address) : null;
     },
     send: (to, wei) => sendSafely(chain, to, wei),
+    async mainnetBalanceWei(address) {
+      return names ? names.getBalance({ address }) : null;
+    },
   };
 }
