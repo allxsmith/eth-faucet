@@ -1,0 +1,119 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, screen, within } from 'storybook/test';
+import App from './App';
+import { PITCH_STORAGE_KEY } from './lib/pitch';
+import { useFakeFaucet, returnedFromSignIn, type FakeFaucetOptions } from './stories/fakeFaucet';
+import { submitClaim } from './stories/play';
+
+/** The whole page, with a fake faucet made fresh for each story. */
+function FaucetPage({ faucet }: { faucet: FakeFaucetOptions }) {
+  return <App client={useFakeFaucet(faucet)} />;
+}
+
+/** Whether this browser has already seen the "built with bestax" pop-up. */
+function pitchSeen(seen: boolean) {
+  return () => {
+    if (seen) localStorage.setItem(PITCH_STORAGE_KEY, '1');
+    else localStorage.removeItem(PITCH_STORAGE_KEY);
+    return () => localStorage.removeItem(PITCH_STORAGE_KEY);
+  };
+}
+
+const meta = {
+  title: 'Pages/Faucet',
+  component: FaucetPage,
+  args: { faucet: {} },
+  // App brings its own theme, so the preview's wrapper steps aside. Keying
+  // on the toolbar's theme remounts the page when it changes.
+  parameters: { fullPage: true },
+  render: (args, { globals }) => <FaucetPage key={String(globals.theme)} {...args} />,
+  beforeEach: pitchSeen(false),
+} satisfies Meta<typeof FaucetPage>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+// The page as people first see it
+
+export const SignedOut: Story = {};
+
+export const SignedOutLight: Story = { globals: { theme: 'light' } };
+
+/** With no backend set up the page runs in demo mode and sends no ETH. */
+export const DemoMode: Story = { args: { faucet: { isDemo: true, delayMs: 800 } } };
+
+export const Mobile: Story = { globals: { viewport: { value: 'iphonex', isRotated: false } } };
+
+// Signed in
+
+export const SignedInWithGitHub: Story = { args: { faucet: { signedIn: 'github' } } };
+
+export const SignedInWithX: Story = { args: { faucet: { signedIn: 'x' } } };
+
+export const SignedInWithEns: Story = { args: { faucet: { signedIn: 'ens' } } };
+
+/** Back from GitHub with a paid plan: the card says so and asks for an address. */
+export const ReturnedFromGitHub: Story = {
+  args: { faucet: { signedIn: 'github' } },
+  ...returnedFromSignIn({ auth: 'ok', provider: 'github' }),
+};
+
+// Claims
+
+export const Sending: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'pending' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('progressbar')).toBeInTheDocument();
+  },
+};
+
+/** A browser's first claim ends with the "built with bestax" pop-up. */
+export const FirstClaim: Story = {
+  args: { faucet: { signedIn: 'github' } },
+  play: async ({ canvasElement }) => {
+    await submitClaim(within(canvasElement));
+    // The pop-up may sit outside the story's own element.
+    await expect(await screen.findByText(/is on its way/i)).toBeInTheDocument();
+    await expect(screen.getByRole('link', { name: /star it on github/i })).toBeInTheDocument();
+  },
+};
+
+/** Later claims get a quieter note under the card instead. */
+export const LaterClaim: Story = {
+  args: { faucet: { signedIn: 'x' } },
+  beforeEach: pitchSeen(true),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByText(/is on its way/i)).toBeInTheDocument();
+  },
+};
+
+export const AlreadyClaimedToday: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'cooldown' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/already claimed/i);
+  },
+};
+
+export const DailyCapReached: Story = {
+  args: { faucet: { signedIn: 'ens', claim: 'daily_cap' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/daily limit/i);
+  },
+};
+
+export const PayoutFailed: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'payout_failed' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/couldn.t send/i);
+  },
+};

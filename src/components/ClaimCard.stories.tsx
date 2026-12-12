@@ -1,36 +1,208 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { createDemoFaucet, FaucetError, type FaucetClient } from '../api/faucet';
+import { expect, fn, waitFor, within } from 'storybook/test';
+import type { ClaimResult } from '../api/faucet';
+import {
+  STORY_NEXT_CLAIM_AT,
+  useFakeFaucet,
+  returnedFromSignIn,
+  type FakeFaucetOptions,
+} from '../stories/fakeFaucet';
+import { signInWithEns, submitClaim } from '../stories/play';
 import { ClaimCard } from './ClaimCard';
 
-/** A demo client that starts signed in, so the address step shows. */
-function signedInClient(): FaucetClient {
-  const demo = createDemoFaucet(800);
-  void demo.startSignIn('github');
-  return demo;
+interface ClaimCardStoryProps {
+  /** How the fake faucet behind the card answers. */
+  faucet: FakeFaucetOptions;
+  onClaimed: (result: ClaimResult) => void;
 }
 
-/** A client whose claim always hits the daily cap, to show the error state. */
-function cappedClient(): FaucetClient {
-  const demo = signedInClient();
-  return {
-    ...demo,
-    claim: async () => {
-      throw new FaucetError('daily_cap', 'The faucet has sent its daily limit. Please try again later.');
-    },
-  };
+/** The claim card with a fake faucet made fresh for each story. */
+function ClaimCardStory({ faucet, onClaimed }: ClaimCardStoryProps) {
+  return <ClaimCard client={useFakeFaucet(faucet)} onClaimed={onClaimed} />;
 }
 
 const meta = {
   title: 'Faucet/ClaimCard',
-  component: ClaimCard,
-  args: { onClaimed: () => {} },
-} satisfies Meta<typeof ClaimCard>;
+  component: ClaimCardStory,
+  args: { faucet: {}, onClaimed: fn() },
+  decorators: [
+    Story => (
+      <div style={{ maxWidth: 480 }}>
+        <Story />
+      </div>
+    ),
+  ],
+} satisfies Meta<typeof ClaimCardStory>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const SignedOut: Story = { args: { client: createDemoFaucet() } };
+// Signed out and loading
 
-export const SignedIn: Story = { args: { client: signedInClient() } };
+/** Before anyone signs in: pick GitHub Pro, paid X or a .eth name. */
+export const SignedOut: Story = {};
 
-export const DailyCapReached: Story = { args: { client: cappedClient() } };
+/** The page with no backend set up: sign-in is pretend and no ETH is sent. */
+export const DemoMode: Story = { args: { faucet: { isDemo: true, delayMs: 800 } } };
+
+/** The status call hasn't answered yet, so no sign-in buttons show. */
+export const StatusLoading: Story = { args: { faucet: { statusPending: true } } };
+
+/** X stays hidden until its keys are set on the worker. */
+export const WithoutX: Story = { args: { faucet: { providers: ['github', 'ens'] } } };
+
+// Signed in
+
+export const SignedInWithGitHub: Story = { args: { faucet: { signedIn: 'github' } } };
+
+export const SignedInWithX: Story = { args: { faucet: { signedIn: 'x' } } };
+
+/** ENS sign-in adds a tip to send somewhere other than the name's wallet. */
+export const SignedInWithEns: Story = { args: { faucet: { signedIn: 'ens' } } };
+
+// Back from GitHub or X (the worker puts ?auth=… on the address)
+
+export const ReturnedVerified: Story = {
+  args: { faucet: { signedIn: 'github' } },
+  ...returnedFromSignIn({ auth: 'ok', provider: 'github' }),
+};
+
+export const ReturnedNotPaidGitHub: Story = {
+  ...returnedFromSignIn({ auth: 'not-paid', provider: 'github' }),
+};
+
+export const ReturnedNotPaidX: Story = {
+  ...returnedFromSignIn({ auth: 'not-paid', provider: 'x' }),
+};
+
+/** The account claimed in the last 24 hours, so sign-in stops there. */
+export const ReturnedAlreadyClaimed: Story = {
+  ...returnedFromSignIn({ auth: 'cooldown', provider: 'github', next: String(STORY_NEXT_CLAIM_AT) }),
+};
+
+export const ReturnedSignInError: Story = {
+  ...returnedFromSignIn({ auth: 'error', provider: 'x' }),
+};
+
+// ENS sign-in
+
+/** The wallet is asking the person to sign. */
+export const EnsWaitingForWallet: Story = {
+  args: { faucet: { ens: 'pending' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await signInWithEns(canvas, 'whale.eth');
+    await expect(canvas.getByRole('button', { name: /sign with my wallet/i })).toBeDisabled();
+  },
+};
+
+export const EnsSignedIn: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await signInWithEns(canvas, 'whale.eth');
+    await expect(await canvas.findByText(/verified with ens name/i)).toBeInTheDocument();
+  },
+};
+
+/** Subnames are free to make, so they don't count. */
+export const EnsSubnameRefused: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await signInWithEns(canvas, 'pod.whale.eth');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/subnames/i);
+  },
+};
+
+export const EnsNotOwner: Story = {
+  args: { faucet: { ens: 'ens_not_owner' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await signInWithEns(canvas, 'whale.eth');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/does not own/i);
+  },
+};
+
+export const EnsNoWallet: Story = {
+  args: { faucet: { ens: 'no_wallet' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await signInWithEns(canvas, 'whale.eth');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/browser wallet/i);
+  },
+};
+
+// Claiming
+
+export const InvalidAddress: Story = {
+  args: { faucet: { signedIn: 'github' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas, '0x1234');
+    await expect(await canvas.findByText(/40 hex characters/i)).toBeInTheDocument();
+  },
+};
+
+/** The claim is on its way: progress bar and a spinning button. */
+export const Sending: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'pending' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('progressbar')).toBeInTheDocument();
+  },
+};
+
+/** The payout went out. The page then shows the bestax pop-up or a note. */
+export const ClaimSent: Story = {
+  args: { faucet: { signedIn: 'github' } },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await waitFor(() => expect(args.onClaimed).toHaveBeenCalled());
+  },
+};
+
+export const AlreadyClaimedToday: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'cooldown' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/already claimed/i);
+  },
+};
+
+export const DailyCapReached: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'daily_cap' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/daily limit/i);
+  },
+};
+
+export const PayoutFailed: Story = {
+  args: { faucet: { signedIn: 'x', claim: 'payout_failed' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/couldn.t send/i);
+  },
+};
+
+export const RecipientNotFound: Story = {
+  args: { faucet: { signedIn: 'ens', claim: 'bad_recipient' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas, 'nobody-here.eth');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/didn.t resolve/i);
+  },
+};
+
+export const SessionExpired: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'not_signed_in' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/sign in again/i);
+  },
+};

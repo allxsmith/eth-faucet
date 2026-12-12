@@ -11,3 +11,5 @@ type Story = StoryObj<typeof meta>;
 
 /** Placeholder numbers from src/data/placeholder.ts until the backend serves real ones. */
 export const Placeholder: Story = {};
+
+export const Mobile: Story = { globals: { viewport: { value: 'iphonex', isRotated: false } } };

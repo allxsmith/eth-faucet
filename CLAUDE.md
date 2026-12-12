@@ -13,8 +13,8 @@ backend.
 
 - `src/`: Vite + React 19 + TypeScript site, built with `@allxsmith/bestax-bulma`
   and `@allxsmith/bestax-charts`. `src/api/faucet.ts` is the only code that
-  talks to the backend; `createDemoFaucet()` is the stand-in for demo mode and
-  stories.
+  talks to the backend; `createDemoFaucet()` is the stand-in for demo mode;
+  stories use the fake in `src/stories/fakeFaucet.ts`.
 - `worker/`: Cloudflare Worker that serves `dist/` and `/api/*`: GitHub and X
   OAuth, ENS (Sign-In with Ethereum) sign-in, the once-a-day check in D1, and
   the payout with viem. Hourly cron purges old claim rows.
@@ -66,17 +66,20 @@ CI runs the same steps on every PR. Never merge red.
 
 ### Storybook
 
-- Every UI component in `src/components/` gets a `Component.stories.tsx`
-  next to it. Stories exist so far for ClaimCard, SignInPanel,
-  ClaimNotification, BuiltWithModal and StatsSection; add one for any other
-  component the first time you touch it, and for every new component.
+- Every UI component in `src/components/` has a `Component.stories.tsx`
+  next to it, and `src/App.stories.tsx` shows the full page. Every new
+  component gets one too.
+- Stories are published to https://allxsmith.github.io/eth-faucet/ on every
+  push to `main` (`.github/workflows/storybook-pages.yml`).
 - Add or update a story whenever you change how a component looks or add a
   state (loading, error, empty, signed in, etc.).
-- Stories use `createDemoFaucet()` or a small fake `FaucetClient`, never the
-  real backend.
+- Stories use the fake faucet in `src/stories/fakeFaucet.ts`
+  (`useFakeFaucet()`, one client per story), never the real backend. Show
+  states that need clicks (errors, sending, after a claim) with a `play`
+  function; `src/stories/play.ts` has the common steps.
 - Check both color modes with the Theme toolbar button (dark is the default).
-- `src/stories.test.tsx` renders every story in CI, so a broken story fails
-  the build.
+- `src/stories.test.tsx` renders every story and runs its `play` function
+  in CI, so a broken story fails the build.
 
 ### Pull requests
 
