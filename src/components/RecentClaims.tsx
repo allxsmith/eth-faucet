@@ -59,8 +59,13 @@ const columns: DataTableColumn<ClaimRow>[] = [
   },
 ];
 
+interface RecentClaimsProps {
+  /** The rows to show. Placeholder rows until the backend serves real ones. */
+  claims?: ClaimRow[];
+}
+
 /** Section 6: the last 20 payouts. Placeholder rows for now. */
-export function RecentClaims() {
+export function RecentClaims({ claims = recentClaims }: RecentClaimsProps) {
   return (
     <Section id="claims">
       <Container>
@@ -70,7 +75,7 @@ export function RecentClaims() {
         <DataTable<ClaimRow>
           caption="The last 20 payouts"
           columns={columns}
-          data={recentClaims}
+          data={claims}
           isStriped
           isHoverable
           isFullwidth

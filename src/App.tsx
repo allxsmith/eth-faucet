@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ConfigProvider, Theme } from '@allxsmith/bestax-bulma';
 import { faucet as defaultFaucet, type ClaimResult, type FaucetClient } from './api/faucet';
 import { ActivitySection } from './components/ActivitySection';
 import { BuiltWithBand } from './components/BuiltWithBand';
@@ -13,6 +12,7 @@ import { RecentClaims } from './components/RecentClaims';
 import { RulesSection } from './components/RulesSection';
 import { SiteFooter } from './components/SiteFooter';
 import { SiteNavbar } from './components/SiteNavbar';
+import { SiteTheme } from './components/SiteTheme';
 import { StatsSection } from './components/StatsSection';
 import { hasSeenPitch, markPitchSeen } from './lib/pitch';
 import { initialColorMode, saveColorMode, type ColorMode } from './lib/theme';
@@ -49,40 +49,27 @@ export default function App({ client = defaultFaucet }: AppProps) {
   const close = () => setAfterClaim({ kind: 'none' });
 
   return (
-    <ConfigProvider iconLibrary="fa">
-      <Theme
-        isRoot
-        colorMode={mode}
-        primaryH="176"
-        primaryS="70%"
-        primaryL="45%"
-        linkH="226"
-        linkS="88%"
-        linkL="66%"
-        schemeH="228"
-        schemeS="38%"
-      >
-        <SiteNavbar dark={mode === 'dark'} onDarkChange={setDark} />
-        <main>
-          <HeroSection>
-            <ClaimCard client={client} onClaimed={handleClaimed} />
-            {afterClaim.kind === 'notification' && (
-              <ClaimNotification claim={afterClaim.claim} onClose={close} />
-            )}
-          </HeroSection>
-          <StatsSection />
-          <ActivitySection />
-          <RecentClaims />
-          <RulesSection />
-          <FaqSection />
-          <PrivacySection />
-          <BuiltWithBand />
-        </main>
-        <SiteFooter />
-        {afterClaim.kind === 'modal' && (
-          <BuiltWithModal claim={afterClaim.claim} onClose={close} />
-        )}
-      </Theme>
-    </ConfigProvider>
+    <SiteTheme mode={mode}>
+      <SiteNavbar dark={mode === 'dark'} onDarkChange={setDark} />
+      <main>
+        <HeroSection>
+          <ClaimCard client={client} onClaimed={handleClaimed} />
+          {afterClaim.kind === 'notification' && (
+            <ClaimNotification claim={afterClaim.claim} onClose={close} />
+          )}
+        </HeroSection>
+        <StatsSection />
+        <ActivitySection />
+        <RecentClaims />
+        <RulesSection />
+        <FaqSection />
+        <PrivacySection />
+        <BuiltWithBand />
+      </main>
+      <SiteFooter />
+      {afterClaim.kind === 'modal' && (
+        <BuiltWithModal claim={afterClaim.claim} onClose={close} />
+      )}
+    </SiteTheme>
   );
 }

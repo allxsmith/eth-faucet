@@ -1,18 +1,34 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { createDemoFaucet } from '../api/faucet';
+import { expect, fn, userEvent, within } from 'storybook/test';
+import type { Provider } from '../api/faucet';
+import { useFakeFaucet, type FakeFaucetOptions } from '../stories/fakeFaucet';
 import { SignInPanel } from './SignInPanel';
+
+interface SignInPanelStoryProps {
+  /** How the fake faucet behind the panel answers. */
+  faucet: FakeFaucetOptions;
+  providers: Provider[];
+  signedIn: Provider | null;
+  onChange: () => void;
+  onError: (message: string) => void;
+}
+
+/** The panel with a fake faucet made fresh for each story. */
+function SignInPanelStory({ faucet, ...props }: SignInPanelStoryProps) {
+  return <SignInPanel client={useFakeFaucet(faucet)} {...props} />;
+}
 
 const meta = {
   title: 'Faucet/SignInPanel',
-  component: SignInPanel,
+  component: SignInPanelStory,
   args: {
-    client: createDemoFaucet(),
+    faucet: {},
     providers: ['github', 'x', 'ens'],
     signedIn: null,
-    onChange: () => {},
-    onError: () => {},
+    onChange: fn(),
+    onError: fn(),
   },
-} satisfies Meta<typeof SignInPanel>;
+} satisfies Meta<typeof SignInPanelStory>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -22,4 +38,31 @@ export const AllProviders: Story = {};
 /** X stays hidden until its keys are set on the worker. */
 export const WithoutX: Story = { args: { providers: ['github', 'ens'] } };
 
+export const OnlyEns: Story = { args: { providers: ['ens'] } };
+
 export const SignedInWithGitHub: Story = { args: { signedIn: 'github' } };
+
+export const SignedInWithX: Story = { args: { signedIn: 'x' } };
+
+export const SignedInWithEns: Story = { args: { signedIn: 'ens' } };
+
+/** Pressing "ENS name" opens the form for the .eth name. */
+export const EnsFormOpen: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: /ens name/i }));
+    await expect(canvas.getByLabelText(/your \.eth name/i)).toBeInTheDocument();
+  },
+};
+
+/** Waiting for the wallet to sign: every button is held. */
+export const EnsWaitingForWallet: Story = {
+  args: { faucet: { ens: 'pending' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: /ens name/i }));
+    await userEvent.type(canvas.getByLabelText(/your \.eth name/i), 'whale.eth');
+    await userEvent.click(canvas.getByRole('button', { name: /sign with my wallet/i }));
+    await expect(canvas.getByRole('button', { name: /github pro/i })).toBeDisabled();
+  },
+};

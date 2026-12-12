@@ -2,18 +2,23 @@ import { Column, Columns, Container, CopyButton, Footer } from '@allxsmith/besta
 import { LINKS, SITE } from '../config';
 import { withUtm } from '../lib/utm';
 
+interface SiteFooterProps {
+  /** Where people can send leftover ETH. Empty hides the address. */
+  donateAddress?: string;
+}
+
 /** Section 10: footer with donate-back address and links. */
-export function SiteFooter() {
+export function SiteFooter({ donateAddress = SITE.donateAddress }: SiteFooterProps) {
   return (
     <Footer>
       <Container>
         <Columns>
           <Column>
             <p className="has-text-weight-semibold">Send leftover ETH back</p>
-            {SITE.donateAddress ? (
+            {donateAddress ? (
               <p>
-                <code className="mr-2">{SITE.donateAddress}</code>
-                <CopyButton value={SITE.donateAddress} size="small" />
+                <code className="mr-2">{donateAddress}</code>
+                <CopyButton value={donateAddress} size="small" />
               </p>
             ) : (
               <p className="has-text-grey">Address coming when the faucet goes live.</p>

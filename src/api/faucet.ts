@@ -59,7 +59,8 @@ const ERROR_TEXT: Record<string, string> = {
   no_wallet: 'ENS sign-in needs a browser wallet such as MetaMask or Rabby.',
 };
 
-function errorFor(code: string, extra?: { nextClaimAt?: number }): FaucetError {
+/** The FaucetError the page shows for a server error code. */
+export function errorFor(code: string, extra?: { nextClaimAt?: number }): FaucetError {
   let text = ERROR_TEXT[code] ?? 'Something went wrong. Please try again.';
   if (code === 'cooldown' && extra?.nextClaimAt) {
     text = `This account already claimed. It can claim again after ${new Date(

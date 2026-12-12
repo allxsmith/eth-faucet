@@ -1,0 +1,20 @@
+/** Steps shared by stories whose play function walks through a claim. */
+import { expect, userEvent, within } from 'storybook/test';
+import { STORY_ADDRESS } from './fakeFaucet';
+
+type Canvas = ReturnType<typeof within>;
+
+/** Types a recipient into the claim card and presses the claim button. */
+export async function submitClaim(canvas: Canvas, recipient = STORY_ADDRESS) {
+  const input = await canvas.findByLabelText(/sepolia address or ens name/i);
+  await expect(input).toBeEnabled();
+  await userEvent.type(input, recipient);
+  await userEvent.click(canvas.getByRole('button', { name: /send me/i }));
+}
+
+/** Opens the ENS form, types a name and asks the wallet to sign. */
+export async function signInWithEns(canvas: Canvas, name: string) {
+  await userEvent.click(await canvas.findByRole('button', { name: /ens name/i }));
+  await userEvent.type(canvas.getByLabelText(/your \.eth name/i), name);
+  await userEvent.click(canvas.getByRole('button', { name: /sign with my wallet/i }));
+}

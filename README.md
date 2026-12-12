@@ -14,6 +14,26 @@ the account and the wallet; see [the privacy notes](docs/backend.md#privacy).
 > [docs/backend.md](docs/backend.md) and
 > [docs/open-questions.md](docs/open-questions.md).
 
+## Storybook
+
+Every component, page section and the full page, in all their states
+(signed out, signed in with GitHub, X or ENS, claim sent, already claimed,
+daily cap reached, errors, loading), in dark and light mode:
+**[allxsmith.github.io/eth-faucet](https://allxsmith.github.io/eth-faucet/)**.
+It's rebuilt and published from `main` by
+`.github/workflows/storybook-pages.yml`. The stories use a fake faucet
+(`src/stories/fakeFaucet.ts`), so they run offline and never send ETH.
+
+To run it locally:
+
+```bash
+npm install
+npm run storybook   # http://localhost:6006
+```
+
+Use the Theme button in the toolbar to switch color modes, and the viewport
+button for phone widths.
+
 ## Getting started
 
 Requires Node 22.
