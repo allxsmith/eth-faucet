@@ -16,10 +16,10 @@ export function HeroSection({ children }: HeroSectionProps) {
         <Container>
           <Columns isVCentered>
             <Column>
-              <Title as="h1" size="1" className="cosmic-title">
+              <Title as="h1" size="1" textColor="white-bis">
                 {SITE.network} ETH, spouted from the deep
               </Title>
-              <SubTitle as="p" size="4">
+              <SubTitle as="p" size="4" textColor="grey-lighter">
                 The cosmic whale surfaces with {SITE.dropEth} ETH a claim, every{' '}
                 {SITE.cooldownHours} hours, for GitHub Pro and X Premium accounts and
                 .eth name owners.

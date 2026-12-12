@@ -1,4 +1,5 @@
-/* App-specific styles. Most styling comes from bestax and Bulma. */
+/* App-specific styles: only what bestax and Bulma can't do. Bulma declares
+   --bulma-title-family but never uses it, so the heading font lives here. */
 
 .title,
 .navbar-brand strong {
@@ -24,14 +25,11 @@
     100% 100%, 100% 100%, 100% 100%;
 }
 
+/* Its colors come from Title and SubTitle's textColor. Bulma has no helper
+   for these two. */
 .cosmic-hero .title {
-  color: #f4f7ff;
   line-height: 1.05;
   text-wrap: balance;
-}
-
-.cosmic-hero .subtitle {
-  color: #c9d6ff;
 }
 
 .cosmic-whale {
