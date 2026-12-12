@@ -1,0 +1,212 @@
+# CLAUDE.md
+
+Guidance for Claude Code and for every human contributor (the maintainer
+included). Read this before changing anything. If a rule here is wrong, change
+it in a PR like any other code.
+
+## What this is
+
+The Cosmic Whale Faucet (cosmicwhale.dev): a Sepolia ETH faucet whose every
+screen is built with [bestax](https://bestax.io), the React component library
+for Bulma. It exists to show bestax off, so the UI matters as much as the
+backend.
+
+- `src/`: Vite + React 19 + TypeScript site, built with `@allxsmith/bestax-bulma`
+  and `@allxsmith/bestax-charts`. `src/api/faucet.ts` is the only code that
+  talks to the backend; `createDemoFaucet()` is the stand-in for demo mode and
+  stories.
+- `worker/`: Cloudflare Worker that serves `dist/` and `/api/*`: GitHub and X
+  OAuth, ENS (Sign-In with Ethereum) sign-in, the once-a-day check in D1, and
+  the payout with viem. Hourly cron purges old claim rows.
+- `worker/migrations/`: D1 schema. `docs/backend.md` explains the claim flow
+  and privacy design; `docs/deploy.md` lists every secret and setup step.
+- Every push to `main` deploys to production through
+  `.github/workflows/deploy.yml` (lint, typecheck, tests, build, D1
+  migrations, `wrangler deploy`). Treat a merge to `main` as a release.
+
+## Commands
+
+| Command | Use |
+| --- | --- |
+| `npm run dev` | Site in demo mode (no backend, no ETH sent) |
+| `npm run lint` | Oxlint |
+| `npm run typecheck` | `tsc -b` over site, worker, stories and config |
+| `npm test` | Vitest: site (jsdom) and worker (node) projects |
+| `npm run test:watch` | Vitest in watch mode |
+| `npm run build` | Typecheck and build `dist/` |
+| `npm run storybook` | Storybook on http://localhost:6006 |
+| `npm run build-storybook` | Static Storybook in `storybook-static/` |
+
+Before you push, run all of these and make sure they pass:
+
+```bash
+npm run lint && npm run typecheck && npm test && npm run build && npm run build-storybook
+```
+
+CI runs the same steps on every PR. Never merge red.
+
+## Rules for every change
+
+### Unit tests
+
+- Every behaviour change ships with a test that fails without it. Bug fixes
+  start with a failing test that reproduces the bug.
+- Site tests live next to the code (`src/**/*.test.ts(x)`) and use Testing
+  Library: query by role and label, the way a person finds things, not by
+  class name.
+- Worker tests live in `worker/test/` and run `handle()` with fakes for the
+  store, payout and ENS (`worker/test/sqlite.ts` gives a real SQLite store, so
+  the claim SQL is tested for real). No test may hit a live RPC, GitHub, X or
+  Cloudflare.
+- Keep the privacy tests in `worker/test/app.test.ts` passing and extend them
+  whenever you add a column, a log event or a new provider. They are the proof
+  behind the promise on the Privacy section.
+- Don't delete, skip or loosen a test to get green. Fix the code, or explain in
+  the PR why the test was wrong.
+
+### Storybook
+
+- Every UI component in `src/components/` gets a `Component.stories.tsx`
+  next to it. Stories exist so far for ClaimCard, SignInPanel,
+  ClaimNotification, BuiltWithModal and StatsSection; add one for any other
+  component the first time you touch it, and for every new component.
+- Add or update a story whenever you change how a component looks or add a
+  state (loading, error, empty, signed in, etc.).
+- Stories use `createDemoFaucet()` or a small fake `FaucetClient`, never the
+  real backend.
+- Check both color modes with the Theme toolbar button (dark is the default).
+- `src/stories.test.tsx` renders every story in CI, so a broken story fails
+  the build.
+
+### Pull requests
+
+- Branch from `main`, one change per PR, and fill in the PR template.
+- Any PR that changes what a person sees needs **before and after
+  screenshots** (or a short clip for animations and flows), in both dark and
+  light mode and at mobile width (about 375px) when layout changes. Take them
+  from `npm run dev` or Storybook. Never screenshot a real wallet's private
+  data or a secret.
+- List the tests you ran and the stories you added or changed.
+- Merging is the maintainer's call. Agents open PRs and never merge them.
+
+### Agent review before merge
+
+Before a PR is marked ready, the agent (or the contributor, in Claude Code)
+runs both reviews on the branch and fixes or answers every finding:
+
+1. `/code-review`: correctness, edge cases, tests that really cover the
+   change, React issues (effects, stale state, keys), and the rules in this
+   file.
+2. `/security-review`: everything in the faucet security checklist below.
+
+Or run `/pre-merge`, which does the local checks and both reviews in order.
+Paste a short summary of each review's findings, and what was done about
+them, into the PR's "Agent review" section. A PR that touches `worker/`,
+`wrangler.toml`, a migration or a workflow always needs `/security-review`.
+
+## Faucet security checklist
+
+This wallet gives away money, and every bot on the internet wants it. Review
+every backend change against this list.
+
+**Secrets**
+- Secrets live only as Worker secrets (`wrangler secret put`) and GitHub repo
+  secrets. Never in the repo, `wrangler.toml`, `[vars]`, a test fixture or a
+  `VITE_` variable: anything `VITE_` ships to every browser.
+- Never log, return, or put in an error message a private key, OAuth token,
+  client secret, session token or RPC URL (Infura URLs contain the key).
+- `FINGERPRINT_SECRET` must never change: changing it resets every cooldown.
+- For local work use a git-ignored `.dev.vars` and a throwaway wallet.
+
+**Verifying people and inputs (always server-side)**
+- The page's checks are for convenience. The worker re-checks everything.
+- Addresses: validate with viem `isAddress`, store and send the checksummed
+  `getAddress()` form, and refuse the zero address.
+- ENS sign-in: the SIWE message must carry the site's domain and URI, chain id
+  1, a random nonce, issued-at and expiry, and the signed challenge cookie is
+  single-use and short-lived. Verify the signature with viem (covers
+  smart-contract wallets) and re-check ownership after signing. Only
+  second-level `.eth` names count; subnames are free to make.
+- OAuth: keep `state` and PKCE checks; never accept an account the provider
+  didn't confirm as paid in the same request.
+- Every `POST` keeps `refuseCrossSite()` (same origin, JSON body). Cookies stay
+  `__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax`.
+
+**Claims and limits**
+- One claim per account per 24 hours and the daily cap are enforced in the
+  single atomic SQL statement in `worker/src/store.ts`. Don't split it into a
+  read then a write: two requests at once would both pass.
+- Resolve the recipient before reserving, and release the reservation only
+  when the payout really failed, so a retry is safe and a claim can't be paid
+  twice.
+- The session cookie is cleared after a claim; keep it that way.
+- Drop size and cap come from `DROP_ETH` and `DAILY_CAP_ETH` in
+  `wrangler.toml`; keep `src/config.ts` in step.
+- Known gaps, don't make them worse: one person with GitHub, X and a .eth name
+  can claim three times a day, and viem's nonce manager is per worker
+  instance, so very busy bursts may need a retry or a queue.
+
+**Privacy promise**
+- D1 stores only `fingerprint` (HMAC of provider and account id) and
+  `claimed_at`, deleted after 24 hours. Never add a column, log line, KV entry
+  or analytics event that holds a wallet address, ENS name, username, email,
+  signer or tx hash, or anything that links an account to a wallet.
+- Logs are the fixed words in `LogEvent` only. RPC errors can quote the
+  address, so they are never logged.
+- Wallet addresses travel only in POST bodies, never in URLs or query strings.
+- If a change touches what is stored or shown to people about privacy, update
+  `PrivacySection.tsx`, `docs/backend.md` and the privacy tests together.
+
+**Hot wallet**
+- The faucet key is a hot wallet: keep only a few days of drops in it and top
+  it up from a separate wallet the worker never sees. Never reuse it on
+  mainnet or for anything else.
+- If the key may have leaked, rotate `FAUCET_PRIVATE_KEY` and move the funds
+  first, then investigate.
+
+**RPC (Infura)**
+- Expect RPC calls to fail or time out. Map failures to the fixed error codes
+  (`payout_failed`, `ens_unavailable`, `bad_recipient`) with a 502 or 400,
+  give the person a retry, and never leave a reservation behind.
+- Sepolia for payouts, mainnet only for ENS reads. Never send on mainnet.
+
+**D1 migrations**
+- Schema changes are new numbered files in `worker/migrations/`
+  (`0002_….sql`). Never edit a migration that has shipped. Migrations run on
+  every deploy, so make them additive and safe to run against live data, and
+  test them with the SQLite store in `worker/test/`.
+
+## React and UI practices
+
+- Build with bestax components first; that's the point of the site. Reach for
+  custom CSS in `src/index.css` only when bestax can't do it, and prefer
+  Bulma variables over hard-coded colors so both color modes work.
+- Function components and hooks only. Keep effects for syncing with the
+  outside world, clean up timers and listeners, and give list items stable
+  keys (not array indexes when rows can change).
+- Keep backend calls behind `FaucetClient` so components stay testable and
+  storyable.
+- Never render HTML from a server or URL value (`dangerouslySetInnerHTML`).
+  External links use `target="_blank" rel="noopener"`, and bestax links go
+  through `withUtm()`.
+- Accessibility: every input has a label, every icon-only button has an
+  `aria-label`, status and error messages are announced (`role="status"` or
+  `role="alert"`), everything works by keyboard, and text meets WCAG AA
+  contrast in both color modes. Check the claim flow with the keyboard
+  before asking for review.
+
+## Dependencies
+
+- Add a dependency only when it earns its place, and say why in the PR.
+  Prefer viem and bestax over new libraries for the same job.
+- Commit `package-lock.json` with every dependency change and keep CI on
+  `npm ci`. Run `npm audit` and look at what a new package pulls in.
+- Pin tool versions that deploy (as `WRANGLER_VERSION` is) and bump them on
+  purpose, in their own PR.
+
+## Things agents must not do
+
+- Merge PRs, push to `main`, or change repo, Cloudflare or GitHub settings.
+- Read, print, set or rotate secrets, or run `wrangler deploy` or
+  `wrangler d1 … --remote` by hand. Deploys happen only through CI on merge.
+- Send transactions from the faucet wallet.

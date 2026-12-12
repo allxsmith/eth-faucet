@@ -34,3 +34,6 @@ dist-ssr
 .dev.vars
 .dev.vars.*
 .wrangler
+
+# Storybook build output
+storybook-static
