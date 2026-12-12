@@ -2,44 +2,84 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
-import type { FaucetClient } from './api/faucet';
+import { createDemoFaucet, type FaucetClient } from './api/faucet';
 
 const TX = '0x' + 'ab'.repeat(32);
-
-const instantFaucet: FaucetClient = {
-  isDemo: true,
-  claim: async () => ({ txHash: TX, amountEth: 1 }),
-};
-
 const ADDRESS = '0x' + '1'.repeat(40);
 
-async function claim(user: ReturnType<typeof userEvent.setup>) {
+/** The demo client, but instant and with a fixed tx hash. */
+function instantFaucet(onClaim: () => void = () => {}): FaucetClient {
+  const demo = createDemoFaucet(0);
+  return {
+    ...demo,
+    claim: async recipient => {
+      onClaim();
+      await demo.claim(recipient);
+      return { txHash: TX, amountEth: 1 };
+    },
+  };
+}
+
+type User = ReturnType<typeof userEvent.setup>;
+
+async function signInWithGithub(user: User) {
+  await user.click(await screen.findByRole('button', { name: /github pro/i }));
+  expect(await screen.findByText(/verified with github pro/i)).toBeInTheDocument();
+}
+
+async function claim(user: User) {
   await user.type(screen.getByLabelText(/sepolia address or ens name/i), ADDRESS);
   await user.click(screen.getByRole('button', { name: /send me/i }));
 }
 
 describe('App', () => {
-  it('renders all ten sections', () => {
-    render(<App client={instantFaucet} />);
+  it('renders all sections, the privacy disclosure included', () => {
+    render(<App client={instantFaucet()} />);
     expect(screen.getByRole('navigation', { name: /main navigation/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /spouted from the deep/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /claim 1 sepolia eth/i })).toBeInTheDocument();
-    for (const name of [/faucet at a glance/i, /activity/i, /recent claims/i, /rules and limits/i, /faq/i]) {
+    for (const name of [/faucet at a glance/i, /activity/i, /recent claims/i, /rules and limits/i, /faq/i, /privacy: what we keep/i]) {
       expect(screen.getByRole('heading', { name })).toBeInTheDocument();
     }
+    expect(screen.getByText(/never store a link between your github, x or ens account/i)).toBeInTheDocument();
     expect(screen.getByText(/this whole page is bestax-bulma/i)).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
   });
 
   it('says when it is in demo mode', () => {
-    render(<App client={instantFaucet} />);
+    render(<App client={instantFaucet()} />);
     expect(screen.getByText(/demo mode/i)).toBeInTheDocument();
+  });
+
+  it('offers GitHub, X and ENS sign-in, and keeps the claim shut until then', async () => {
+    render(<App client={instantFaucet()} />);
+    expect(await screen.findByRole('button', { name: /github pro/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /paid x/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /ens name/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /send me/i })).toBeDisabled();
+    expect(screen.getByLabelText(/sepolia address or ens name/i)).toBeDisabled();
+  });
+
+  it('refuses ENS subnames', async () => {
+    const user = userEvent.setup();
+    render(<App client={instantFaucet()} />);
+    await user.click(await screen.findByRole('button', { name: /ens name/i }));
+    await user.type(screen.getByLabelText(/your \.eth name/i), 'pod.whale.eth');
+    await user.click(screen.getByRole('button', { name: /sign with my wallet/i }));
+    expect(await screen.findByText(/subnames like pod\.whale\.eth don’t count/i)).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/your \.eth name/i));
+    await user.type(screen.getByLabelText(/your \.eth name/i), 'whale.eth');
+    await user.click(screen.getByRole('button', { name: /sign with my wallet/i }));
+    expect(await screen.findByText(/verified with ens name/i)).toBeInTheDocument();
+    expect(screen.getByText(/send to a different address than the wallet/i)).toBeInTheDocument();
   });
 
   it('shows an error for a bad address and does not claim', async () => {
     const user = userEvent.setup();
     let called = false;
-    render(<App client={{ isDemo: true, claim: async () => ((called = true), { txHash: TX, amountEth: 1 }) }} />);
+    render(<App client={instantFaucet(() => (called = true))} />);
+    await signInWithGithub(user);
     await user.type(screen.getByLabelText(/sepolia address or ens name/i), '0x123');
     await user.click(screen.getByRole('button', { name: /send me/i }));
     expect(screen.getByText(/40 hex characters/i)).toBeInTheDocument();
@@ -48,8 +88,9 @@ describe('App', () => {
 
   it('shows the built-with modal after the first claim, then a notification', async () => {
     const user = userEvent.setup();
-    render(<App client={instantFaucet} />);
+    render(<App client={instantFaucet()} />);
 
+    await signInWithGithub(user);
     await claim(user);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/is on its way/i)).toBeInTheDocument();
@@ -63,6 +104,9 @@ describe('App', () => {
     await user.click(within(dialog).getByText('Close', { selector: 'button' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
+    // A claim ends the session, so the next one needs a fresh sign-in.
+    expect(await screen.findByRole('button', { name: /github pro/i })).toBeInTheDocument();
+    await signInWithGithub(user);
     await claim(user);
     expect(await screen.findByText(/is on its way/i)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

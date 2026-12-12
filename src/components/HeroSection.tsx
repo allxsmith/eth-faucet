@@ -21,7 +21,8 @@ export function HeroSection({ children }: HeroSectionProps) {
               </Title>
               <SubTitle as="p" size="4">
                 The cosmic whale surfaces with {SITE.dropEth} ETH a claim, every{' '}
-                {SITE.cooldownHours} hours. No mainnet balance needed.
+                {SITE.cooldownHours} hours, for paid GitHub and X accounts and
+                .eth name owners.
               </SubTitle>
               <CosmicWhale className="cosmic-whale" />
             </Column>

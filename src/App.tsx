@@ -8,6 +8,7 @@ import { ClaimCard } from './components/ClaimCard';
 import { ClaimNotification } from './components/ClaimNotification';
 import { FaqSection } from './components/FaqSection';
 import { HeroSection } from './components/HeroSection';
+import { PrivacySection } from './components/PrivacySection';
 import { RecentClaims } from './components/RecentClaims';
 import { RulesSection } from './components/RulesSection';
 import { SiteFooter } from './components/SiteFooter';
@@ -74,6 +75,7 @@ export default function App({ client = defaultFaucet }: AppProps) {
           <RecentClaims />
           <RulesSection />
           <FaqSection />
+          <PrivacySection />
           <BuiltWithBand />
         </main>
         <SiteFooter />

@@ -1,17 +1,19 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
-  Box,
   Button,
   Card,
   Field,
   Input,
+  Notification,
   Progress,
   Steps,
   Tag,
 } from '@allxsmith/bestax-bulma';
-import type { ClaimResult, FaucetClient } from '../api/faucet';
+import type { ClaimResult, FaucetClient, FaucetStatus } from '../api/faucet';
 import { SITE } from '../config';
 import { checkRecipient } from '../lib/address';
+import { authNotice, clearAuthParams, type AuthNotice } from '../lib/authNotice';
+import { SignInPanel } from './SignInPanel';
 
 interface ClaimCardProps {
   client: FaucetClient;
@@ -19,28 +21,43 @@ interface ClaimCardProps {
 }
 
 const STEPS = [
-  { label: 'Enter address' },
   { label: 'Verify' },
+  { label: 'Enter address' },
   { label: 'Claim' },
 ];
 
-/** Section 3: the claim card. Address or ENS input, verify area, claim button. */
+/** Section 3: the claim card. Sign-in, address or ENS input, claim button. */
 export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   const [recipient, setRecipient] = useState('');
   const [touched, setTouched] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<FaucetStatus>({ providers: [], signedIn: null });
+  const [notice, setNotice] = useState<AuthNotice | null>(() =>
+    typeof window === 'undefined' ? null : authNotice(window.location.search)
+  );
 
+  const refresh = useCallback(() => {
+    client.status().then(setStatus, () => setStatus({ providers: [], signedIn: null }));
+  }, [client]);
+
+  useEffect(() => {
+    refresh();
+    clearAuthParams();
+  }, [refresh]);
+
+  const signedIn = status.signedIn?.provider ?? null;
   const check = checkRecipient(recipient);
   const showError = touched && !check.valid;
-  const step = sending ? 2 : check.valid ? 1 : 0;
+  const step = sending ? 2 : signedIn ? 1 : 0;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setTouched(true);
-    if (!check.valid || sending) return;
+    if (!check.valid || sending || !signedIn) return;
     setSending(true);
     setError(null);
+    setNotice(null);
     try {
       const result = await client.claim(recipient.trim());
       onClaimed(result);
@@ -50,11 +67,12 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
       setError(err instanceof Error ? err.message : 'The claim failed.');
     } finally {
       setSending(false);
+      refresh();
     }
   }
 
   return (
-    <Card>
+    <Card id="claim">
       <Card.Header>
         <Card.Header.Title as="h2">
           Claim {SITE.dropEth} {SITE.network} ETH
@@ -67,6 +85,21 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
           </Tag>
         )}
         <Steps items={STEPS} value={step} size="small" mb="4" />
+        {notice && (
+          <Notification color={notice.color} isLight hasDelete onDelete={() => setNotice(null)}>
+            {notice.text}
+          </Notification>
+        )}
+        <SignInPanel
+          client={client}
+          providers={status.providers}
+          signedIn={signedIn}
+          onChange={() => {
+            setNotice(null);
+            refresh();
+          }}
+          onError={message => setError(message || null)}
+        />
         <form onSubmit={handleSubmit} noValidate>
           <Input
             label="Your Sepolia address or ENS name"
@@ -80,17 +113,14 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
             messageColor="danger"
             autoComplete="off"
             spellCheck={false}
-            disabled={sending}
+            disabled={sending || !signedIn}
           />
-          {/* Placeholder: captcha or proof-of-work goes here once that's decided. */}
-          <Box
-            className="verify-placeholder"
-            textAlign="centered"
-            textColor="grey"
-            mb="4"
-          >
-            Captcha or proof-of-work check goes here
-          </Box>
+          {signedIn === 'ens' && (
+            <p className="is-size-7 has-text-grey mb-3">
+              Tip: send to a different address than the wallet that owns your
+              name, so the claim isn't tied to it on-chain.
+            </p>
+          )}
           {sending && (
             <Progress color="primary" size="small" mb="4">
               Sending
@@ -107,7 +137,7 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
               color="primary"
               isFullwidth
               isLoading={sending}
-              disabled={sending}
+              disabled={sending || !signedIn}
             >
               Send me {SITE.dropEth} ETH
             </Button>
