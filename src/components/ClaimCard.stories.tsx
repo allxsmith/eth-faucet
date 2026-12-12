@@ -122,7 +122,8 @@ export const EnsWaitingForWallet: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await signInWithEns(canvas, 'whale.eth');
-    await expect(canvas.getByRole('button', { name: /sign with my wallet/i })).toBeDisabled();
+    // The whale swims in the pressed button, so nothing on the card moves.
+    await expect(canvas.getByRole('button', { name: /checking your \.eth name/i })).toBeDisabled();
   },
 };
 
@@ -200,13 +201,13 @@ export const InvalidAddress: Story = {
   },
 };
 
-/** The claim is on its way: progress bar and a spinning button. */
+/** The claim is on its way: the whale swims in the claim button, so nothing moves. */
 export const Sending: Story = {
   args: { faucet: { signedIn: 'github', claim: 'pending' } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await submitClaim(canvas);
-    await expect(await canvas.findByRole('progressbar')).toBeInTheDocument();
+    await expect(await canvas.findByRole('button', { name: /sending your eth/i })).toBeDisabled();
   },
 };
 

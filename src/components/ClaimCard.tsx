@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Button,
   Card,
   Field,
   Input,
   Notification,
-  Progress,
+  StatusRegion,
   Steps,
   Tag,
 } from '@allxsmith/bestax-bulma';
@@ -16,6 +16,9 @@ import { authNotice, clearAuthParams, type AuthNotice } from '../lib/authNotice'
 import { claimedUntil, markClaimed } from '../lib/claimedStamp';
 import { SignInPanel } from './SignInPanel';
 import { TurnstileBox } from './TurnstileBox';
+import { WhaleLoader } from './WhaleLoader';
+
+const describe = (item: { id: string }) => item.id;
 
 /** How long a claim marks this browser, as the worker's cookie does. */
 const CLAIMED_SECONDS = 24 * 60 * 60;
@@ -40,6 +43,7 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   const [status, setStatus] = useState<FaucetStatus>({ providers: [], signedIn: null });
   const [humanToken, setHumanToken] = useState<string | null>(null);
   const [humanReset, setHumanReset] = useState(0);
+  const [humanChecking, setHumanChecking] = useState(false);
   const [notice, setNotice] = useState<AuthNotice | null>(() =>
     typeof window === 'undefined' ? null : authNotice(window.location.search)
   );
@@ -59,6 +63,14 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   const check = checkRecipient(recipient);
   const showError = touched && !check.valid;
   const step = sending ? 2 : signedIn ? 1 : 0;
+  // The whale swims in the claim button, so waiting never moves the page.
+  const waiting = sending
+    ? 'Sending your ETH…'
+    : signedIn && siteKey && !humanToken && humanChecking
+      ? "Checking you're human…"
+      : null;
+  // Only the payout is read out; the quiet human check isn't news.
+  const announce = useMemo(() => (sending ? [{ id: 'Sending your ETH…' }] : []), [sending]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -153,12 +165,12 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
             </p>
           )}
           {signedIn && siteKey && (
-            <TurnstileBox siteKey={siteKey} onToken={setHumanToken} resetKey={humanReset} />
-          )}
-          {sending && (
-            <Progress color="primary" size="small" mb="4">
-              Sending
-            </Progress>
+            <TurnstileBox
+              siteKey={siteKey}
+              onToken={setHumanToken}
+              resetKey={humanReset}
+              onChecking={setHumanChecking}
+            />
           )}
           {error && (
             <p className="has-text-danger mb-3" role="alert">
@@ -170,12 +182,12 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
               type="submit"
               color="primary"
               isFullwidth
-              isLoading={sending}
               disabled={sending || !signedIn || needsHuman}
             >
-              Send me {SITE.dropEth} ETH
+              {waiting ? <WhaleLoader size="inline" label={waiting} /> : `Send me ${SITE.dropEth} ETH`}
             </Button>
           </Field>
+          <StatusRegion items={announce} describe={describe} />
         </form>
       </Card.Content>
     </Card>

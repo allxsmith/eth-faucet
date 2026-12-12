@@ -1,18 +1,10 @@
-import { useEffect, useState } from 'react';
-import {
-  Button,
-  Buttons,
-  Content,
-  CopyButton,
-  LinkButton,
-  Loader,
-  Modal,
-  Tag,
-} from '@allxsmith/bestax-bulma';
+import { useEffect, useId, useState } from 'react';
+import { CopyButton, Dialog, Divider, EmptyState, Icon, Tag } from '@allxsmith/bestax-bulma';
 import type { ClaimResult } from '../api/faucet';
-import { CREATE_COMMAND, LINKS, SITE } from '../config';
+import { LINKS, SITE } from '../config';
 import { shortAddress } from '../lib/address';
 import { withUtm } from '../lib/utm';
+import { WhaleLoader } from './WhaleLoader';
 
 interface BuiltWithModalProps {
   claim: ClaimResult;
@@ -22,15 +14,17 @@ interface BuiltWithModalProps {
 }
 
 /**
- * Shown after a browser's first successful claim: the payout, then the pitch
- * for bestax, with UTM-tagged links to bestax.io and the bestax GitHub repo.
+ * Shown after a browser's first successful claim. It's built from bestax
+ * parts: a Dialog for the shell and its one Done button, an EmptyState for
+ * the centred check (the swimming whale while it sends), amount and status, a CopyButton beside the Etherscan
+ * link, and a quiet one-line bestax credit under a Divider, with UTM-tagged
+ * links to bestax.io and the bestax GitHub repo.
  */
-export function BuiltWithModal({
-  claim,
-  onClose,
-  confirmAfterMs = 4000,
-}: BuiltWithModalProps) {
+export function BuiltWithModal({ claim, onClose, confirmAfterMs = 4000 }: BuiltWithModalProps) {
   const [confirmed, setConfirmed] = useState(false);
+  const id = useId();
+  const titleId = `${id}-title`;
+  const descriptionId = `${id}-description`;
 
   // Placeholder: the real client will watch the transaction receipt.
   useEffect(() => {
@@ -38,57 +32,80 @@ export function BuiltWithModal({
     return () => clearTimeout(timer);
   }, [confirmAfterMs]);
 
+  const short = shortAddress(claim.txHash);
+
   return (
-    <Modal
-      active
-      type="card"
-      onClose={onClose}
-      modalCardTitle={`${claim.amountEth} ${SITE.network} ETH is on its way`}
-      modalCardFoot={
-        <Buttons>
-          <Button
-            as="a"
-            color="primary"
-            href={withUtm(LINKS.bestax, 'modal-site')}
-            target="_blank"
-            rel="noopener"
+    <Dialog
+      isOpen
+      className="claim-dialog"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      showCancel={false}
+      confirmText="Done"
+      onConfirm={onClose}
+      onCancel={onClose}
+      message={
+        <>
+          <EmptyState color="primary" className="py-2">
+            {/* One fixed box: the whale swims while it sends, then fades into
+                the check in the same spot, so the dialog never changes size. */}
+            <div className={`claim-dialog-mark${confirmed ? ' is-confirmed' : ''}`}>
+              <WhaleLoader size="medium" className="claim-dialog-whale" />
+              <EmptyState.Indicator className="claim-dialog-check">
+                <Icon name="check" />
+              </EmptyState.Indicator>
+            </div>
+            <EmptyState.Title id={titleId} className="is-size-3">
+              {claim.amountEth} {SITE.network} ETH
+            </EmptyState.Title>
+            <EmptyState.Description id={descriptionId} className="has-text-grey mb-0">
+              is on its way to your wallet
+            </EmptyState.Description>
+            <div role="status" className="claim-dialog-status">
+              {confirmed ? (
+                <Tag color="success" isLight isRounded>
+                  Confirmed
+                </Tag>
+              ) : (
+                <Tag isRounded>Sending…</Tag>
+              )}
+            </div>
+          </EmptyState>
+          <p
+            className="is-flex is-align-items-center is-justify-content-center is-flex-wrap-wrap mt-3"
+            style={{ gap: '0.5rem' }}
           >
-            See bestax.io
-          </Button>
-          <Button
-            as="a"
-            href={withUtm(LINKS.bestaxGithub, 'modal-github')}
-            target="_blank"
-            rel="noopener"
-          >
-            Star it on GitHub
-          </Button>
-          <LinkButton onClick={onClose}>Close</LinkButton>
-        </Buttons>
+            <span className="has-text-grey">Transaction</span>
+            <a
+              href={LINKS.etherscanTx(claim.txHash)}
+              target="_blank"
+              rel="noopener"
+              title={`${claim.txHash} on Etherscan`}
+              aria-label={`Transaction ${short} on Etherscan`}
+            >
+              <code>{short}</code>
+            </a>
+            <CopyButton
+              value={claim.txHash}
+              size="small"
+              color="text"
+              showLabel={false}
+              labels={{ copy: 'Copy transaction hash' }}
+            />
+          </p>
+          <Divider className="my-4" />
+          <p className="is-size-7 has-text-grey has-text-centered mb-0">
+            Built with bestax, an open-source React library for Bulma.{' '}
+            <a href={withUtm(LINKS.bestax, 'modal-site')} target="_blank" rel="noopener">
+              See bestax.io
+            </a>
+            {' · '}
+            <a href={withUtm(LINKS.bestaxGithub, 'modal-github')} target="_blank" rel="noopener">
+              Star on GitHub
+            </a>
+          </p>
+        </>
       }
-    >
-      <Content>
-        <p>
-          Transaction <code title={claim.txHash}>{shortAddress(claim.txHash)}</code>{' '}
-          <CopyButton value={claim.txHash} size="small" />{' '}
-          <a href={LINKS.etherscanTx(claim.txHash)} target="_blank" rel="noopener">
-            View on Etherscan
-          </a>{' '}
-          {confirmed ? (
-            <Tag color="success">Confirmed</Tag>
-          ) : (
-            <Loader aria-label="Waiting for confirmation" />
-          )}
-        </p>
-        <p>
-          <strong>Liked this page?</strong> Every button, table and chart on it
-          is bestax, an open-source React library for Bulma.
-        </p>
-        <p>
-          Start your own: <code>{CREATE_COMMAND}</code>{' '}
-          <CopyButton value={CREATE_COMMAND} size="small" />
-        </p>
-      </Content>
-    </Modal>
+    />
   );
 }

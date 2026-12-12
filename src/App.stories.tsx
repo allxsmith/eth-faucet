@@ -80,7 +80,7 @@ export const Sending: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await submitClaim(canvas);
-    await expect(await canvas.findByRole('progressbar')).toBeInTheDocument();
+    await expect(await canvas.findByRole('button', { name: /sending your eth/i })).toBeDisabled();
   },
 };
 
@@ -91,7 +91,7 @@ export const FirstClaim: Story = {
     await submitClaim(within(canvasElement));
     // The pop-up may sit outside the story's own element.
     await expect(await screen.findByText(/is on its way/i)).toBeInTheDocument();
-    await expect(screen.getByRole('link', { name: /star it on github/i })).toBeInTheDocument();
+    await expect(screen.getByRole('link', { name: /star on github/i })).toBeInTheDocument();
   },
 };
 

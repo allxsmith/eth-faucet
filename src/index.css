@@ -72,3 +72,153 @@ html[data-theme='dark'] body {
     radial-gradient(1px 1px at 330px 40px, rgb(255 210 122 / 0.3) 90%, transparent);
   background-size: 380px 220px;
 }
+
+/* The claim dialog: one centred Done button, with no rule above it, since
+   the bestax credit already sits under its own divider. */
+.claim-dialog {
+  --bulma-dialog-border-color: transparent;
+}
+
+.claim-dialog .dialog-footer {
+  justify-content: center;
+  padding-top: 0;
+}
+
+/* The whale and the check share one fixed box and cross-fade, and the pill
+   keeps one width, so the dialog holds its size from Sending to Confirmed. */
+.claim-dialog-mark {
+  display: grid;
+  place-items: center;
+  width: 6rem;
+  height: 5rem;
+}
+
+.claim-dialog-mark > * {
+  grid-area: 1 / 1;
+  transition: opacity 0.3s ease;
+}
+
+.claim-dialog-mark .claim-dialog-check,
+.claim-dialog-mark.is-confirmed .claim-dialog-whale {
+  opacity: 0;
+}
+
+.claim-dialog-mark.is-confirmed .claim-dialog-check {
+  opacity: 1;
+}
+
+.claim-dialog-status .tag {
+  min-width: 7rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .claim-dialog-mark > * {
+    transition: none;
+  }
+}
+
+/* WhaleLoader: the whale bobs, its spout drops rise and fade, and the stars
+   in it twinkle, while the page waits on a payout or a check. */
+.whale-loader {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.whale-loader.is-medium {
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.whale-loader-art {
+  flex-shrink: 0;
+  width: 3rem;
+  height: auto;
+  overflow: visible;
+}
+
+.whale-loader.is-medium .whale-loader-art {
+  width: 6rem;
+}
+
+/* Inline: inside a button or a line of text, as tall as the text. */
+.whale-loader.is-inline {
+  display: inline-flex;
+  gap: 0.4em;
+  vertical-align: middle;
+}
+
+.whale-loader.is-inline .whale-loader-art,
+.button .whale-loader-art {
+  width: 1.5em;
+}
+
+.button .whale-loader-label {
+  color: inherit;
+}
+
+.whale-loader-label {
+  color: var(--bulma-text-weak);
+}
+
+.whale-loader-whale {
+  animation: whale-loader-swim 2.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.whale-loader-drop {
+  animation: whale-loader-spout 1.4s ease-out infinite;
+  opacity: 0;
+  transform-box: fill-box;
+}
+
+.whale-loader-star {
+  animation: whale-loader-twinkle 1.6s ease-in-out infinite;
+}
+
+@keyframes whale-loader-swim {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-1.5px) rotate(-3deg);
+  }
+}
+
+@keyframes whale-loader-spout {
+  0% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes whale-loader-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .whale-loader-whale,
+  .whale-loader-drop,
+  .whale-loader-star {
+    animation: none;
+  }
+
+  .whale-loader-drop {
+    opacity: 1;
+  }
+}

@@ -76,10 +76,14 @@ are in [CLAUDE.md](CLAUDE.md).
 | 9 | Built-with band | `src/components/BuiltWithBand.tsx` | Box, Columns, IconText, LinkButton |
 | 10 | Footer | `src/components/SiteFooter.tsx` | Footer, Columns, CopyButton |
 
-After a claim: `BuiltWithModal.tsx` (Modal, CopyButton, Loader, Tag) on a
+After a claim: `BuiltWithModal.tsx` (Dialog, EmptyState, CopyButton, Tag, Divider) on a
 browser's first claim, then `ClaimNotification.tsx` (Notification). The
 once-per-browser rule lives in `src/lib/pitch.ts`, and every bestax link gets
 UTM tags from `src/lib/utm.ts`.
+
+While the page waits (a payout going out, a sign-in, the human check),
+`WhaleLoader.tsx` shows the cosmic whale bobbing and spouting ETH drops, with
+its label read out by bestax's StatusRegion. It holds still for reduced motion.
 
 Stats, charts and the claims table show live numbers from the worker's
 `/api/stats` (see `docs/backend.md`). In demo mode (`npm run dev`, PR

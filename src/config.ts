@@ -56,6 +56,3 @@ export const LINKS = {
   etherscanAddress: (address: string) =>
     `https://sepolia.etherscan.io/address/${address}`,
 } as const;
-
-/** The command shown to developers in the built-with modal. */
-export const CREATE_COMMAND = 'npm create bestax@latest';
