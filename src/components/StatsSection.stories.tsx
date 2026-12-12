@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
-import { storyStatsState } from '../stories/fakeFaucet';
+import { storyStats, storyStatsState } from '../stories/fakeFaucet';
 import { StatsSection } from './StatsSection';
 
 const meta = {
@@ -45,3 +45,24 @@ export const LoadFailed: Story = {
 export const DemoMode: Story = { args: { stats: storyStatsState('ready', true) } };
 
 export const Mobile: Story = { globals: { viewport: { value: 'iphonex', isRotated: false } } };
+
+/** Phones: one stat to a row. */
+export const SmallPhone: Story = { globals: { viewport: { value: 'iphone5', isRotated: false } } };
+
+/** Tablets and small laptops: 2 by 2, figures on one line per row. */
+export const Tablet: Story = { globals: { viewport: { value: 'ipad', isRotated: false } } };
+
+/** Wide figures (a full wallet) still share a line with their neighbours. */
+export const BigNumbers: Story = {
+  args: {
+    stats: {
+      status: 'ready',
+      isDemo: false,
+      data: {
+        ...storyStats('ready'),
+        balanceEth: 12345.67,
+        last24h: { claims: 250, claimedEth: 250, capEth: 250, leftEth: 0 },
+      },
+    },
+  },
+};

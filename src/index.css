@@ -6,6 +6,38 @@
   font-weight: 600;
 }
 
+/* Faucet at a glance: 4 across, then 2 by 2, then 1, by the stats
+   section's own width (Bulma's auto-fill grid left a 3 + 1 on phones).
+   Each Stat spans three rows of the grid on a subgrid, so the labels, the
+   figures and the notes of one row share their lines: a label that wraps
+   pushes its neighbours' figures down with it, and short labels sit right
+   above their figure. In rem, so it follows font size and zoom. */
+.faucet-stats {
+  container-type: inline-size;
+}
+.faucet-stats .stats {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (min-width: 30rem) {
+  .faucet-stats .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 52rem) {
+  .faucet-stats .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.faucet-stats .stats > .stat {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0.25rem;
+}
+.faucet-stats .stat-label {
+  align-self: end;
+}
+
 /* Hero: the deep night sky the whale swims in, in both color modes. */
 .cosmic-hero {
   color: #c9d6ff;
