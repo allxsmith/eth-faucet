@@ -1,0 +1,50 @@
+name: PR preview
+
+# Step 1 of the PR previews: builds the site in demo mode and its Storybook,
+# and uploads them as an artifact. Runs the PR's own code, so it gets NO
+# secrets and a read-only token. pr-preview-deploy.yml (which always runs
+# from main) then puts the files on Cloudflare and comments the links.
+#
+# Demo mode (no VITE_FAUCET_API_URL) means the site never calls the faucet
+# API: pretend sign-in, no ETH sent. PRs from forks and Dependabot are skipped.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the site in demo mode
+        run: npm run build
+        env:
+          VITE_FAUCET_API_URL: ""
+      - name: Build Storybook into the site at /storybook/
+        run: |
+          npm run build-storybook
+          cp -R storybook-static dist/storybook
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-site
+          path: dist
+          retention-days: 3
+          if-no-files-found: error
