@@ -29,15 +29,26 @@ function blockscoutTx(overrides: Record<string, unknown> = {}) {
   };
 }
 
+const NOW = Date.UTC(2026, 11, 12, 4) / 1000;
+
 describe('parseBlockscoutPayouts', () => {
   it('reads plain ETH sends from the faucet, newest first as given', () => {
     const payouts = parseBlockscoutPayouts(
-      { items: [blockscoutTx(), blockscoutTx({ hash: hash('CD'), status: null, result: 'pending' })] },
-      FAUCET
+      {
+        items: [
+          blockscoutTx(),
+          blockscoutTx({ hash: hash('CD'), status: null, result: 'pending' }),
+          blockscoutTx({ hash: hash('ef'), status: null, result: 'pending', timestamp: null }),
+        ],
+      },
+      FAUCET,
+      NOW
     );
     expect(payouts).toEqual([
       { hash: hash('ab'), to: ALICE, amountEth: 1, timestamp: Date.UTC(2026, 11, 12, 3) / 1000, status: 'confirmed' },
       { hash: hash('cd'), to: ALICE, amountEth: 1, timestamp: Date.UTC(2026, 11, 12, 3) / 1000, status: 'pending' },
+      // Not mined yet, so it has no time: listed as pending now.
+      { hash: hash('ef'), to: ALICE, amountEth: 1, timestamp: NOW, status: 'pending' },
     ]);
   });
 
@@ -54,17 +65,17 @@ describe('parseBlockscoutPayouts', () => {
       'junk',
       null,
     ];
-    expect(parseBlockscoutPayouts({ items }, FAUCET)).toEqual([]);
+    expect(parseBlockscoutPayouts({ items }, FAUCET, NOW)).toEqual([]);
   });
 
   it('stops at the limit', () => {
     const items = Array.from({ length: 30 }, () => blockscoutTx());
-    expect(parseBlockscoutPayouts({ items }, FAUCET, 20)).toHaveLength(20);
+    expect(parseBlockscoutPayouts({ items }, FAUCET, NOW, 20)).toHaveLength(20);
   });
 
   it('refuses a body that is not a list of transactions', () => {
-    expect(() => parseBlockscoutPayouts({ message: 'rate limited' }, FAUCET)).toThrow();
-    expect(() => parseBlockscoutPayouts(null, FAUCET)).toThrow();
+    expect(() => parseBlockscoutPayouts({ message: 'rate limited' }, FAUCET, NOW)).toThrow();
+    expect(() => parseBlockscoutPayouts(null, FAUCET, NOW)).toThrow();
   });
 });
 
@@ -84,12 +95,12 @@ describe('createChainReader', () => {
   it('asks the explorer for sends from the faucet address, and fails on a bad answer', async () => {
     const fetcher = vi.fn(async () => Response.json({ items: [blockscoutTx()] }));
     const reader = createChainReader(env, fetcher as unknown as typeof fetch);
-    expect(await reader.recentPayouts(FAUCET, 20)).toHaveLength(1);
+    expect(await reader.recentPayouts(FAUCET, 20, NOW)).toHaveLength(1);
     expect(String((fetcher.mock.calls[0] as unknown[])[0])).toBe(
       `https://explorer.example/api/v2/addresses/${FAUCET}/transactions?filter=from`
     );
     const down = createChainReader(env, (async () => new Response('busy', { status: 429 })) as unknown as typeof fetch);
-    await expect(down.recentPayouts(FAUCET, 20)).rejects.toThrow();
+    await expect(down.recentPayouts(FAUCET, 20, NOW)).rejects.toThrow();
   });
 });
 

@@ -30,7 +30,7 @@ ENS_DAILY_CAP_ETH = "25"
 # that way in off for the day.
 X_DAILY_LOOKUPS = "500"
 ENS_DAILY_CHECKS = "3000"
-# The page's live stats are cached for a minute per Cloudflare location; each
+# The page's live stats are cached for 5 minutes per Cloudflare location; each
 # fresh copy reads the faucet's balance (one RPC call) and its recent payouts
 # (one Blockscout call). Past this many a UTC day, the page shows the counts
 # without them until the next day.

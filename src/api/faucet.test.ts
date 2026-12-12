@@ -57,7 +57,7 @@ describe('createHttpFaucet', () => {
     const good = { updatedAt: 1, daily: [], byHour: [], last24h: { claims: 0 }, recent: null };
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(good)));
     await expect(createHttpFaucet('/api').stats()).resolves.toEqual(good);
-    expect(fetch).toHaveBeenCalledWith('/api/stats');
+    expect(fetch).toHaveBeenCalledWith('/api/stats', { cache: 'no-store' });
 
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'stats_unavailable' }, { status: 503 })));
     await expect(createHttpFaucet('/api').stats()).rejects.toThrow(/couldn.t load/);

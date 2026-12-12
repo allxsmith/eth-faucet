@@ -12,7 +12,7 @@ import { LINKS } from '../config';
 import { shortAddress } from '../lib/address';
 import { timeAgo } from '../lib/timeAgo';
 import type { StatsState } from '../lib/useFaucetStats';
-import { SectionHeading, StatsUnavailable } from './LiveDataNote';
+import { PAUSED_TEXT, SectionHeading, StatsUnavailable } from './LiveDataNote';
 
 /** A payout as the table shows it. */
 export interface ClaimRow {
@@ -72,20 +72,23 @@ const columns: DataTableColumn<ClaimRow>[] = [
 
 interface RecentClaimsProps {
   stats: StatsState;
+  /** Unix seconds that "2 minutes ago" counts from. Defaults to when the page got the numbers. */
+  now?: number;
 }
 
 /**
  * Section 6: the last 20 payouts, as anyone can see them on-chain. Only the
  * recipient, amount and time: never which account claimed.
  */
-export function RecentClaims({ stats }: RecentClaimsProps) {
+export function RecentClaims({ stats, now }: RecentClaimsProps) {
   const data = stats.status === 'ready' ? stats.data : null;
+  const current = now ?? (stats.status === 'ready' ? stats.readAt : undefined) ?? data?.updatedAt ?? 0;
   const rows: ClaimRow[] =
     data?.recent?.map(payout => ({
       id: payout.hash,
       address: payout.to,
       amountEth: payout.amountEth,
-      when: timeAgo(payout.timestamp, data.updatedAt),
+      when: timeAgo(payout.timestamp, Math.max(current, payout.timestamp)),
       status: payout.status,
       txHash: payout.hash,
     })) ?? [];
@@ -97,7 +100,7 @@ export function RecentClaims({ stats }: RecentClaimsProps) {
         <SectionHeading isDemo={stats.status === 'ready' && stats.isDemo}>Recent claims</SectionHeading>
         {unavailable ? (
           <StatsUnavailable>
-            The recent payouts couldn't load just now.{' '}
+            {data?.chainReadsPaused ? PAUSED_TEXT : "The recent payouts couldn't load just now."}{' '}
             {data?.faucetAddress && (
               <a href={LINKS.etherscanAddress(data.faucetAddress)} target="_blank" rel="noopener">
                 See them on Etherscan

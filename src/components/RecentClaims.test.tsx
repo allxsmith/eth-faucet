@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import { STORY_FAUCET_ADDRESS, storyStats, storyStatsState } from '../stories/fakeFaucet';
+import { STORY_FAUCET_ADDRESS, STORY_NOW, storyStats, storyStatsState } from '../stories/fakeFaucet';
 import { RecentClaims } from './RecentClaims';
 
 describe('RecentClaims', () => {
   it('lists the recent payouts with Etherscan links and how long ago they went out', () => {
     const data = storyStats('ready');
     const [first] = data.recent!;
-    render(<RecentClaims stats={{ status: 'ready', data, isDemo: false }} />);
+    render(<RecentClaims stats={{ status: 'ready', data, isDemo: false }} now={STORY_NOW} />);
     const links = screen.getAllByRole('link', { name: /etherscan/i });
     expect(links).toHaveLength(20);
     expect(links[0]).toHaveAttribute('href', `https://sepolia.etherscan.io/tx/${first.hash}`);
@@ -35,6 +35,17 @@ describe('RecentClaims', () => {
       'href',
       `https://sepolia.etherscan.io/address/${STORY_FAUCET_ADDRESS}`
     );
+  });
+
+  it('counts "ago" from now, not from when the numbers were read', () => {
+    const data = storyStats('ready');
+    render(<RecentClaims stats={{ status: 'ready', data, isDemo: false }} now={STORY_NOW + 600} />);
+    expect(within(screen.getAllByRole('row')[1]).getByText('11 min ago')).toBeInTheDocument();
+  });
+
+  it('says when chain reads are paused for the day', () => {
+    render(<RecentClaims stats={storyStatsState('paused')} />);
+    expect(screen.getByRole('status')).toHaveTextContent(/paused until 00:00 UTC/i);
   });
 
   it('says so when the stats call failed', () => {

@@ -31,15 +31,21 @@ export type StatsOutcome =
   | 'empty'
   /** D1 answered, but the RPC and the explorer didn't: no balance, no payout list. */
   | 'partial'
+  /** The day's chain reads are spent: counts show, balance and payouts wait for 00:00 UTC. */
+  | 'paused'
   /** The stats call fails. */
   | 'error'
   /** The stats call never answers, to show the loading state. */
   | 'pending';
 
 /** The stats the fake server answers for an outcome ('error' and 'pending' have none). */
-export function storyStats(outcome: Exclude<StatsOutcome, 'error' | 'pending'> = 'ready'): FaucetStats {
-  const busy = { ...demoStats(STORY_NOW), faucetAddress: STORY_FAUCET_ADDRESS, balanceEth: 48.25 };
+export function storyStats(
+  outcome: Exclude<StatsOutcome, 'error' | 'pending'> = 'ready',
+  now = STORY_NOW
+): FaucetStats {
+  const busy = { ...demoStats(now), faucetAddress: STORY_FAUCET_ADDRESS, balanceEth: 48.25 };
   if (outcome === 'partial') return { ...busy, balanceEth: null, recent: null };
+  if (outcome === 'paused') return { ...busy, balanceEth: null, recent: null, chainReadsPaused: true };
   if (outcome === 'empty') {
     return {
       ...busy,
@@ -151,7 +157,8 @@ export function fakeFaucet({
     stats: () => {
       if (stats === 'pending') return never();
       if (stats === 'error') return Promise.reject(errorFor('stats_unavailable'));
-      return Promise.resolve(storyStats(stats));
+      // Read "now", like the real worker, so the table's times read as recent.
+      return Promise.resolve(storyStats(stats, Math.floor(Date.now() / 1000)));
     },
   };
 }

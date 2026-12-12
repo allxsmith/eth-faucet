@@ -62,17 +62,24 @@ export interface Deps {
   log?: (event: LogEvent) => void;
 }
 
-/** The two Cache API methods the stats route uses. */
+/** The Cache API methods the stats route uses. */
 export interface CacheLike {
   match(request: Request): Promise<Response | undefined>;
   put(request: Request, response: Response): Promise<void>;
+  delete(request: Request): Promise<boolean>;
 }
 
 /**
- * Seconds the public stats are cached for, at the edge and in browsers. Every
- * miss reads D1, the RPC (Infura budget) and Blockscout, so keep it at a minute or more.
+ * Seconds the public stats are cached for at the edge, per Cloudflare
+ * location. Every miss reads D1, the RPC (Infura budget) and Blockscout, and
+ * takes from STATS_DAILY_READS: at 5 minutes one busy location uses 288 reads
+ * a day. A payout clears the copy where it was claimed, so the claimer sees it.
  */
-export const STATS_MAX_AGE = 60;
+export const STATS_MAX_AGE = 300;
+
+function statsCacheKey(env: Env): Request {
+  return new Request(`${siteUrl(env)}/api/stats`);
+}
 
 interface OAuthState {
   exp: number;
@@ -260,12 +267,12 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
 
 /**
  * The page's live numbers. Public and the same for everyone, so they're
- * cached for a minute under one key (any query string is ignored), and a
- * flood of requests costs one D1, RPC and Blockscout read a minute per
+ * cached for STATS_MAX_AGE under one key (any query string is ignored), and
+ * a flood of requests costs one D1, RPC and Blockscout read per 5 minutes per
  * Cloudflare location. No cookie is read or set.
  */
 async function publicStats(env: Env, deps: Deps, now: number, log: (event: LogEvent) => void): Promise<Response> {
-  const key = new Request(`${siteUrl(env)}/api/stats`);
+  const key = statsCacheKey(env);
   if (deps.cache) {
     try {
       const hit = await deps.cache.match(key);
@@ -279,7 +286,9 @@ async function publicStats(env: Env, deps: Deps, now: number, log: (event: LogEv
   try {
     // Every cache miss reads the RPC and Blockscout, and there's one cache
     // per Cloudflare location, so a daily budget caps what the stats can cost.
-    const readChain = await deps.store.take('stats_reads', utcDay(now), statsDailyReads);
+    // Only a read that will reach the chain counts against the budget.
+    const readChain =
+      !deps.chain?.faucetAddress() || (await deps.store.take('stats_reads', utcDay(now), statsDailyReads));
     if (!readChain) log('stats_budget');
     body = await buildStats(
       deps.store,
@@ -591,6 +600,12 @@ async function claim(
     await deps.store.recordPayout(now, dropEth);
   } catch {
     // The chart misses one payout.
+  }
+  // So the claimer's next stats read shows their payout (this location only).
+  try {
+    await deps.cache?.delete(statsCacheKey(env));
+  } catch {
+    // The stats catch up within STATS_MAX_AGE.
   }
 
   // The tx hash goes back to this browser only. It is not stored or logged.

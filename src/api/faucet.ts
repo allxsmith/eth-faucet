@@ -51,6 +51,11 @@ export interface FaucetStats {
   byHour: { weekday: number; hour: number; payouts: number }[];
   /** The last payouts, newest first, or null when they couldn't be read. */
   recent: RecentPayout[] | null;
+  /**
+   * True when the worker's daily budget of chain reads is spent: the balance
+   * and payouts stay empty until 00:00 UTC.
+   */
+  chainReadsPaused: boolean;
 }
 
 /** An error with a short code from the server and a sentence for people. */
@@ -198,9 +203,17 @@ export function createHttpFaucet(
     },
     claim: recipient => post<ClaimResult>('/claim', { recipient }),
     async stats() {
-      const response = await fetch(`${root}/stats`);
+      // Skip the browser's copy, so a refresh after a claim shows it.
+      const response = await fetch(`${root}/stats`, { cache: 'no-store' });
       const data = (await response.json().catch(() => null)) as FaucetStats | null;
-      if (!response.ok || !data || !Array.isArray(data.daily) || !Array.isArray(data.byHour) || !data.last24h) {
+      if (
+        !response.ok ||
+        !data ||
+        !Array.isArray(data.daily) ||
+        !Array.isArray(data.byHour) ||
+        !data.last24h ||
+        typeof data.updatedAt !== 'number'
+      ) {
         throw errorFor('stats_unavailable');
       }
       return data;

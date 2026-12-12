@@ -54,6 +54,11 @@ export interface StatsBody {
   byHour: HourCell[];
   /** The last payouts from the faucet wallet, newest first, or null if they couldn't be read. */
   recent: RecentPayout[] | null;
+  /**
+   * True when the day's budget of chain reads (STATS_DAILY_READS) is spent:
+   * the balance and payouts are null until the next UTC day.
+   */
+  chainReadsPaused: boolean;
 }
 
 /** Reads the chain for the stats. Swapped for a fake in tests. */
@@ -61,7 +66,8 @@ export interface ChainReader {
   /** The faucet wallet's public address, or null if the key isn't usable. */
   faucetAddress(): Address | null;
   balanceWei(address: Address): Promise<bigint>;
-  recentPayouts(address: Address, limit: number): Promise<RecentPayout[]>;
+  /** `now` (Unix seconds) stands in for the time of a send that isn't mined yet. */
+  recentPayouts(address: Address, limit: number, now: number): Promise<RecentPayout[]>;
 }
 
 export const DEFAULT_BLOCKSCOUT_API_URL = 'https://eth-sepolia.blockscout.com/api/v2';
@@ -80,9 +86,15 @@ function addressOf(value: unknown): Address | null {
  * Turns Blockscout's list of an address's transactions
  * (`/addresses/{address}/transactions?filter=from`) into payouts. Anything
  * that isn't a plain ETH send from `from` with a well-formed hash, recipient,
- * value and time is skipped, and failed sends are left out.
+ * value is skipped, and failed sends are left out. A send that isn't mined
+ * yet has no time, so it's listed as pending at `now` (Unix seconds).
  */
-export function parseBlockscoutPayouts(body: unknown, from: Address, limit = RECENT_PAYOUTS): RecentPayout[] {
+export function parseBlockscoutPayouts(
+  body: unknown,
+  from: Address,
+  now: number,
+  limit = RECENT_PAYOUTS
+): RecentPayout[] {
   const items = body && typeof body === 'object' ? (body as { items?: unknown }).items : undefined;
   if (!Array.isArray(items)) throw new Error('unexpected_response');
   const payouts: RecentPayout[] = [];
@@ -98,14 +110,15 @@ export function parseBlockscoutPayouts(body: unknown, from: Address, limit = REC
     const wei = BigInt(tx.value);
     if (wei <= 0n) continue;
     if (tx.status === 'error' || tx.result === 'error') continue;
+    const confirmed = tx.status === 'ok' || tx.result === 'success';
     const time = typeof tx.timestamp === 'string' ? Date.parse(tx.timestamp) : Number.NaN;
-    if (!Number.isFinite(time)) continue;
+    if (confirmed && !Number.isFinite(time)) continue;
     payouts.push({
       hash: tx.hash.toLowerCase() as Hex,
       to,
       amountEth: Number(formatEther(wei)),
-      timestamp: Math.floor(time / 1000),
-      status: tx.status === 'ok' || tx.result === 'success' ? 'confirmed' : 'pending',
+      timestamp: Number.isFinite(time) ? Math.floor(time / 1000) : now,
+      status: confirmed ? 'confirmed' : 'pending',
     });
   }
   return payouts;
@@ -132,13 +145,13 @@ export function createChainReader(env: Env, fetcher: typeof fetch = (...args) =>
       return address;
     },
     balanceWei: target => client.getBalance({ address: target }),
-    async recentPayouts(target, limit) {
+    async recentPayouts(target, limit, now) {
       const response = await fetcher(`${base}/addresses/${target}/transactions?filter=from`, {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!response.ok) throw new Error('unexpected_response');
-      return parseBlockscoutPayouts(await response.json(), target, limit);
+      return parseBlockscoutPayouts(await response.json(), target, now, limit);
     },
   };
 }
@@ -214,7 +227,7 @@ export async function buildStats(
         )
       : null,
     chain && address && readChain
-      ? chain.recentPayouts(address, RECENT_PAYOUTS).catch(() => {
+      ? chain.recentPayouts(address, RECENT_PAYOUTS, now).catch(() => {
           log('stats_payouts_failed');
           return null;
         })
@@ -243,5 +256,6 @@ export async function buildStats(
           },
     ...chartData(rows, now),
     recent,
+    chainReadsPaused: Boolean(chain && address && !readChain),
   };
 }

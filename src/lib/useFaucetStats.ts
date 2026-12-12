@@ -10,9 +10,14 @@ export type StatsState =
       data: FaucetStats;
       /** Demo mode: the numbers are made up, and the sections say so. */
       isDemo: boolean;
+      /**
+       * Unix seconds when this browser got the numbers. They may have been read
+       * on the worker a few minutes before (updatedAt), from its cache.
+       */
+      readAt?: number;
     };
 
-/** How often the page reads the numbers again. The worker caches them for a minute. */
+/** How often the page reads the numbers again. The worker caches them for up to 5 minutes. */
 export const STATS_REFRESH_MS = 60_000;
 
 /**
@@ -29,7 +34,13 @@ export function useFaucetStats(client: FaucetClient, refreshMs = STATS_REFRESH_M
     read.current = () =>
       client.stats().then(
         data => {
-          if (live) setState({ status: 'ready', data, isDemo: client.isDemo });
+          if (!live) return;
+          // Two reads can cross (a timer read and a refresh after a claim): keep the newer.
+          setState(previous =>
+            previous.status === 'ready' && previous.data.updatedAt > data.updatedAt
+              ? previous
+              : { status: 'ready', data, isDemo: client.isDemo, readAt: Math.floor(Date.now() / 1000) }
+          );
         },
         () => {
           if (live) setState(previous => (previous.status === 'ready' ? previous : { status: 'error' }));

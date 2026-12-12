@@ -86,7 +86,10 @@ export function PrivacySection() {
               <ul>
                 <li>
                   The transfer itself is public. Anyone can see on Sepolia that
-                  the faucet sent ETH to your address, and when.
+                  the faucet sent ETH to your address, and when. The Recent
+                  claims table on this page shows the same thing for the last
+                  payouts, read from the chain: address, amount, time and
+                  transaction. It never shows which account claimed.
                 </li>
                 <li>
                   For a moment, while your claim is handled, the server holds

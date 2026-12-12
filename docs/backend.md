@@ -54,13 +54,17 @@ yesterday, and hourly payout totals older than 31 days.
 ## Live stats
 
 `GET /api/stats` feeds the page's stats, charts and recent claims. It's public,
-reads no cookie and is the same for everyone, so it's cached for 60 seconds
+reads no cookie and is the same for everyone, so it's cached for 5 minutes
 (`STATS_MAX_AGE`) in Cloudflare's edge cache under one key, query strings
-ignored, and browsers may keep it as long. A flood of requests costs one D1,
-RPC and Blockscout read a minute per Cloudflare location, and the chain reads
+ignored. A payout clears that copy in the location where it was claimed, so
+the claimer sees it, and the page asks with `cache: 'no-store'` so the
+browser never serves an old copy. A flood of requests costs one D1, RPC and
+Blockscout read per 5 minutes per Cloudflare location, and the chain reads
 also take from a daily budget (`STATS_DAILY_READS`, bucket `stats_reads` in
-`daily_counts`). Past it, the balance and payouts come back `null` until the
-next UTC day, logged once per miss as `stats_budget`.
+`daily_counts`; a read with no faucet address takes none). Past it, the
+balance and payouts come back `null` with `chainReadsPaused: true` until the
+next UTC day, so the page says they're paused, and each miss logs
+`stats_budget`.
 
 | Number | Source |
 | --- | --- |

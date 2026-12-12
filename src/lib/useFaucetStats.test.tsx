@@ -31,6 +31,20 @@ describe('useFaucetStats', () => {
     expect(result.current.stats.status).toBe('ready');
   });
 
+  it('keeps the newer numbers when two reads cross', async () => {
+    let finishOld: (value: ReturnType<typeof storyStats>) => void = () => {};
+    const newer = storyStats('ready', 2_000_000_000);
+    const stats = vi
+      .fn()
+      .mockReturnValueOnce(new Promise(resolve => (finishOld = resolve)))
+      .mockResolvedValueOnce(newer);
+    const faucet = client(stats);
+    const { result } = renderHook(() => useFaucetStats(faucet, 0));
+    await act(() => result.current.refresh());
+    await act(async () => finishOld(storyStats('ready', 1_900_000_000)));
+    expect(result.current.stats).toMatchObject({ status: 'ready', data: { updatedAt: 2_000_000_000 } });
+  });
+
   it('reports an error when the first load fails', async () => {
     const faucet = client(() => Promise.reject(new Error('down')));
     const { result } = renderHook(() => useFaucetStats(faucet, 0));

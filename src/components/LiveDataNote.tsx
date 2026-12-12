@@ -23,6 +23,10 @@ export function SectionHeading({ children, isDemo = false }: SectionHeadingProps
   );
 }
 
+/** The worker's daily budget of chain reads is spent, so these wait for 00:00 UTC. */
+export const PAUSED_TEXT =
+  'Live chain reads are paused until 00:00 UTC, to keep the faucet within its daily budget.';
+
 /** Says a section's live numbers couldn't load. Announced to screen readers. */
 export function StatsUnavailable({ children }: { children?: ReactNode }) {
   return (

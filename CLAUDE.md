@@ -176,7 +176,9 @@ every backend change against this list.
   signer or tx hash, or anything that links an account to a wallet.
 - Logs are the fixed words in `LogEvent` only. RPC errors can quote the
   address, so they are never logged.
-- Wallet addresses travel only in POST bodies, never in URLs or query strings.
+- Claimants' wallet addresses travel only in POST bodies, never in URLs or
+  query strings. The faucet's own public address is the exception: the
+  stats read it from Blockscout and the page links it on Etherscan.
 - Rate-limit keys are HMACs of the IP, never the IP. Workers invocation logs
   stay off in `wrangler.toml`.
 - If a change touches what is stored or shown to people about privacy, update
