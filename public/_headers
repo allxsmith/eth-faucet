@@ -1,0 +1,8 @@
+# Cloudflare Workers static assets: extra response headers.
+# The social card and home-screen icon keep their names when they change, so
+# caches keep them a day and may serve the old copy while they refetch.
+/social-card.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/apple-touch-icon.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
