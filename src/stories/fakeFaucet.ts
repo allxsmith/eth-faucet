@@ -3,7 +3,7 @@
  * wallet or the worker, so every story runs offline with no secrets.
  */
 import { errorFor, type ClaimResult, type FaucetClient, type Provider } from '../api/faucet';
-import { useState } from 'react';
+import { createElement, useMemo, type ComponentType } from 'react';
 import { SITE } from '../config';
 
 /** A made-up but well-formed transaction hash. */
@@ -98,26 +98,41 @@ export function fakeFaucet({
   };
 }
 
+const AUTH_PARAMS = ['auth', 'provider', 'next'];
+
+function setAuthParams(params: Record<string, string> | null) {
+  const url = new URL(window.location.href);
+  for (const key of AUTH_PARAMS) url.searchParams.delete(key);
+  for (const [key, value] of Object.entries(params ?? {})) url.searchParams.set(key, value);
+  window.history.replaceState(null, '', url.toString());
+}
+
 /**
  * Puts a sign-in result on the page's address (?auth=…), as the worker does
- * when GitHub or X sends someone back. Use as a story's beforeEach; it puts
- * the address back afterwards.
+ * when GitHub or X sends someone back. The claim card reads it once when it
+ * mounts and then clears it, so the decorator puts it back on every render
+ * (a remount, or a theme switch, shows it again). beforeEach takes it off
+ * when the story is left, so the next story starts clean.
  */
-export function withAuthParams(params: Record<string, string>) {
-  return () => {
-    const before = window.location.href;
-    const url = new URL(before);
-    for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-    window.history.replaceState(null, '', url.toString());
-    return () => window.history.replaceState(null, '', before);
+export function returnedFromSignIn(params: Record<string, string>) {
+  return {
+    decorators: [
+      (Story: ComponentType) => {
+        setAuthParams(params);
+        return createElement(Story);
+      },
+    ],
+    beforeEach: () => () => setAuthParams(null),
   };
 }
 
 /**
  * One fake client per mounted story, so a sign-in in one story (or one run
- * of a play function) never leaks into the next.
+ * of a play function) never leaks into the next. A new client is made when
+ * the options change, so the Controls panel's faucet settings take effect.
  */
 export function useFakeFaucet(options: FakeFaucetOptions = {}): FaucetClient {
-  const [client] = useState(() => fakeFaucet(options));
-  return client;
+  // Keyed on the options' content, not the object, which is new each render.
+  const key = JSON.stringify(options);
+  return useMemo(() => fakeFaucet(JSON.parse(key) as FakeFaucetOptions), [key]);
 }

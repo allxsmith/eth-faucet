@@ -4,7 +4,7 @@ import type { ClaimResult } from '../api/faucet';
 import {
   STORY_NEXT_CLAIM_AT,
   useFakeFaucet,
-  withAuthParams,
+  returnedFromSignIn,
   type FakeFaucetOptions,
 } from '../stories/fakeFaucet';
 import { signInWithEns, submitClaim } from '../stories/play';
@@ -64,24 +64,24 @@ export const SignedInWithEns: Story = { args: { faucet: { signedIn: 'ens' } } };
 
 export const ReturnedVerified: Story = {
   args: { faucet: { signedIn: 'github' } },
-  beforeEach: withAuthParams({ auth: 'ok', provider: 'github' }),
+  ...returnedFromSignIn({ auth: 'ok', provider: 'github' }),
 };
 
 export const ReturnedNotPaidGitHub: Story = {
-  beforeEach: withAuthParams({ auth: 'not-paid', provider: 'github' }),
+  ...returnedFromSignIn({ auth: 'not-paid', provider: 'github' }),
 };
 
 export const ReturnedNotPaidX: Story = {
-  beforeEach: withAuthParams({ auth: 'not-paid', provider: 'x' }),
+  ...returnedFromSignIn({ auth: 'not-paid', provider: 'x' }),
 };
 
 /** The account claimed in the last 24 hours, so sign-in stops there. */
 export const ReturnedAlreadyClaimed: Story = {
-  beforeEach: withAuthParams({ auth: 'cooldown', provider: 'github', next: String(STORY_NEXT_CLAIM_AT) }),
+  ...returnedFromSignIn({ auth: 'cooldown', provider: 'github', next: String(STORY_NEXT_CLAIM_AT) }),
 };
 
 export const ReturnedSignInError: Story = {
-  beforeEach: withAuthParams({ auth: 'error', provider: 'x' }),
+  ...returnedFromSignIn({ auth: 'error', provider: 'x' }),
 };
 
 // ENS sign-in

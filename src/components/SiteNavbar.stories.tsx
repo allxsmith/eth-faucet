@@ -10,6 +10,12 @@ const meta = {
   // The switch works in the story, like on the page.
   render: function Render(args) {
     const [dark, setDark] = useState(args.dark);
+    // Follow the dark control in the Controls panel too.
+    const [darkArg, setDarkArg] = useState(args.dark);
+    if (darkArg !== args.dark) {
+      setDarkArg(args.dark);
+      setDark(args.dark);
+    }
     return (
       <SiteNavbar
         dark={dark}

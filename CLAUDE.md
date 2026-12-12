@@ -13,8 +13,8 @@ backend.
 
 - `src/`: Vite + React 19 + TypeScript site, built with `@allxsmith/bestax-bulma`
   and `@allxsmith/bestax-charts`. `src/api/faucet.ts` is the only code that
-  talks to the backend; `createDemoFaucet()` is the stand-in for demo mode and
-  stories.
+  talks to the backend; `createDemoFaucet()` is the stand-in for demo mode;
+  stories use the fake in `src/stories/fakeFaucet.ts`.
 - `worker/`: Cloudflare Worker that serves `dist/` and `/api/*`: GitHub and X
   OAuth, ENS (Sign-In with Ethereum) sign-in, the once-a-day check in D1, and
   the payout with viem. Hourly cron purges old claim rows.

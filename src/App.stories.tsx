@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, screen, within } from 'storybook/test';
 import App from './App';
 import { PITCH_STORAGE_KEY } from './lib/pitch';
-import { useFakeFaucet, withAuthParams, type FakeFaucetOptions } from './stories/fakeFaucet';
+import { useFakeFaucet, returnedFromSignIn, type FakeFaucetOptions } from './stories/fakeFaucet';
 import { submitClaim } from './stories/play';
 
 /** The whole page, with a fake faucet made fresh for each story. */
@@ -55,7 +55,7 @@ export const SignedInWithEns: Story = { args: { faucet: { signedIn: 'ens' } } };
 /** Back from GitHub with a paid plan: the card says so and asks for an address. */
 export const ReturnedFromGitHub: Story = {
   args: { faucet: { signedIn: 'github' } },
-  beforeEach: withAuthParams({ auth: 'ok', provider: 'github' }),
+  ...returnedFromSignIn({ auth: 'ok', provider: 'github' }),
 };
 
 // Claims

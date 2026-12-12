@@ -1,5 +1,5 @@
 /** Steps shared by stories whose play function walks through a claim. */
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { STORY_ADDRESS } from './fakeFaucet';
 
 type Canvas = ReturnType<typeof within>;
@@ -7,7 +7,8 @@ type Canvas = ReturnType<typeof within>;
 /** Types a recipient into the claim card and presses the claim button. */
 export async function submitClaim(canvas: Canvas, recipient = STORY_ADDRESS) {
   const input = await canvas.findByLabelText(/sepolia address or ens name/i);
-  await expect(input).toBeEnabled();
+  // The box opens once the faucet's status says someone is signed in.
+  await waitFor(() => expect(input).toBeEnabled());
   await userEvent.type(input, recipient);
   await userEvent.click(canvas.getByRole('button', { name: /send me/i }));
 }
