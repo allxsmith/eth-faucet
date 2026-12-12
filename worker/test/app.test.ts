@@ -332,7 +332,9 @@ describe('claims', () => {
 
     // Another account in the same browser is sent back before X is asked
     // (no billed lookup), and an ENS sign-in stops before the wallet signs.
-    const back = await app.signIn('x');
+    const start = await app.request('/api/auth/x/start');
+    const back = new URL(start.headers.get('Location')!);
+    expect(back.origin).toBe(SITE);
     expect(back.searchParams.get('auth')).toBe('browser');
     expect(back.searchParams.get('next')).toBe(String(1_800_000_000 + 86_400));
     expect(app.xLookups()).toBe(0);
