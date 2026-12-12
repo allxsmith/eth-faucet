@@ -107,7 +107,7 @@ describe('createHttpFaucet', () => {
     expect(error.message).toMatch(/at least 0\.001 ETH on Ethereum mainnet/);
   });
 
-  it('passes on the Turnstile site key from the status', async () => {
+  it('passes on the Turnstile site key and the pause switch from the status', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => Response.json({ providers: ['github'], signedIn: null, turnstileSiteKey: '0xsite' }))
@@ -116,7 +116,13 @@ describe('createHttpFaucet', () => {
       providers: ['github'],
       signedIn: null,
       turnstileSiteKey: '0xsite',
+      paused: false,
     });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ providers: ['github'], signedIn: null, turnstileSiteKey: null, paused: true }))
+    );
+    await expect(createHttpFaucet('/api').status()).resolves.toMatchObject({ paused: true });
   });
 
   it('reads the live numbers, and fails cleanly on a bad answer', async () => {
