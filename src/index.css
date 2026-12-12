@@ -25,11 +25,18 @@
     100% 100%, 100% 100%, 100% 100%;
 }
 
-/* Its colors come from Title and SubTitle's textColor. Bulma has no helper
-   for these two. */
+/* The hero's title and subtitle keep their pale blue on the dark sky in both
+   color modes. They set Bulma's own title variables, tinted by the Theme's
+   link hue, so changing linkH in SiteTheme retints them. Bulma declares these
+   variables on .title and .subtitle themselves, so Theme can't set them. */
 .cosmic-hero .title {
+  --bulma-title-color: hsl(var(--bulma-link-h), 100%, 98%);
   line-height: 1.05;
   text-wrap: balance;
+}
+
+.cosmic-hero .subtitle {
+  --bulma-subtitle-color: hsl(var(--bulma-link-h), 100%, 89%);
 }
 
 .cosmic-whale {
