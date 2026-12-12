@@ -1,16 +1,17 @@
 name: PR preview
 
 # Step 1 of the PR previews: builds the site in demo mode and its Storybook,
-# and uploads them as an artifact. Runs the PR's own code, so it gets NO
-# secrets and a read-only token. pr-preview-deploy.yml (which always runs
-# from main) then puts the files on Cloudflare and comments the links.
+# and uploads them as an artifact, with the PR number. On close it only
+# uploads the PR number. Runs the PR's own code, so it gets NO secrets and a
+# read-only token. pr-preview-deploy.yml (which always runs from main) then
+# deploys the files and comments the links, or deletes a closed PR's preview.
 #
 # Demo mode (no VITE_FAUCET_API_URL) means the site never calls the faucet
 # API: pretend sign-in, no ETH sent. PRs from forks and Dependabot are skipped.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, closed]
 
 permissions:
   contents: read
@@ -20,8 +21,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Tells pr-preview-deploy.yml which PR this run was for. It checks the
+  # number against GitHub before using it.
+  record:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir pr-event
+          echo "$PR_NUMBER" > pr-event/number
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pr-event
+          path: pr-event
+          retention-days: 3
+
   build:
     if: >-
+      github.event.action != 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
