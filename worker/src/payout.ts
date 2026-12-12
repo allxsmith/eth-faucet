@@ -42,8 +42,10 @@ export type PayoutLimit = 'gas_too_high' | 'fees_too_high';
 
 /** Thrown by `sign` when a payout would cost more than the limits allow. */
 export class PayoutLimitError extends Error {
-  constructor(readonly reason: PayoutLimit) {
+  readonly reason: PayoutLimit;
+  constructor(reason: PayoutLimit) {
     super(reason);
+    this.reason = reason;
   }
 }
 
