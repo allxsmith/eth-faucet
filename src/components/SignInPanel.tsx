@@ -88,12 +88,15 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
   }
 
   return (
-    <div className="mb-4">
+    <div className="sign-in-panel mb-4">
       <p className="mb-2">Verify with one of these to claim:</p>
-      <Buttons>
+      {/* One row of equal buttons when they fit, a full-width stack when they
+          don't, never two and one. See .verify-buttons in index.css. */}
+      <Buttons className="verify-buttons">
         {providers.map(provider => (
           <Button
             key={provider}
+            isFullWidth
             color={provider === 'ens' && ensOpen ? 'primary' : undefined}
             disabled={busy || (provider === 'x' && needsHuman('x'))}
             onClick={() =>

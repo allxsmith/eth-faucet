@@ -64,6 +64,27 @@
   }
 }
 
+/* The sign-in buttons (GitHub Pro, X Premium, ENS name). Bulma's .buttons
+   wraps them, which leaves one alone on a second row at some card widths,
+   and its grid breakpoints follow the screen, not the card. So the panel is
+   a size container: below 28rem, about what three of the widest label need,
+   the buttons stack at full width; from there up they share one row in
+   equal parts, however many sign-ins are on. In rem, so it follows the
+   reader's font size and zoom. */
+.sign-in-panel {
+  container-type: inline-size;
+}
+.sign-in-panel .verify-buttons {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (min-width: 28rem) {
+  .sign-in-panel .verify-buttons {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+}
+
 /* A faint starfield behind the rest of the page in dark mode. */
 html[data-theme='dark'] body {
   background-image:
