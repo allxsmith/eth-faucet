@@ -73,7 +73,12 @@ export type ClaimOutcome =
   | 'payout_unconfirmed'
   | 'ens_daily_cap'
   | 'bad_recipient'
-  | 'not_signed_in';
+  | 'not_signed_in'
+  | 'faucet_empty'
+  | 'wallet_cooldown'
+  | 'ip_cooldown'
+  | 'browser_cooldown'
+  | 'name_lookup_busy';
 
 /** What the fake server does for an ENS sign-in. */
 export type EnsOutcome =
@@ -145,7 +150,9 @@ export function fakeFaucet({
       if (claim === 'pending') return never();
       await wait(delayMs);
       if (!signedIn || claim === 'not_signed_in') throw errorFor('not_signed_in');
-      if (claim === 'cooldown') throw errorFor('cooldown', { nextClaimAt: STORY_NEXT_CLAIM_AT });
+      if (claim === 'cooldown' || claim === 'browser_cooldown') {
+        throw errorFor(claim, { nextClaimAt: STORY_NEXT_CLAIM_AT });
+      }
       if (claim !== 'success') throw errorFor(claim);
       // The worker clears the claim session after a payout.
       signedIn = null;

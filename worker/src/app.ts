@@ -25,6 +25,8 @@ const SESSION_COOKIE = '__Host-cwf_session';
 /** Set for 24 hours after a claim: this browser has claimed. An extra signal, easy to clear. */
 const CLAIMED_COOKIE = '__Host-cwf_claimed';
 const OAUTH_TTL_SECONDS = 10 * 60;
+/** Left over for gas when deciding whether the faucet can still pay a drop. */
+const GAS_MARGIN_ETH = 0.01;
 const SESSION_TTL_SECONDS = 15 * 60;
 
 /**
@@ -50,6 +52,7 @@ export type LogEvent =
   | 'ip_cooldown'
   | 'ens_replay'
   | 'browser_cooldown'
+  | 'give_back_failed'
   | 'stats_failed'
   | 'stats_balance_failed'
   | 'stats_payouts_failed'
@@ -127,6 +130,12 @@ async function readSession(request: Request, env: Env, now: number): Promise<Ses
   const session = await verifyToken<Session>(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET, now);
   if (!session || typeof session.fp !== 'string' || !PROVIDERS.includes(session.provider)) return null;
   return session;
+}
+
+/** The "already claimed" mark, if this browser holds a valid one. A hint only. */
+async function readClaimed(request: Request, env: Env, now: number): Promise<Claimed | null> {
+  const claimed = await verifyToken<Claimed>(readCookie(request, CLAIMED_COOKIE), env.SESSION_SECRET, now);
+  return claimed?.kind === 'claimed' ? claimed : null;
 }
 
 function json(body: unknown, status = 200, headers: HeadersInit = {}): Response {
@@ -252,6 +261,13 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       log('rate_limited');
       return backToSite(env, { auth: 'busy', provider: name }, [cookie(OAUTH_COOKIE, '', 0)]);
     }
+    // A browser that claimed in the last 24 hours can't claim again, so don't
+    // spend a billed X lookup (or a GitHub round trip) finding that out.
+    const claimed = step === 'start' ? await readClaimed(request, env, now) : null;
+    if (claimed) {
+      log('browser_cooldown');
+      return backToSite(env, { auth: 'browser', provider: name, next: String(claimed.exp) });
+    }
     // No sign-in (and no billed X lookup) while the faucet can't pay a drop.
     if (await cantPay(env, deps, now, log)) {
       return backToSite(env, { auth: 'empty', provider: name }, [cookie(OAUTH_COOKIE, '', 0)]);
@@ -270,8 +286,13 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       log('rate_limited');
       return json({ error: 'rate_limited' }, 429);
     }
-    if (ens[1] === 'challenge' && (await cantPay(env, deps, now, log))) {
-      return json({ error: 'faucet_empty' }, 503);
+    if (ens[1] === 'challenge') {
+      const claimed = await readClaimed(request, env, now);
+      if (claimed) {
+        log('browser_cooldown');
+        return json({ error: 'browser_cooldown', nextClaimAt: claimed.exp }, 429);
+      }
+      if (await cantPay(env, deps, now, log)) return json({ error: 'faucet_empty' }, 503);
     }
     return ens[1] === 'challenge'
       ? ensChallenge(request, env, deps, deps.ens, now, log)
@@ -457,7 +478,7 @@ async function cantPay(env: Env, deps: Deps, now: number, log: (event: LogEvent)
   const address = deps.chain?.faucetAddress();
   if (!deps.chain || !address) return false;
   const balance = await readBalance(deps.store, deps.chain, address, now, log);
-  if (balance === null || balance >= limits(env).dropEth) return false;
+  if (balance === null || balance >= limits(env).dropEth + GAS_MARGIN_ETH) return false;
   log('faucet_empty');
   return true;
 }
@@ -671,8 +692,8 @@ async function claim(
   }
   // This browser claimed in the last 24 hours. Only a hint (clearing cookies
   // gets past it); the server-side checks below are what really hold.
-  const claimed = await verifyToken<Claimed>(readCookie(request, CLAIMED_COOKIE), env.SESSION_SECRET, now);
-  if (claimed?.kind === 'claimed') {
+  const claimed = await readClaimed(request, env, now);
+  if (claimed) {
     log('browser_cooldown');
     return json({ error: 'browser_cooldown', nextClaimAt: claimed.exp }, 429);
   }
@@ -714,59 +735,81 @@ async function claim(
     return json({ error: 'bad_recipient' }, 400);
   }
 
+  const payTo: Address = to;
   const { dropEth, maxClaims, ensMaxClaims } = limits(env);
   const day = utcDay(now);
   const viaEns = session.provider === 'ens';
 
   // What this claim has taken so far, to hand back if it doesn't go out.
   const taken: (() => Promise<void>)[] = [];
+  // Each undo runs even if an earlier one fails, so one D1 error can't leave
+  // a wallet or connection locked out for the rest of the day.
   const giveAllBack = async () => {
-    for (const undo of taken.reverse()) await undo();
+    for (const undo of taken.splice(0).reverse()) {
+      try {
+        await undo();
+      } catch {
+        log('give_back_failed');
+      }
+    }
   };
 
-  // ENS names are cheap to buy in bulk, so ENS claims share a smaller daily
-  // cap. Taken first, so an ENS claim never holds an overall slot it can't use.
-  if (viaEns) {
-    if (!(await deps.store.take('ens_claims', day, ensMaxClaims))) {
-      log('ens_cap');
-      return json({ error: 'ens_daily_cap' }, 429);
+  // Takes the shares and marks in turn. A refusal gives back what was taken;
+  // so does a store error, so a failed write can't lock a wallet out all day.
+  const takeAll = async (): Promise<Response | null> => {
+    // ENS names are cheap to buy in bulk, so ENS claims share a smaller daily
+    // cap. Taken first, so an ENS claim never holds an overall slot it can't use.
+    if (viaEns) {
+      if (!(await deps.store.take('ens_claims', day, ensMaxClaims))) {
+        log('ens_cap');
+        return json({ error: 'ens_daily_cap' }, 429);
+      }
+      taken.push(() => deps.store.giveBack('ens_claims', day));
     }
-    taken.push(() => deps.store.giveBack('ens_claims', day));
-  }
 
-  // One payout per wallet and per connection each UTC day, whatever account
-  // claims. Each is its own keyed, day-salted mark with no time and no link to
-  // the account or to each other, and is set atomically on its own.
-  const walletMark = await dailyMark(env, 'wallet', day, getAddress(to));
-  if (!(await deps.store.takeMark(walletMark, day))) {
-    await giveAllBack();
-    log('wallet_cooldown');
-    return json({ error: 'wallet_cooldown' }, 429);
-  }
-  taken.push(() => deps.store.giveBackMark(walletMark));
+    // One payout per wallet and per connection each UTC day, whatever account
+    // claims. Each is its own keyed, day-salted mark with no time and no link to
+    // the account or to each other, and is set atomically on its own.
+    const walletMark = await dailyMark(env, 'wallet', day, getAddress(payTo));
+    if (!(await deps.store.takeMark(walletMark, day))) {
+      await giveAllBack();
+      log('wallet_cooldown');
+      return json({ error: 'wallet_cooldown' }, 429);
+    }
+    taken.push(() => deps.store.giveBackMark(walletMark));
 
-  const ipMark = await dailyMark(
-    env,
-    'claim-ip',
-    day,
-    dailyVisitorSubject(request.headers.get('CF-Connecting-IP') ?? 'unknown')
-  );
-  if (!(await deps.store.takeMark(ipMark, day))) {
-    await giveAllBack();
-    log('ip_cooldown');
-    return json({ error: 'ip_cooldown' }, 429);
-  }
-  taken.push(() => deps.store.giveBackMark(ipMark));
+    const ipMark = await dailyMark(
+      env,
+      'claim-ip',
+      day,
+      dailyVisitorSubject(request.headers.get('CF-Connecting-IP') ?? 'unknown')
+    );
+    if (!(await deps.store.takeMark(ipMark, day))) {
+      await giveAllBack();
+      log('ip_cooldown');
+      return json({ error: 'ip_cooldown' }, 429);
+    }
+    taken.push(() => deps.store.giveBackMark(ipMark));
 
-  const reserved = await deps.store.reserve(session.fp, now, WINDOW_SECONDS, maxClaims);
-  if (!reserved.ok) {
+    const reserved = await deps.store.reserve(session.fp, now, WINDOW_SECONDS, maxClaims);
+    if (!reserved.ok) {
+      await giveAllBack();
+      log(reserved.reason === 'cooldown' ? 'claim_cooldown' : 'claim_cap');
+      return reserved.reason === 'cooldown'
+        ? json({ error: 'cooldown', nextClaimAt: reserved.nextClaimAt }, 429)
+        : json({ error: 'daily_cap' }, 429);
+    }
+    taken.push(() => deps.store.release(session.fp, now));
+    return null;
+  };
+  let refusal: Response | null;
+  try {
+    refusal = await takeAll();
+  } catch (error) {
     await giveAllBack();
-    log(reserved.reason === 'cooldown' ? 'claim_cooldown' : 'claim_cap');
-    return reserved.reason === 'cooldown'
-      ? json({ error: 'cooldown', nextClaimAt: reserved.nextClaimAt }, 429)
-      : json({ error: 'daily_cap' }, 429);
+    throw error;
   }
-  taken.push(() => deps.store.release(session.fp, now));
+  if (refusal) return refusal;
 
   let result: SendResult;
   try {

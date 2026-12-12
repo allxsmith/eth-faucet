@@ -39,7 +39,8 @@ is sent.
    - refuses while the faucet's last known balance is under one drop
      (`faucet_empty`);
    - resolves a `.eth` recipient on Ethereum mainnet (ENS names live there;
-     the address it points to is then paid on Sepolia). Each lookup takes one
+     the address it points to is then paid on Sepolia), with CCIP-Read off
+     and a 5-second timeout. Each lookup takes one
      ENS check from the day's budget (`name_lookup_busy` when it's gone), and
      with no `MAINNET_RPC_URL` only `0x` addresses are accepted. The zero
      address is refused;
@@ -52,9 +53,10 @@ is sent.
      `DAILY_CAP_ETH / DROP_ETH` claims of anyone fall in that window.
 
    Then it sends `DROP_ETH` from the hot wallet and returns the tx hash to the
-   browser. If any step refuses, or the node clearly refuses the send,
-   everything taken so far is given back. The session cookie is cleared after
-   a claim, and an "already claimed" cookie is set for 24 hours.
+   browser. If any step refuses, a store write fails, or the node clearly
+   refuses the send, everything taken so far is given back. The session
+   cookie is cleared after a claim, and an "already claimed" cookie is set
+   for 24 hours.
 
    Sending signs the transaction first, so its hash is known before it goes
    out, and the broadcast is never retried by the transport. If the node
@@ -89,14 +91,16 @@ gets.
 
 After a payout the worker also sets `__Host-cwf_claimed`, a signed, HttpOnly,
 Secure, SameSite=Lax cookie that holds only the time it runs out, 24 hours
-later. While it's valid, that browser can't claim again. It's a hint, not the
-gate: clearing cookies gets past it, and the server-side checks above are what
+later. While it's valid, that browser can't claim again, and GitHub, X and
+ENS sign-in stop before they start (`/?auth=browser`, or 429
+`browser_cooldown` for ENS), so no X lookup or ENS check is spent on it. It's
+a hint, not the gate: clearing cookies gets past it, and the server-side checks above are what
 actually stop a second payout.
 
 ### Paused when the faucet is empty
 
 When the last known balance (read at most every 5 minutes, as for the stats)
-is under one drop, sign-in stops before any billed or RPC-heavy step: GitHub
+is under one drop plus 0.01 ETH for gas, sign-in stops before any billed or RPC-heavy step: GitHub
 and X send people back with `/?auth=empty`, the ENS challenge returns 503
 `faucet_empty`, and so does a claim. No X lookup or ENS check is spent on a
 claim that can't be paid. If the balance can't be read, sign-in carries on.
@@ -308,8 +312,10 @@ Errors added for the limits: `rate_limited` and `ens_busy` (429, try later),
 name lookups are used up), `faucet_empty` (503), `payout_unconfirmed`
 (502, the send may have gone out, so the claim is kept). A sign-in that hits a
 limit comes back as `/?auth=busy&provider=…` (wait a minute),
-`/?auth=limit&provider=…` (today's limit, for this visitor or everyone) or
-`/?auth=empty&provider=…` (the faucet is out of ETH).
+`/?auth=limit&provider=…` (today's limit, for this visitor or everyone),
+`/?auth=empty&provider=…` (the faucet is out of ETH) or
+`/?auth=browser&provider=…&next=…` (this browser claimed in the last 24
+hours).
 
 ## Never commit
 

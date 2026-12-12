@@ -31,6 +31,9 @@ export type SendResult =
   | { status: 'not_sent' }
   | { status: 'unknown' };
 
+/** How long a recipient's ENS name lookup on mainnet may take. */
+const NAME_LOOKUP_TIMEOUT_MS = 5_000;
+
 /** Sends Sepolia ETH. Swapped for a fake in tests. */
 export interface Payout {
   /**
@@ -174,8 +177,15 @@ export function createViemPayout(
   const reader = createPublicClient({ chain: sepolia, transport });
   const broadcaster = createWalletClient({ account, chain: sepolia, transport: broadcastTransport });
   // Mainnet, read only, for ENS names. Without it, names don't resolve.
+  // CCIP-Read is off so a name's owner can't make the worker fetch a URL of
+  // their choosing, and the timeout and one retry keep a lookup to one bounded
+  // read, matching the one ENS check it takes from the day's budget.
   const names = env.MAINNET_RPC_URL
-    ? createPublicClient({ chain: mainnet, transport: http(env.MAINNET_RPC_URL) })
+    ? createPublicClient({
+        chain: mainnet,
+        ccipRead: false,
+        transport: http(env.MAINNET_RPC_URL, { timeout: NAME_LOOKUP_TIMEOUT_MS, retryCount: 1 }),
+      })
     : null;
 
   const chain: Broadcaster = {

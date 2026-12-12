@@ -24,6 +24,11 @@ export function authNotice(search: string): AuthNotice | null {
       return provider === 'x'
         ? { color: 'warning', text: 'That X account isn’t on X Premium, so it can’t claim.' }
         : { color: 'warning', text: 'That GitHub account isn’t on GitHub Pro, so it can’t claim.' };
+    case 'browser': {
+      const next = Number(params.get('next'));
+      const when = next ? ` It can claim again after ${new Date(next * 1000).toLocaleString()}.` : '';
+      return { color: 'warning', text: `This browser already claimed in the last 24 hours.${when}` };
+    }
     case 'cooldown': {
       const next = Number(params.get('next'));
       const when = next ? ` It can claim again after ${new Date(next * 1000).toLocaleString()}.` : '';

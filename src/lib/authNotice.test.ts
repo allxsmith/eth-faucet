@@ -40,6 +40,13 @@ describe('authNotice', () => {
     expect(notice?.text).toMatch(/out of Sepolia ETH right now, so sign-in is paused/);
   });
 
+  it('says this browser already claimed, and when it can again', () => {
+    const notice = authNotice('?auth=browser&provider=x&next=1800086400');
+    expect(notice?.color).toBe('warning');
+    expect(notice?.text).toMatch(/This browser already claimed in the last 24 hours\. It can claim again after/);
+    expect(authNotice('?auth=browser&provider=x')?.text).toBe('This browser already claimed in the last 24 hours.');
+  });
+
   it('ignores pages with no sign-in status', () => {
     expect(authNotice('')).toBeNull();
     expect(authNotice('?utm_source=x')).toBeNull();
