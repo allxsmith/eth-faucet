@@ -65,6 +65,12 @@ row says anything about who.
 - Per-visitor rate limits are keyed on an HMAC of the IP with
   `FINGERPRINT_SECRET`, never the IP itself, and the limiter keeps the key
   for a minute at most.
+- Table `visitor_counts` (`worker/migrations/0003_visitor_counts.sql`) holds,
+  for today only, an HMAC of the day and the IPv4 address or IPv6 /64, a
+  bucket (`x_lookups` or `ens_checks`) and a count. The day is inside the
+  hash, so one day's rows can't be linked to the next, and nothing in it
+  names an account, fingerprint, wallet or time. The cron deletes days before
+  today.
 - Workers invocation logs are off (`[observability.logs] invocation_logs =
   false`), so Cloudflare doesn't keep each request's IP and time in Workers
   Logs. The worker's own fixed-word logs still show up there.
@@ -96,11 +102,13 @@ name ties them together on-chain. The page suggests a different address.
 | ETH per UTC day through ENS sign-in | `ENS_DAILY_CAP_ETH` and `SITE.ensDailyCapEth` | 25 (25 claims) |
 | Billed X lookups per UTC day | `X_DAILY_LOOKUPS` | 500 (about $5) |
 | ENS mainnet checks per UTC day | `ENS_DAILY_CHECKS` | 3000 (each runs up to 3 reads) |
+| X lookups per visitor per UTC day | `X_LOOKUPS_PER_VISITOR` | 5 |
+| ENS checks per visitor per UTC day | `ENS_CHECKS_PER_VISITOR` | 40 (a sign-in takes 2) |
 | Sign-in and claim requests per visitor (per IPv4 address or IPv6 /64) | `AUTH_RATE_LIMITER` in wrangler.toml | 20 a minute, per Cloudflare location |
 
 Keep the worker vars and `src/config.ts` in step; the page shows the config
-values. Setting `ENS_DAILY_CAP_ETH`, `X_DAILY_LOOKUPS` or `ENS_DAILY_CHECKS`
-to `"0"` switches that way in off.
+values. Setting `ENS_DAILY_CAP_ETH`, `X_DAILY_LOOKUPS`, `ENS_DAILY_CHECKS` or a
+per-visitor limit to `"0"` switches that way in off.
 
 Known gaps, fine for a start:
 
@@ -111,17 +119,20 @@ Known gaps, fine for a start:
 - A claim whose send can't be confirmed either way stays used for 24 hours,
   even if the ETH never went out. Rare, and safer than paying twice.
 - X has to be asked who the account is before the cooldown can be checked,
-  so every X sign-in costs a lookup. The per-visitor limit and the daily X
-  budget bound that cost, but someone with many IPs can use up the day's
-  budget and lock X sign-in until the next UTC day. The same goes for the ENS
-  check budget. GitHub isn't affected.
+  so every X sign-in costs a lookup. The per-minute limit, the per-visitor
+  daily share and the daily X budget bound that cost. Using up the whole day
+  now takes about 100 visitors for X (500 / 5) and 75 for ENS checks
+  (3000 / 40); someone with that many IPv4 addresses or IPv6 /64s can still
+  lock X or ENS sign-in until the next UTC day. GitHub isn't affected. People
+  behind one shared IP (an office, a campus, carrier-grade NAT) share the
+  per-visitor limits.
 - ENS's share runs per UTC day while the overall cap is a rolling 24 hours,
   so up to twice the ENS share can go out across midnight UTC, still inside
   the overall cap.
 - An ENS challenge cookie can be replayed until it expires (10 minutes), and
-  each verify attempt takes one ENS check from the day's budget. The
-  per-visitor limit bounds it.
-- The per-visitor limit counts per Cloudflare location and is meant as a
+  each verify attempt takes one ENS check from the day's budget and from the
+  visitor's daily share, which bounds it.
+- The per-minute limit counts per Cloudflare location and is meant as a
   backstop; a rate-limiting rule in the Cloudflare dashboard (see
   `docs/deploy.md`) is stricter.
 - GitHub Education gives students and teachers Pro for free; the API can't
@@ -181,7 +192,8 @@ POSTs must be JSON from the site's own origin.
 Errors added for the limits: `rate_limited` and `ens_busy` (429, try later),
 `ens_daily_cap` (429, ENS's share is gone for today), `payout_unconfirmed`
 (502, the send may have gone out, so the claim is kept). A sign-in that hits a
-limit comes back as `/?auth=busy&provider=…`.
+limit comes back as `/?auth=busy&provider=…` (wait a minute) or
+`/?auth=limit&provider=…` (today's limit, for this visitor or everyone).
 
 ## Never commit
 

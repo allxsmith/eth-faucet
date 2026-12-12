@@ -47,6 +47,10 @@ export interface Env {
   X_DAILY_LOOKUPS?: string;
   /** ENS sign-in steps that read mainnet, allowed per UTC day. Default 3000. */
   ENS_DAILY_CHECKS?: string;
+  /** Billed X lookups one visitor (IPv4 address or IPv6 /64) may use per UTC day. Default 5. */
+  X_LOOKUPS_PER_VISITOR?: string;
+  /** ENS checks one visitor may use per UTC day (a sign-in takes two). Default 40. */
+  ENS_CHECKS_PER_VISITOR?: string;
   /** Comma list of GitHub plan names that count as paid. Default below. */
   GITHUB_PAID_PLANS?: string;
 

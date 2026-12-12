@@ -27,6 +27,13 @@ describe('authNotice', () => {
     expect(notice?.text).toMatch(/another way to sign in/);
   });
 
+  it('says when a sign-in has reached its limit for today', () => {
+    const notice = authNotice('?auth=limit&provider=x');
+    expect(notice?.color).toBe('warning');
+    expect(notice?.text).toMatch(/X Premium sign-in has reached its limit for today/);
+    expect(notice?.text).toMatch(/try again tomorrow/);
+  });
+
   it('ignores pages with no sign-in status', () => {
     expect(authNotice('')).toBeNull();
     expect(authNotice('?utm_source=x')).toBeNull();

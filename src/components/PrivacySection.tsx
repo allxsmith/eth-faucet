@@ -38,8 +38,11 @@ export function PrivacySection() {
                   nothing about who.
                 </li>
                 <li>
-                  For about a minute, a keyed hash of your IP address, to slow
-                  down bots that hammer sign-in. The address itself isn't kept.
+                  Until the end of the day (UTC), a keyed hash of your IP
+                  address with a count of your X and ENS sign-in tries, so one
+                  visitor can't use up the day for everyone. The hash changes
+                  every day, isn't tied to your account or wallet, and the
+                  address itself isn't kept.
                 </li>
               </ul>
               <h3>What we don't keep</h3>
