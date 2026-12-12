@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, fn, screen } from 'storybook/test';
 import { BuiltWithModal } from './BuiltWithModal';
 
 const meta = {
@@ -6,7 +7,7 @@ const meta = {
   component: BuiltWithModal,
   args: {
     claim: { txHash: `0x${'cd'.repeat(32)}`, amountEth: 1 },
-    onClose: () => {},
+    onClose: fn(),
   },
 } satisfies Meta<typeof BuiltWithModal>;
 
@@ -16,4 +17,21 @@ type Story = StoryObj<typeof meta>;
 /** The transaction is still pending: the loader shows. */
 export const Pending: Story = { args: { confirmAfterMs: 60 * 60 * 1000 } };
 
-export const Confirmed: Story = { args: { confirmAfterMs: 0 } };
+/**
+ * Confirmed: one transaction line (the short hash links to Etherscan, an
+ * icon-only copy button, the tag), one quiet bestax line, and Done.
+ */
+export const Confirmed: Story = {
+  args: { confirmAfterMs: 0 },
+  play: async () => {
+    await expect(await screen.findByText('Confirmed')).toBeInTheDocument();
+    await expect(screen.getByRole('link', { name: /transaction 0x.* on etherscan/i })).toHaveAttribute(
+      'href',
+      expect.stringContaining('sepolia.etherscan.io/tx/0x')
+    );
+    await expect(screen.getByRole('button', { name: /copy transaction hash/i })).toBeInTheDocument();
+    await expect(screen.getByRole('link', { name: /see bestax\.io/i })).toBeInTheDocument();
+    await expect(screen.getByRole('link', { name: /star on github/i })).toBeInTheDocument();
+    await expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+  },
+};

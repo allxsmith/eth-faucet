@@ -109,12 +109,12 @@ describe('App', () => {
     expect(within(dialog).getByText(/is on its way/i)).toBeInTheDocument();
     const site = within(dialog).getByRole('link', { name: /see bestax\.io/i });
     expect(site).toHaveAttribute('href', expect.stringContaining('utm_source=faucet'));
-    expect(within(dialog).getByRole('link', { name: /star it on github/i })).toHaveAttribute(
+    expect(within(dialog).getByRole('link', { name: /star on github/i })).toHaveAttribute(
       'href',
       expect.stringContaining('github.com/allxsmith/bestax')
     );
 
-    await user.click(within(dialog).getByText('Close', { selector: 'button' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     // A claim ends the session, so the next one needs a fresh sign-in.
