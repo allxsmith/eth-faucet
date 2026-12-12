@@ -57,12 +57,7 @@ export function SiteFooter({ donateAddress = SITE.donateAddress }: SiteFooterPro
           <Column>
             <Paragraph>
               Built with{' '}
-              <Link
-                href={withUtm(LINKS.bestax, 'footer-built-with')}
-                target="_blank"
-                rel="noopener"
-                textTransform="underlined"
-              >
+              <Link href={withUtm(LINKS.bestax, 'footer-built-with')} target="_blank" rel="noopener">
                 bestax
               </Link>
               .
@@ -70,9 +65,7 @@ export function SiteFooter({ donateAddress = SITE.donateAddress }: SiteFooterPro
             <Paragraph textColor="grey" textSize="7">
               Privacy: we keep a one-way account fingerprint for 24 hours and
               never store your wallet address.{' '}
-              <Link href="#privacy" textTransform="underlined">
-                Details
-              </Link>
+              <Link href="#privacy">Details</Link>
             </Paragraph>
           </Column>
         </Columns>
