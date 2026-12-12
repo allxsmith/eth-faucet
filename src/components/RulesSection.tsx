@@ -32,7 +32,7 @@ export function RulesSection() {
               />
               <DescriptionList.Item
                 label="Who can claim"
-                value="GitHub Pro accounts, X accounts with a paid subscription, and owners of a .eth name (not subnames)"
+                value="GitHub Pro accounts, X Premium accounts, and owners of a .eth name (not subnames)"
               />
               <DescriptionList.Item
                 label="Daily cap"
@@ -43,7 +43,7 @@ export function RulesSection() {
           <Column>
             <Timeline>
               <Timeline.Item title="Verify">
-                Sign in with GitHub Pro or a paid X account, or sign with the
+                Sign in with GitHub Pro or X Premium, or sign with the
                 wallet that owns your .eth name.
               </Timeline.Item>
               <Timeline.Item title="Enter your address">

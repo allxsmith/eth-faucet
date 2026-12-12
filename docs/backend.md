@@ -15,11 +15,11 @@ is sent.
      `plan.name` from `GET /user` and accepts `pro` (and the older paid
      personal plans `micro`, `small`, `medium`, `large`; change with
      `GITHUB_PAID_PLANS`).
-   - **Paid X.** OAuth 2.0 with PKCE and the `users.read tweet.read` scopes. The
+   - **X Premium.** OAuth 2.0 with PKCE and the `users.read tweet.read` scopes. The
      worker reads `GET /2/users/me?user.fields=subscription_type,verified_type`
-     and accepts `subscription_type` Basic, Premium or PremiumPlus. If X leaves
-     `subscription_type` out, a `blue` or `business` `verified_type` counts;
-     `government` doesn't.
+     and accepts `subscription_type` Premium or PremiumPlus; Basic and None
+     don't count. If X leaves `subscription_type` out, a `blue` `verified_type`
+     counts (only Premium tiers get it); `business` and `government` don't.
    - **ENS name.** The browser wallet signs a Sign-In with Ethereum message.
      The worker checks the signature (smart-contract wallets too) and that the
      signer owns the name on mainnet now. Only second-level `.eth` names count

@@ -24,13 +24,14 @@ export interface ProviderAccount {
  */
 export const DEFAULT_GITHUB_PAID_PLANS = ['pro', 'micro', 'small', 'medium', 'large'];
 
-/** X subscription types that are paid tiers. */
-const X_PAID_SUBSCRIPTIONS = new Set(['basic', 'premium', 'premiumplus']);
+/** X subscription types that count: Premium and Premium+. Basic doesn't. */
+const X_PREMIUM_SUBSCRIPTIONS = new Set(['premium', 'premiumplus']);
 /**
- * Fallback when X leaves out subscription_type: blue and business checkmarks
- * come from paid subscriptions. Government checkmarks don't, so they don't count.
+ * Fallback when X leaves out subscription_type: the blue checkmark comes only
+ * with Premium or Premium+. Business (Verified Organizations) and government
+ * checkmarks don't count.
  */
-const X_PAID_VERIFIED_TYPES = new Set(['blue', 'business']);
+const X_PREMIUM_VERIFIED_TYPES = new Set(['blue']);
 
 export function isPaidGithub(
   user: { plan?: { name?: string | null } | null },
@@ -40,11 +41,11 @@ export function isPaidGithub(
   return !!name && paidPlans.includes(name);
 }
 
-export function isPaidX(user: { subscription_type?: string | null; verified_type?: string | null }): boolean {
+export function isPremiumX(user: { subscription_type?: string | null; verified_type?: string | null }): boolean {
   const subscription = user.subscription_type?.trim().toLowerCase();
-  if (subscription) return X_PAID_SUBSCRIPTIONS.has(subscription);
+  if (subscription) return X_PREMIUM_SUBSCRIPTIONS.has(subscription);
   const verified = user.verified_type?.trim().toLowerCase();
-  return !!verified && X_PAID_VERIFIED_TYPES.has(verified);
+  return !!verified && X_PREMIUM_VERIFIED_TYPES.has(verified);
 }
 
 export function githubPaidPlans(env: Env): string[] {
@@ -192,5 +193,5 @@ async function fetchXAccount(
     data?: { id?: string; subscription_type?: string; verified_type?: string };
   };
   if (!body.data?.id) throw new ProviderError('X user lookup', 502);
-  return { id: body.data.id, paid: isPaidX(body.data) };
+  return { id: body.data.id, paid: isPremiumX(body.data) };
 }

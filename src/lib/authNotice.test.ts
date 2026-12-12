@@ -10,7 +10,7 @@ describe('authNotice', () => {
   });
 
   it('explains a free account, per provider', () => {
-    expect(authNotice('?auth=not-paid&provider=x')?.text).toMatch(/no paid subscription/);
+    expect(authNotice('?auth=not-paid&provider=x')?.text).toMatch(/isn’t on X Premium/);
     expect(authNotice('?auth=not-paid&provider=github')?.text).toMatch(/isn’t on GitHub Pro/);
   });
 

@@ -10,7 +10,7 @@ export type Provider = 'github' | 'x' | 'ens';
 
 export const PROVIDER_LABELS: Record<Provider, string> = {
   github: 'GitHub Pro',
-  x: 'paid X',
+  x: 'X Premium',
   ens: 'ENS name',
 };
 

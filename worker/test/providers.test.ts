@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Env } from '../src/env';
-import { authorizeUrl, githubPaidPlans, isPaidGithub, isPaidX } from '../src/providers';
+import { authorizeUrl, githubPaidPlans, isPaidGithub, isPremiumX } from '../src/providers';
 
 const env = {
   SITE_URL: 'https://faucet.example.com/',
@@ -27,19 +27,20 @@ describe('isPaidGithub', () => {
   });
 });
 
-describe('isPaidX', () => {
+describe('isPremiumX', () => {
   it.each([
-    [{ subscription_type: 'Basic' }, true],
+    [{ subscription_type: 'Basic' }, false],
+    [{ subscription_type: 'Basic', verified_type: 'blue' }, false],
     [{ subscription_type: 'Premium' }, true],
     [{ subscription_type: 'PremiumPlus' }, true],
     [{ subscription_type: 'None', verified_type: 'blue' }, false],
     [{ verified_type: 'blue' }, true],
-    [{ verified_type: 'business' }, true],
+    [{ verified_type: 'business' }, false],
     [{ verified_type: 'government' }, false],
     [{ verified_type: 'none' }, false],
     [{}, false],
-  ])('%j is paid: %s', (user, paid) => {
-    expect(isPaidX(user)).toBe(paid);
+  ])('%j is Premium: %s', (user, premium) => {
+    expect(isPremiumX(user)).toBe(premium);
   });
 });
 
