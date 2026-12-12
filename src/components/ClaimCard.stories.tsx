@@ -80,6 +80,11 @@ export const ReturnedAlreadyClaimed: Story = {
   ...returnedFromSignIn({ auth: 'cooldown', provider: 'github', next: String(STORY_NEXT_CLAIM_AT) }),
 };
 
+/** X refused the account lookup, so the faucet couldn't check X Premium. */
+export const ReturnedXRefused: Story = {
+  ...returnedFromSignIn({ auth: 'x-refused', provider: 'x' }),
+};
+
 export const ReturnedSignInError: Story = {
   ...returnedFromSignIn({ auth: 'error', provider: 'x' }),
 };

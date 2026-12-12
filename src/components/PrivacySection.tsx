@@ -57,8 +57,8 @@ export function PrivacySection() {
                   your profile). We can't see your repositories.
                 </li>
                 <li>
-                  X: your subscription type, with the users.read and
-                  tweet.read permissions. We can't post for you.
+                  X: your subscription type, with the users.read permission
+                  (read profiles). We can't post for you.
                 </li>
                 <li>
                   ENS: that the wallet you sign with owns the .eth name on

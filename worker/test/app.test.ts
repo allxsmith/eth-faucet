@@ -17,6 +17,7 @@ const X_ID = '1849234';
 function setup(options: {
   githubPlan?: string | null;
   xSubscription?: string;
+  xLookupStatus?: number;
   ensOwner?: Address | null;
   payoutFails?: boolean;
   env?: Partial<Env>;
@@ -48,6 +49,7 @@ function setup(options: {
       return Response.json({ id: GITHUB_ID, login: 'whalefan', plan: { name: options.githubPlan ?? 'pro' } });
     }
     if (url.startsWith('https://api.x.com/2/users/me')) {
+      if (options.xLookupStatus) return new Response('{}', { status: options.xLookupStatus });
       return Response.json({ data: { id: X_ID, username: 'whalefan', subscription_type: options.xSubscription ?? 'Premium' } });
     }
     return new Response('nope', { status: 404 });
@@ -152,6 +154,19 @@ describe('GitHub and X sign-in', () => {
     const app = setup({ xSubscription: 'Basic' });
     expect((await app.signIn('x')).searchParams.get('auth')).toBe('not-paid');
     expect((await app.claim(WALLET)).status).not.toBe(200);
+  });
+
+  it('says plainly when X refuses the account lookup', async () => {
+    const app = setup({ xLookupStatus: 403 });
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('x-refused');
+    expect(app.logs).toContain('x_lookup_refused');
+    expect((await app.claim(WALLET)).status).not.toBe(200);
+  });
+
+  it('keeps other X lookup failures as a plain sign-in error', async () => {
+    const app = setup({ xLookupStatus: 500 });
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('error');
+    expect(app.logs).toContain('provider_failed');
   });
 
   it('turns away free accounts', async () => {
