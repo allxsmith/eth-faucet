@@ -65,6 +65,7 @@ export const EnsWaitingForWallet: Story = {
     await userEvent.type(canvas.getByLabelText(/your \.eth name/i), 'whale.eth');
     await userEvent.click(canvas.getByRole('button', { name: /sign with my wallet/i }));
     await expect(canvas.getByRole('button', { name: /github pro/i })).toBeDisabled();
+    await expect(canvas.getByText('Checking your .eth name…', { selector: '.whale-loader-label' })).toBeInTheDocument();
   },
 };
 

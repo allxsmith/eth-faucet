@@ -123,6 +123,7 @@ export const EnsWaitingForWallet: Story = {
     const canvas = within(canvasElement);
     await signInWithEns(canvas, 'whale.eth');
     await expect(canvas.getByRole('button', { name: /sign with my wallet/i })).toBeDisabled();
+    await expect(canvas.getByText('Checking your .eth name…', { selector: '.whale-loader-label' })).toBeInTheDocument();
   },
 };
 
@@ -200,13 +201,13 @@ export const InvalidAddress: Story = {
   },
 };
 
-/** The claim is on its way: progress bar and a spinning button. */
+/** The claim is on its way: the whale swims and the button spins. */
 export const Sending: Story = {
   args: { faucet: { signedIn: 'github', claim: 'pending' } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await submitClaim(canvas);
-    await expect(await canvas.findByRole('progressbar')).toBeInTheDocument();
+    await expect(await canvas.findByText('Sending your ETH…', { selector: '.whale-loader-label' })).toBeInTheDocument();
   },
 };
 

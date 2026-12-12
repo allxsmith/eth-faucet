@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Button, Buttons, Field, Icon, Input, Tag } from '@allxsmith/bestax-bulma';
 import { PROVIDER_LABELS, type FaucetClient, type Provider } from '../api/faucet';
 import { TurnstileBox } from './TurnstileBox';
+import { WhaleLoader } from './WhaleLoader';
 
 interface SignInPanelProps {
   client: FaucetClient;
@@ -12,6 +13,13 @@ interface SignInPanelProps {
   onChange: () => void;
   onError: (message: string) => void;
 }
+
+/** What the whale says while a sign-in is under way. */
+const WAITING: Record<Provider, string> = {
+  github: 'Taking you to GitHub…',
+  x: 'Taking you to X…',
+  ens: 'Checking your .eth name…',
+};
 
 const BUTTONS: Record<Provider, { label: string; icon: string }> = {
   github: { label: 'GitHub Pro', icon: 'github' },
@@ -24,6 +32,7 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
   const [ensOpen, setEnsOpen] = useState(false);
   const [ensName, setEnsName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [signingIn, setSigningIn] = useState<Provider | null>(null);
   const [humanToken, setHumanToken] = useState<string | null>(null);
   const [humanReset, setHumanReset] = useState(0);
   // X and ENS sign-in spend a billed lookup or mainnet reads, so they wait
@@ -31,8 +40,9 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
   const askHuman = !!siteKey && providers.some(provider => provider !== 'github');
   const needsHuman = (provider: Provider) => !!siteKey && provider !== 'github' && !humanToken;
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, provider: Provider | null = null) {
     setBusy(true);
+    setSigningIn(provider);
     onError('');
     try {
       await action();
@@ -41,6 +51,7 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
       onError(err instanceof Error ? err.message : 'Sign-in failed.');
     } finally {
       setBusy(false);
+      setSigningIn(null);
       // A token works once, so a failed try gets a fresh check.
       if (siteKey) setHumanReset(value => value + 1);
     }
@@ -53,7 +64,7 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
       await client.signInWithEns(ensName.trim(), humanToken ?? undefined);
       setEnsOpen(false);
       setEnsName('');
-    });
+    }, 'ens');
   }
 
   if (signedIn) {
@@ -81,7 +92,10 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
             onClick={() =>
               provider === 'ens'
                 ? setEnsOpen(open => !open)
-                : run(() => client.startSignIn(provider, provider === 'x' ? (humanToken ?? undefined) : undefined))
+                : run(
+                    () => client.startSignIn(provider, provider === 'x' ? (humanToken ?? undefined) : undefined),
+                    provider
+                  )
             }
           >
             <Icon name={BUTTONS[provider].icon} variant="brands" />
@@ -111,6 +125,7 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
           </Field>
         </form>
       )}
+      {signingIn && <WhaleLoader label={WAITING[signingIn]} className="mb-3" />}
       <p className="is-size-7 has-text-grey">
         We keep only a one-way fingerprint of the account for 24 hours, never next
         to your wallet. <a href="#privacy">What we keep</a>

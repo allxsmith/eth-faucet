@@ -78,3 +78,93 @@ html[data-theme='dark'] body {
   justify-content: center;
   padding-top: 0;
 }
+
+/* WhaleLoader: the whale bobs, its spout drops rise and fade, and the stars
+   in it twinkle, while the page waits on a payout or a check. */
+.whale-loader {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.whale-loader.is-medium {
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.whale-loader-art {
+  flex-shrink: 0;
+  width: 3rem;
+  height: auto;
+  overflow: visible;
+}
+
+.whale-loader.is-medium .whale-loader-art {
+  width: 6rem;
+}
+
+.whale-loader-label {
+  color: var(--bulma-text-weak);
+}
+
+.whale-loader-whale {
+  animation: whale-loader-swim 2.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.whale-loader-drop {
+  animation: whale-loader-spout 1.4s ease-out infinite;
+  opacity: 0;
+  transform-box: fill-box;
+}
+
+.whale-loader-star {
+  animation: whale-loader-twinkle 1.6s ease-in-out infinite;
+}
+
+@keyframes whale-loader-swim {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-1.5px) rotate(-3deg);
+  }
+}
+
+@keyframes whale-loader-spout {
+  0% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes whale-loader-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .whale-loader-whale,
+  .whale-loader-drop,
+  .whale-loader-star {
+    animation: none;
+  }
+
+  .whale-loader-drop {
+    opacity: 1;
+  }
+}

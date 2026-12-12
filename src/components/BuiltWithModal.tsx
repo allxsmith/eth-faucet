@@ -4,6 +4,7 @@ import type { ClaimResult } from '../api/faucet';
 import { LINKS, SITE } from '../config';
 import { shortAddress } from '../lib/address';
 import { withUtm } from '../lib/utm';
+import { WhaleLoader } from './WhaleLoader';
 
 interface BuiltWithModalProps {
   claim: ClaimResult;
@@ -15,7 +16,7 @@ interface BuiltWithModalProps {
 /**
  * Shown after a browser's first successful claim. It's built from bestax
  * parts: a Dialog for the shell and its one Done button, an EmptyState for
- * the centred check, amount and status, a CopyButton beside the Etherscan
+ * the centred check (the swimming whale while it sends), amount and status, a CopyButton beside the Etherscan
  * link, and a quiet one-line bestax credit under a Divider, with UTM-tagged
  * links to bestax.io and the bestax GitHub repo.
  */
@@ -46,9 +47,13 @@ export function BuiltWithModal({ claim, onClose, confirmAfterMs = 4000 }: BuiltW
       message={
         <>
           <EmptyState color="primary" className="py-2">
-            <EmptyState.Indicator>
-              <Icon name="check" />
-            </EmptyState.Indicator>
+            {confirmed ? (
+              <EmptyState.Indicator>
+                <Icon name="check" />
+              </EmptyState.Indicator>
+            ) : (
+              <WhaleLoader size="medium" />
+            )}
             <EmptyState.Title id={titleId} className="is-size-3">
               {claim.amountEth} {SITE.network} ETH
             </EmptyState.Title>

@@ -14,11 +14,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The transaction is still pending: the pill says Sending. */
+/** The transaction is still pending: the whale swims and the pill says Sending. */
 export const Pending: Story = {
   args: { confirmAfterMs: 60 * 60 * 1000 },
   play: async () => {
     await expect(await screen.findByText('Sending…')).toBeInTheDocument();
+    await expect(document.querySelector('.claim-dialog .whale-loader')).not.toBeNull();
   },
 };
 

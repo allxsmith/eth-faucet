@@ -81,6 +81,10 @@ browser's first claim, then `ClaimNotification.tsx` (Notification). The
 once-per-browser rule lives in `src/lib/pitch.ts`, and every bestax link gets
 UTM tags from `src/lib/utm.ts`.
 
+While the page waits (a payout going out, a sign-in, the human check),
+`WhaleLoader.tsx` shows the cosmic whale bobbing and spouting ETH drops, with
+its label read out by bestax's StatusRegion. It holds still for reduced motion.
+
 Stats, charts and the claims table show live numbers from the worker's
 `/api/stats` (see `docs/backend.md`). In demo mode (`npm run dev`, PR
 previews) they show made-up numbers from `src/data/demoStats.ts`, tagged

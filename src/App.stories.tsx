@@ -80,7 +80,7 @@ export const Sending: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await submitClaim(canvas);
-    await expect(await canvas.findByRole('progressbar')).toBeInTheDocument();
+    await expect(await canvas.findByText('Sending your ETH…', { selector: '.whale-loader-label' })).toBeInTheDocument();
   },
 };
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { WhaleLoader } from './WhaleLoader';
 
 /** The bit of Cloudflare's Turnstile script the box uses. */
 interface TurnstileApi {
@@ -68,6 +69,8 @@ export function TurnstileBox({ siteKey, action = 'claim', onToken, resetKey }: T
   const tokenHandler = useRef(onToken);
   // True only while Cloudflare shows something the person must answer.
   const [asking, setAsking] = useState(false);
+  // True while Cloudflare works out of sight, so the whale can say so.
+  const [checking, setChecking] = useState(true);
   useEffect(() => {
     tokenHandler.current = onToken;
   }, [onToken]);
@@ -82,14 +85,27 @@ export function TurnstileBox({ siteKey, action = 'claim', onToken, resetKey }: T
           action,
           theme: 'auto',
           appearance: 'interaction-only',
-          callback: token => tokenHandler.current(token),
-          'expired-callback': () => tokenHandler.current(null),
-          'error-callback': () => tokenHandler.current(null),
+          callback: token => {
+            setChecking(false);
+            tokenHandler.current(token);
+          },
+          'expired-callback': () => {
+            // Cloudflare fetches a fresh token by itself.
+            setChecking(true);
+            tokenHandler.current(null);
+          },
+          'error-callback': () => {
+            setChecking(false);
+            tokenHandler.current(null);
+          },
           'before-interactive-callback': () => setAsking(true),
           'after-interactive-callback': () => setAsking(false),
         });
       },
-      () => tokenHandler.current(null)
+      () => {
+        setChecking(false);
+        tokenHandler.current(null);
+      }
     );
     return () => {
       cancelled = true;
@@ -101,11 +117,17 @@ export function TurnstileBox({ siteKey, action = 'claim', onToken, resetKey }: T
   useEffect(() => {
     if (resetKey > 0 && widget.current && window.turnstile) {
       window.turnstile.reset(widget.current);
+      setChecking(true);
       tokenHandler.current(null);
     }
   }, [resetKey]);
 
   // The box stays in the page (Cloudflare needs it) but takes no room until
   // there's something to answer.
-  return <div ref={box} className={asking ? 'mb-3' : undefined} role="group" aria-label="Human check" />;
+  return (
+    <>
+      <div ref={box} className={asking ? 'mb-3' : undefined} role="group" aria-label="Human check" />
+      {checking && !asking && <WhaleLoader label="Checking you're human…" className="mb-3" />}
+    </>
+  );
 }

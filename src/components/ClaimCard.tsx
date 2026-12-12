@@ -5,7 +5,6 @@ import {
   Field,
   Input,
   Notification,
-  Progress,
   Steps,
   Tag,
 } from '@allxsmith/bestax-bulma';
@@ -16,6 +15,7 @@ import { authNotice, clearAuthParams, type AuthNotice } from '../lib/authNotice'
 import { claimedUntil, markClaimed } from '../lib/claimedStamp';
 import { SignInPanel } from './SignInPanel';
 import { TurnstileBox } from './TurnstileBox';
+import { WhaleLoader } from './WhaleLoader';
 
 /** How long a claim marks this browser, as the worker's cookie does. */
 const CLAIMED_SECONDS = 24 * 60 * 60;
@@ -155,11 +155,7 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
           {signedIn && siteKey && (
             <TurnstileBox siteKey={siteKey} onToken={setHumanToken} resetKey={humanReset} />
           )}
-          {sending && (
-            <Progress color="primary" size="small" mb="4">
-              Sending
-            </Progress>
-          )}
+          {sending && <WhaleLoader label="Sending your ETH…" className="mb-4" />}
           {error && (
             <p className="has-text-danger mb-3" role="alert">
               {error}
