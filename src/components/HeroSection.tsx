@@ -16,7 +16,7 @@ export function HeroSection({ children }: HeroSectionProps) {
         <Container>
           <Columns isVCentered>
             <Column>
-              <Title as="h1" size="1" className="cosmic-title">
+              <Title as="h1" size="1">
                 {SITE.network} ETH, spouted from the deep
               </Title>
               <SubTitle as="p" size="4">

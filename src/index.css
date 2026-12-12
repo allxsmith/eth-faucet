@@ -1,4 +1,5 @@
-/* App-specific styles. Most styling comes from bestax and Bulma. */
+/* App-specific styles: only what bestax and Bulma can't do. Bulma declares
+   --bulma-title-family but never uses it, so the heading font lives here. */
 
 .title,
 .navbar-brand strong {
@@ -24,14 +25,18 @@
     100% 100%, 100% 100%, 100% 100%;
 }
 
+/* The hero's title and subtitle keep their pale blue on the dark sky in both
+   color modes. They set Bulma's own title variables, tinted by the Theme's
+   link hue, so changing linkH in SiteTheme retints them. Bulma declares these
+   variables on .title and .subtitle themselves, so Theme can't set them. */
 .cosmic-hero .title {
-  color: #f4f7ff;
+  --bulma-title-color: hsl(var(--bulma-link-h), 100%, 98%);
   line-height: 1.05;
   text-wrap: balance;
 }
 
 .cosmic-hero .subtitle {
-  color: #c9d6ff;
+  --bulma-subtitle-color: hsl(var(--bulma-link-h), 100%, 89%);
 }
 
 .cosmic-whale {

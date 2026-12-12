@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navbar, Switch, Tag } from '@allxsmith/bestax-bulma';
+import { Navbar, Strong, Switch, Tag } from '@allxsmith/bestax-bulma';
 import { LINKS, SITE } from '../config';
 import { withUtm } from '../lib/utm';
 import { WhaleMark } from './CosmicWhale';
@@ -18,7 +18,7 @@ export function SiteNavbar({ dark, onDarkChange }: SiteNavbarProps) {
       <Navbar.Brand>
         <Navbar.Item href="#top">
           <WhaleMark />
-          <strong className="ml-2">{SITE.name}</strong>
+          <Strong ml="2">{SITE.name}</Strong>
         </Navbar.Item>
         <Navbar.Burger
           aria-label="Menu"
