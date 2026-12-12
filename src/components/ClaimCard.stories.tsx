@@ -84,9 +84,14 @@ export const ReturnedSignInError: Story = {
   ...returnedFromSignIn({ auth: 'error', provider: 'x' }),
 };
 
-/** A sign-in limit was hit (too many tries, or the day's X budget is spent). */
+/** Too many sign-in tries in the last minute. */
 export const ReturnedBusy: Story = {
   ...returnedFromSignIn({ auth: 'busy', provider: 'x' }),
+};
+
+/** Today's X limit is used up, for this visitor or for everyone. */
+export const ReturnedDailyLimit: Story = {
+  ...returnedFromSignIn({ auth: 'limit', provider: 'x' }),
 };
 
 // ENS sign-in

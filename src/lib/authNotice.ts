@@ -36,6 +36,11 @@ export function authNotice(search: string): AuthNotice | null {
         color: 'warning',
         text: `${label(provider)} sign-in is busy right now. Please wait a few minutes and try again, or use another way to sign in.`,
       };
+    case 'limit':
+      return {
+        color: 'warning',
+        text: `${label(provider)} sign-in has reached its limit for today. Please try again tomorrow, or use another way to sign in.`,
+      };
     default:
       return null;
   }

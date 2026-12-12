@@ -42,6 +42,7 @@ export type LogEvent =
   | 'x_budget'
   | 'ens_budget'
   | 'ens_cap'
+  | 'visitor_limit'
   | 'stats_failed'
   | 'stats_balance_failed'
   | 'stats_payouts_failed'
@@ -146,6 +147,8 @@ function numberSetting(value: string | undefined, fallback: number, allowZero = 
 export const DEFAULT_ENS_DAILY_CAP_ETH = 25;
 export const DEFAULT_X_DAILY_LOOKUPS = 500;
 export const DEFAULT_ENS_DAILY_CHECKS = 3000;
+export const DEFAULT_X_LOOKUPS_PER_VISITOR = 5;
+export const DEFAULT_ENS_CHECKS_PER_VISITOR = 40;
 
 export function limits(env: Env) {
   const dropEth = numberSetting(env.DROP_ETH, 1);
@@ -160,6 +163,12 @@ export function limits(env: Env) {
     ensMaxClaims: Math.min(maxClaims, Math.floor(ensDailyCapEth / dropEth)),
     xDailyLookups: Math.floor(numberSetting(env.X_DAILY_LOOKUPS, DEFAULT_X_DAILY_LOOKUPS, true)),
     ensDailyChecks: Math.floor(numberSetting(env.ENS_DAILY_CHECKS, DEFAULT_ENS_DAILY_CHECKS, true)),
+    xLookupsPerVisitor: Math.floor(
+      numberSetting(env.X_LOOKUPS_PER_VISITOR, DEFAULT_X_LOOKUPS_PER_VISITOR, true)
+    ),
+    ensChecksPerVisitor: Math.floor(
+      numberSetting(env.ENS_CHECKS_PER_VISITOR, DEFAULT_ENS_CHECKS_PER_VISITOR, true)
+    ),
   };
 }
 
@@ -341,13 +350,66 @@ async function sessionCookie(provider: Provider, fp: string, env: Env, now: numb
 }
 
 /**
- * Counts one ENS step that reads mainnet against the day's budget, so a flood
- * of checks can't use up the RPC allowance. False when the budget is spent.
+ * Who counts as one visitor for the daily shares: an IPv4 address, or an IPv6
+ * /48. A /48 is what one home or site is usually given (free tunnels hand out
+ * whole /48s), so counting per /64 would let one person be thousands of
+ * visitors.
  */
-async function takeEnsCheck(deps: Deps, env: Env, now: number, log: (event: LogEvent) => void) {
-  if (await deps.store.take('ens_checks', utcDay(now), limits(env).ensDailyChecks)) return true;
-  log('ens_budget');
-  return false;
+export function dailyVisitorSubject(ip: string): string {
+  const subject = rateLimitSubject(ip);
+  if (!subject.endsWith('::/64')) return subject;
+  return `${subject.slice(0, -'::/64'.length).split(':').slice(0, 3).join(':')}::/48`;
+}
+
+/**
+ * This visitor's key for today's per-visitor counts: a keyed hash of the IPv4
+ * address or IPv6 /48 and the day, so it changes every day. Never the IP.
+ */
+async function visitorKey(request: Request, env: Env, day: number): Promise<string> {
+  const subject = dailyVisitorSubject(request.headers.get('CF-Connecting-IP') ?? 'unknown');
+  return accountFingerprint(env.FINGERPRINT_SECRET, 'visitor', `${day}:${subject}`);
+}
+
+/**
+ * Counts one use of a daily budget (billed X lookups, ENS mainnet checks),
+ * first against this visitor's share of it and then against the day's total,
+ * so one visitor can't use up the day for everyone. False when either is spent.
+ * `keepSpare` leaves that many uses of the visitor's share free, so an ENS
+ * challenge only starts when its verify can still run.
+ */
+async function takeBudget(
+  bucket: 'x_lookups' | 'ens_checks',
+  request: Request,
+  env: Env,
+  deps: Deps,
+  now: number,
+  log: (event: LogEvent) => void,
+  keepSpare = 0
+): Promise<boolean> {
+  const day = utcDay(now);
+  const limit = limits(env);
+  const [perVisitor, total] =
+    bucket === 'x_lookups'
+      ? [limit.xLookupsPerVisitor, limit.xDailyLookups]
+      : [limit.ensChecksPerVisitor, limit.ensDailyChecks];
+  const spent = () => {
+    log(bucket === 'x_lookups' ? 'x_budget' : 'ens_budget');
+    return false;
+  };
+  // When the day's total is already gone, say so without counting the visitor.
+  if (total <= 0 || (await deps.store.count(bucket, day)) >= total) return spent();
+  const visitor = await visitorKey(request, env, day);
+  if (!(await deps.store.takeForVisitor(visitor, bucket, day, perVisitor - keepSpare))) {
+    log('visitor_limit');
+    return false;
+  }
+  let taken = false;
+  try {
+    taken = await deps.store.take(bucket, day, total);
+  } finally {
+    if (!taken) await deps.store.giveBackForVisitor(visitor, bucket, day);
+  }
+  return taken || spent();
 }
 
 /**
@@ -375,7 +437,10 @@ async function ensChallenge(
   if ((await deps.store.count('ens_claims', utcDay(now))) >= limits(env).ensMaxClaims) {
     return json({ error: 'ens_daily_cap' }, 429);
   }
-  if (!(await takeEnsCheck(deps, env, now, log))) return json({ error: 'ens_busy' }, 429);
+  // Keep one check spare for the verify, so nobody signs a message for nothing.
+  if (!(await takeBudget('ens_checks', request, env, deps, now, log, 1))) {
+    return json({ error: 'ens_busy' }, 429);
+  }
 
   let owner: Address | null;
   try {
@@ -418,7 +483,7 @@ async function ensVerify(
     return json({ error: 'bad_signature' }, 400, { 'Set-Cookie': clear });
   }
 
-  if (!(await takeEnsCheck(deps, env, now, log))) {
+  if (!(await takeBudget('ens_checks', request, env, deps, now, log))) {
     return json({ error: 'ens_busy' }, 429, { 'Set-Cookie': clear });
   }
 
@@ -485,19 +550,18 @@ async function finishSignIn(
   }
 
   // Each X account lookup is billed, and it has to happen before we know the
-  // account, so a daily budget caps what X sign-in can cost. It is counted
-  // only after a good token exchange, so made-up codes can't use it up.
+  // account (X's token doesn't say who it's for), so a per-visitor limit and a
+  // daily budget cap what X sign-in can cost. They're counted only after a
+  // good token exchange, so made-up codes can't use them up.
   const beforeBilledLookup =
-    provider === 'x' ? () => deps.store.take('x_lookups', utcDay(now), limits(env).xDailyLookups) : undefined;
+    provider === 'x' ? () => takeBudget('x_lookups', request, env, deps, now, log) : undefined;
 
   let account;
   try {
     account = await fetchAccount(provider, env, code, saved.verifier, deps.fetch, { beforeBilledLookup });
   } catch (error) {
-    if (error instanceof LookupBudgetSpent) {
-      log('x_budget');
-      return backToSite(env, { auth: 'busy', provider }, [clearOAuth]);
-    }
+    // takeBudget has already logged which limit it was.
+    if (error instanceof LookupBudgetSpent) return backToSite(env, { auth: 'limit', provider }, [clearOAuth]);
     log('provider_failed');
     return backToSite(env, { auth: 'error', provider }, [clearOAuth]);
   }

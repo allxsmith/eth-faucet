@@ -63,6 +63,26 @@ describe('createD1Store', () => {
     expect(await store.payoutsSince(hour + 1)).toEqual([{ hour: hour + 1, payouts: 1, eth: 1 }]);
   });
 
+  it('keeps visitor counts as a hash, a bucket, a day and a count', () => {
+    const { raw } = createTestDb();
+    const columns = raw.prepare('PRAGMA table_info(visitor_counts)').all().map(c => c.name);
+    expect(columns).toEqual(['visitor', 'bucket', 'day', 'count']);
+  });
+
+  it('counts each visitor up to its own limit, apart from other visitors and days', async () => {
+    const { db } = createTestDb();
+    const store = createD1Store(db);
+    expect(await store.takeForVisitor('a', 'x_lookups', 200, 2)).toBe(true);
+    expect(await store.takeForVisitor('a', 'x_lookups', 200, 2)).toBe(true);
+    expect(await store.takeForVisitor('a', 'x_lookups', 200, 2)).toBe(false);
+    expect(await store.takeForVisitor('a', 'ens_checks', 200, 2)).toBe(true);
+    expect(await store.takeForVisitor('b', 'x_lookups', 200, 2)).toBe(true);
+    expect(await store.takeForVisitor('a', 'x_lookups', 201, 2)).toBe(true);
+    expect(await store.takeForVisitor('c', 'x_lookups', 200, 0)).toBe(false);
+    await store.giveBackForVisitor('a', 'x_lookups', 200);
+    expect(await store.takeForVisitor('a', 'x_lookups', 200, 2)).toBe(true);
+  });
+
   it('allows one claim per fingerprint per 24 hours', async () => {
     const store = createD1Store(createTestDb().db);
     expect(await store.reserve('a', 1000, DAY, 10)).toEqual({ ok: true });
@@ -149,5 +169,15 @@ describe('createD1Store', () => {
       { hour: hour - PAYOUT_HISTORY_HOURS },
       { hour },
     ]);
+  });
+
+  it('purges visitor counts from before today', async () => {
+    const { db, raw } = createTestDb();
+    const store = createD1Store(db);
+    const now = 200 * DAY + 5;
+    await store.takeForVisitor('a', 'x_lookups', utcDay(now) - 1, 10);
+    await store.takeForVisitor('a', 'x_lookups', utcDay(now), 10);
+    await store.purge(now, DAY);
+    expect(raw.prepare('SELECT day FROM visitor_counts').all()).toEqual([{ day: 200 }]);
   });
 });

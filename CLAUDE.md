@@ -159,7 +159,8 @@ every backend change against this list.
   answer can still mean the ETH went out.
 - ENS claims also take from ENS's own daily share (`ENS_DAILY_CAP_ETH`), and
   billed or RPC-heavy steps (X lookups, ENS checks) take from a daily budget
-  in `daily_counts` before they run. Sign-in and claim routes keep
+  in `daily_counts` (and from the visitor's share in `visitor_counts`) before
+  they run. Sign-in and claim routes keep
   `overRateLimit()`.
 - The session cookie is cleared after a claim; keep it that way.
 - Drop size and caps come from `DROP_ETH`, `DAILY_CAP_ETH` and
@@ -172,9 +173,11 @@ every backend change against this list.
 - D1 stores only `fingerprint` (HMAC of provider and account id) and
   `claimed_at`, deleted after 24 hours, plus `daily_counts` and
   `hourly_payouts`, which hold counts per day or hour and nothing about who,
-  and `faucet_balance`, the faucet wallet's own last balance. Never add a column, log line, KV entry
-  or analytics event that holds a wallet address, ENS name, username, email,
-  signer or tx hash, or anything that links an account to a wallet.
+  `visitor_counts`, which holds today's counts under a day-salted HMAC of the
+  IP and nothing else, and `faucet_balance`, the faucet wallet's own last
+  balance. Never add a column, log line, KV entry or analytics event that
+  holds a wallet address, ENS name, username, email, signer or tx hash, or
+  anything that links an account to a wallet.
 - Logs are the fixed words in `LogEvent` only. RPC errors can quote the
   address, so they are never logged.
 - Claimants' wallet addresses travel only in POST bodies, never in URLs or

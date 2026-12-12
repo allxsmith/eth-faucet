@@ -52,9 +52,16 @@ export interface ClaimStore {
   /** The last balance saved, in wei, or null if none yet. */
   lastBalance(): Promise<bigint | null>;
   /**
+   * Like `take`, for one visitor (a daily, keyed hash of the IP; see
+   * `visitor_counts`). True if counted, false if that visitor's limit is reached.
+   */
+  takeForVisitor(visitor: string, bucket: VisitorBucket, day: number, limit: number): Promise<boolean>;
+  /** Takes one back from a visitor's count. */
+  giveBackForVisitor(visitor: string, bucket: VisitorBucket, day: number): Promise<void>;
+  /**
    * Deletes claim rows older than the window, daily counts from before
-   * yesterday and hourly payout totals older than 31 days. Returns how many
-   * claim rows went.
+   * yesterday, visitor counts from before today and hourly payout totals older
+   * than 31 days. Returns how many claim rows went.
    */
   purge(now: number, windowSeconds: number): Promise<number>;
 }
@@ -83,6 +90,9 @@ export function utcHour(now: number): number {
  * - `ens_claims`: claims made with an ENS sign-in, ENS's share of the faucet.
  */
 export type DailyBucket = 'x_lookups' | 'ens_checks' | 'ens_claims';
+
+/** The budgets that are also limited per visitor (table `visitor_counts`). */
+export type VisitorBucket = 'x_lookups' | 'ens_checks';
 
 /** The UTC day number for a Unix time in seconds. */
 export function utcDay(now: number): number {
@@ -204,6 +214,29 @@ export function createD1Store(db: D1Like): ClaimStore {
       return row?.balance_wei ? BigInt(row.balance_wei) : null;
     },
 
+    async takeForVisitor(visitor, bucket, day, limit) {
+      if (limit <= 0) return false;
+      const result = await db
+        .prepare(
+          `INSERT INTO visitor_counts (visitor, bucket, day, count)
+           SELECT ?1, ?2, ?3, 1 WHERE ?4 > 0
+           ON CONFLICT(visitor, bucket, day) DO UPDATE SET count = visitor_counts.count + 1
+           WHERE visitor_counts.count < ?4`
+        )
+        .bind(visitor, bucket, day, limit)
+        .run();
+      return result.meta.changes > 0;
+    },
+
+    async giveBackForVisitor(visitor, bucket, day) {
+      await db
+        .prepare(
+          'UPDATE visitor_counts SET count = count - 1 WHERE visitor = ?1 AND bucket = ?2 AND day = ?3 AND count > 0'
+        )
+        .bind(visitor, bucket, day)
+        .run();
+    },
+
     async purge(now, windowSeconds) {
       const result = await db
         .prepare('DELETE FROM claims WHERE claimed_at <= ?1')
@@ -217,6 +250,7 @@ export function createD1Store(db: D1Like): ClaimStore {
         .prepare('DELETE FROM hourly_payouts WHERE hour < ?1')
         .bind(utcHour(now) - PAYOUT_HISTORY_HOURS)
         .run();
+      await db.prepare('DELETE FROM visitor_counts WHERE day < ?1').bind(utcDay(now)).run();
       return result.meta.changes;
     },
   };

@@ -1,7 +1,7 @@
 import { verifyMessage, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handle, rateLimitSubject, type CacheLike, type Deps, type LogEvent } from '../src/app';
+import { dailyVisitorSubject, handle, rateLimitSubject, type CacheLike, type Deps, type LogEvent } from '../src/app';
 import type { EnsVerifier } from '../src/ens';
 import type { Env, RateLimitLike } from '../src/env';
 import type { Payout, SendResult } from '../src/payout';
@@ -60,7 +60,7 @@ function setup(options: {
   const sent: { to: string; wei: bigint }[] = [];
   const resolved: string[] = [];
   /** How the next payouts go. Tests may change it. */
-  const state = { payout: options.payout ?? 'sent' };
+  const state = { payout: options.payout ?? 'sent', ip: IP };
   const providerFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('access_token') || url.includes('oauth2/token')) {
@@ -108,7 +108,7 @@ function setup(options: {
   const jar = new Map<string, string>();
   async function request(path: string, init: RequestInit = {}) {
     const headers = new Headers(init.headers);
-    headers.set('CF-Connecting-IP', IP);
+    headers.set('CF-Connecting-IP', state.ip);
     if (jar.size) headers.set('Cookie', [...jar].map(([k, v]) => `${k}=${v}`).join('; '));
     const response = await handle(new Request(`${SITE}${path}`, { ...init, headers }), env, deps);
     for (const value of response.headers.getSetCookie()) {
@@ -325,6 +325,10 @@ describe('limits from the security review', () => {
     expect(rateLimitSubject('2001:db8::7')).toBe('2001:db8:0:0::/64');
     expect(rateLimitSubject('::1')).toBe('0:0:0:0::/64');
     expect(rateLimitSubject('::ffff:203.0.113.7')).toBe('::ffff:203.0.113.7');
+    // The daily shares count an IPv6 /48 as one visitor.
+    expect(dailyVisitorSubject('203.0.113.7')).toBe('203.0.113.7');
+    expect(dailyVisitorSubject('2001:db8:85a3:42::1')).toBe('2001:db8:85a3::/48');
+    expect(dailyVisitorSubject('2001:db8::7')).toBe('2001:db8:0::/48');
   });
 
   it('limits claims too, so a saved session cookie can\'t be replayed fast', async () => {
@@ -359,9 +363,11 @@ describe('limits from the security review', () => {
     const app = setup({ env: { X_DAILY_LOOKUPS: '1' } });
     expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
     expect(app.xLookups()).toBe(1);
-    const busy = await app.signIn('x');
-    expect(busy.searchParams.get('auth')).toBe('busy');
-    expect(busy.searchParams.get('provider')).toBe('x');
+    // Another visitor, so the per-visitor limit isn't what stops it.
+    app.state.ip = '198.51.100.9';
+    const limited = await app.signIn('x');
+    expect(limited.searchParams.get('auth')).toBe('limit');
+    expect(limited.searchParams.get('provider')).toBe('x');
     expect(app.xLookups()).toBe(1);
     expect(app.logs).toContain('x_budget');
     // GitHub isn't billed, so it isn't counted.
@@ -385,9 +391,68 @@ describe('limits from the security review', () => {
 
   it('switches a way in off for the day when its limit is set to 0', async () => {
     const app = setup({ ensOwner: owner.address, env: { ENS_DAILY_CAP_ETH: '0', X_DAILY_LOOKUPS: '0' } });
-    expect((await app.signIn('x')).searchParams.get('auth')).toBe('busy');
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('limit');
     const challenge = await app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address });
     expect(challenge.status).toBe(429);
+  });
+
+  it('stops one visitor from using up the X budget, and gives the others theirs', async () => {
+    const app = setup({ env: { X_LOOKUPS_PER_VISITOR: '2' } });
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    const third = await app.signIn('x');
+    expect(third.searchParams.get('auth')).toBe('limit');
+    expect(app.xLookups()).toBe(2);
+    expect(app.logs).toContain('visitor_limit');
+    // The day's total only counts what was really looked up.
+    expect(app.raw.prepare("SELECT count FROM daily_counts WHERE bucket = 'x_lookups'").get()).toEqual({ count: 2 });
+    // Other IPv6 /64s in the same /48 are the same visitor.
+    app.state.ip = '2001:db8:1:2::1';
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    app.state.ip = '2001:db8:1:ffff::1';
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('limit');
+    // Someone else still gets in.
+    app.state.ip = '198.51.100.9';
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    // And the next day the first visitor does too.
+    app.state.ip = IP;
+    app.advance(86_400);
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    // Under a new hash, so one day's counts can't be linked to the next.
+    const days = app.raw.prepare('SELECT DISTINCT day FROM visitor_counts').all();
+    expect(days).toHaveLength(2);
+    const sameHashBothDays = app.raw
+      .prepare('SELECT visitor FROM visitor_counts GROUP BY visitor HAVING COUNT(DISTINCT day) > 1')
+      .all();
+    expect(sameHashBothDays).toEqual([]);
+  });
+
+  it("doesn't count the visitor when the day's total is spent", async () => {
+    const app = setup({ env: { X_DAILY_LOOKUPS: '1', X_LOOKUPS_PER_VISITOR: '1' } });
+    app.state.ip = '198.51.100.9';
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    app.state.ip = IP;
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('limit');
+    expect(app.raw.prepare('SELECT SUM(count) AS n FROM visitor_counts').get()).toEqual({ n: 1 });
+  });
+
+  it('stops one visitor from using up the ENS check budget', async () => {
+    const app = setup({ ensOwner: owner.address, env: { ENS_CHECKS_PER_VISITOR: '2' } });
+    // A sign-in takes two checks: the challenge and the verify.
+    expect((await ensSignIn(app, 'whale.eth')).status).toBe(200);
+    // With one check left, a challenge isn't started, since its verify couldn't run.
+    app.state.ip = '198.51.100.20';
+    const lone = await app.postJson('/api/auth/ens/challenge', { name: 'orca.eth', address: owner.address });
+    expect(lone.status).toBe(200);
+    expect((await app.postJson('/api/auth/ens/challenge', { name: 'orca.eth', address: owner.address })).status).toBe(429);
+    app.state.ip = IP;
+    const next = await app.postJson('/api/auth/ens/challenge', { name: 'orca.eth', address: owner.address });
+    expect(next.status).toBe(429);
+    expect(await next.json()).toEqual({ error: 'ens_busy' });
+    expect(app.logs).toContain('visitor_limit');
+    app.state.ip = '198.51.100.9';
+    expect((await ensSignIn(app, 'orca.eth')).status).toBe(200);
   });
 
   it('caps ENS mainnet checks per day', async () => {
@@ -587,7 +652,11 @@ describe('privacy', () => {
     expect(hourly).toEqual([{ hour: expect.any(Number), payouts: 3, eth: 3 }]);
     const balance = app.raw.prepare('SELECT * FROM faucet_balance').all();
     expect(balance).toEqual([{ id: 1, read_at: expect.any(Number), balance_wei: null }]);
-    const stored = JSON.stringify([rows, counts, hourly, balance]).toLowerCase();
+    const visitors = app.raw.prepare('SELECT * FROM visitor_counts').all();
+    expect(visitors.map(row => row.bucket).sort()).toEqual(['ens_checks', 'x_lookups']);
+    // One visitor, one keyed hash for the day, and never the IP itself.
+    expect(new Set(visitors.map(row => row.visitor)).size).toBe(1);
+    const stored = JSON.stringify([rows, counts, hourly, balance, visitors]).toLowerCase();
     const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]).toLowerCase();
     for (const secret of [
       String(GITHUB_ID), X_ID, 'whalefan', 'whale.eth', owner.address, WALLET, TX, 'provider-token', IP,
