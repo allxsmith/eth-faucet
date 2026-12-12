@@ -60,7 +60,7 @@ BLOCK_TOR = "true"
 # (see docs/deploy.md). Set "false" to run without the check.
 REQUIRE_TURNSTILE = "true"
 # The widget's public site key, from Cloudflare dashboard > Turnstile.
-# TURNSTILE_SITE_KEY = ""
+TURNSTILE_SITE_KEY = "0x4AAAAAAGsUxAUT9bYNUsUm"
 # Public Blockscout API the page's recent payouts are read from (no key).
 # BLOCKSCOUT_API_URL = "https://eth-sepolia.blockscout.com/api/v2"
 
