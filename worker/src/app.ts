@@ -6,7 +6,6 @@ import { ethToWei, type Payout } from './payout';
 import {
   authorizeUrl,
   fetchAccount,
-  isXLookupRefused,
   isConfigured,
   isOAuthProvider,
   PROVIDERS,
@@ -31,7 +30,6 @@ const SESSION_TTL_SECONDS = 15 * 60;
 export type LogEvent =
   | 'oauth_state_mismatch'
   | 'provider_failed'
-  | 'x_lookup_refused'
   | 'ens_failed'
   | 'claim_cooldown'
   | 'claim_cap'
@@ -315,11 +313,7 @@ async function finishSignIn(
   let account;
   try {
     account = await fetchAccount(provider, env, code, saved.verifier, deps.fetch);
-  } catch (error) {
-    if (isXLookupRefused(error)) {
-      log('x_lookup_refused');
-      return backToSite(env, { auth: 'x-refused', provider }, [clearOAuth]);
-    }
+  } catch {
     log('provider_failed');
     return backToSite(env, { auth: 'error', provider }, [clearOAuth]);
   }

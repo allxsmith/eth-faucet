@@ -15,9 +15,7 @@ is sent.
      `plan.name` from `GET /user` and accepts `pro` (and the older paid
      personal plans `micro`, `small`, `medium`, `large`; change with
      `GITHUB_PAID_PLANS`).
-   - **X Premium.** OAuth 2.0 with PKCE and the `users.read` scope only. X's
-     docs also list `tweet.read` for this call; if X answers 403 without it,
-     the person sees an `auth=x-refused` notice and we add the scope back. The
+   - **X Premium.** OAuth 2.0 with PKCE and the `users.read tweet.read` scopes. The
      worker reads `GET /2/users/me?user.fields=subscription_type,verified_type`
      and accepts `subscription_type` Premium or PremiumPlus; Basic and None
      don't count. If X leaves `subscription_type` out, a `blue` `verified_type`

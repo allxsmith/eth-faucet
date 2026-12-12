@@ -29,11 +29,6 @@ export function authNotice(search: string): AuthNotice | null {
       const when = next ? ` It can claim again after ${new Date(next * 1000).toLocaleString()}.` : '';
       return { color: 'warning', text: `That account already claimed in the last 24 hours.${when}` };
     }
-    case 'x-refused':
-      return {
-        color: 'danger',
-        text: 'X wouldn’t share that account’s subscription with the faucet, so it can’t check X Premium. Try GitHub Pro or a .eth name instead.',
-      };
     case 'error':
       return { color: 'danger', text: 'Sign-in didn’t finish. Please try again.' };
     default:
