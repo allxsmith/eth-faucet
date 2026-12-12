@@ -68,7 +68,9 @@ export function callbackUrl(provider: OAuthProvider, env: Env): string {
 /**
  * Where to send the browser to sign in. Scopes are the smallest that show
  * whether the account is paid: GitHub's read:user returns the plan on
- * GET /user; X needs users.read and tweet.read for GET /2/users/me.
+ * GET /user. X's docs list users.read and tweet.read for GET /2/users/me; we
+ * ask for users.read alone, and if X refuses the call without tweet.read the
+ * person sees a clear message (auth=x-refused) and we add it back.
  */
 export function authorizeUrl(
   provider: OAuthProvider,
@@ -88,7 +90,7 @@ export function authorizeUrl(
   } else {
     params.set('response_type', 'code');
     params.set('client_id', env.X_CLIENT_ID ?? '');
-    params.set('scope', 'users.read tweet.read');
+    params.set('scope', 'users.read');
   }
   params.set('redirect_uri', callbackUrl(provider, env));
   params.set('state', state);
@@ -99,11 +101,21 @@ export function authorizeUrl(
 
 type Fetch = typeof fetch;
 
-class ProviderError extends Error {
+export class ProviderError extends Error {
+  readonly step: string;
+  readonly status: number;
+
   constructor(step: string, status: number) {
     super(`${step} failed (${status})`);
     this.name = 'ProviderError';
+    this.step = step;
+    this.status = status;
   }
+}
+
+/** X answered the account lookup with 403: the token's scopes aren't enough. */
+export function isXLookupRefused(error: unknown): boolean {
+  return error instanceof ProviderError && error.step === 'X user lookup' && error.status === 403;
 }
 
 /**

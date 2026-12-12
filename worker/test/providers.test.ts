@@ -57,10 +57,10 @@ describe('authorizeUrl', () => {
     );
   });
 
-  it('asks X only for users.read and tweet.read', () => {
+  it('asks X only for users.read', () => {
     const url = new URL(authorizeUrl('x', env, 'st', 'ch'));
     expect(url.origin + url.pathname).toBe('https://x.com/i/oauth2/authorize');
-    expect(url.searchParams.get('scope')).toBe('users.read tweet.read');
+    expect(url.searchParams.get('scope')).toBe('users.read');
     expect(url.searchParams.get('response_type')).toBe('code');
   });
 });
