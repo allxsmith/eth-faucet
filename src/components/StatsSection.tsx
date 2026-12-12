@@ -15,13 +15,15 @@ export function StatsSection({ stats }: StatsSectionProps) {
   const loading = stats.status === 'loading';
   return (
     <Section id="stats">
-      <Container>
+      {/* faucet-stats lays the row out 4 across, then 2 by 2, then 1, by
+          this container's width, labels and figures on shared lines. */}
+      <Container className="faucet-stats">
         <SectionHeading isDemo={stats.status === 'ready' && stats.isDemo}>Faucet at a glance</SectionHeading>
         {stats.status === 'error' ? (
           <StatsUnavailable />
         ) : (
           <>
-            <Stats minCol={4}>
+            <Stats>
               <Stats.Stat
                 label="Faucet balance (ETH)"
                 loading={loading}
@@ -36,26 +38,26 @@ export function StatsSection({ stats }: StatsSectionProps) {
                 }
               />
               <Stats.Stat
-                label="Claimed, last 24 hours (ETH)"
+                label="Claimed, last 24h (ETH)"
                 loading={loading}
                 value={ready?.last24h.claimedEth}
                 format={eth}
                 description={ready ? plural(ready.last24h.claims, 'claim') : undefined}
               />
               <Stats.Stat
-                label="Left in the 24-hour cap (ETH)"
+                label="Left in 24h cap (ETH)"
                 loading={loading}
                 value={ready?.last24h.leftEth}
                 format={eth}
                 description={ready ? `of ${ready.last24h.capEth} ETH for everyone` : undefined}
               />
               <Stats.Stat
-                label="ENS share left today (ETH)"
+                label="ENS share left (ETH)"
                 loading={loading}
                 value={ready ? (ready.ensToday?.leftEth ?? 'Off') : undefined}
                 format={eth}
                 description={
-                  ready?.ensToday ? `of ${ready.ensToday.capEth} ETH for .eth sign-ins, UTC day` : undefined
+                  ready?.ensToday ? `of ${ready.ensToday.capEth} ETH a UTC day for .eth names` : undefined
                 }
               />
             </Stats>

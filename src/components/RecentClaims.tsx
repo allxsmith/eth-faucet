@@ -118,6 +118,7 @@ export function RecentClaims({ stats, now }: RecentClaimsProps) {
             isHoverable
             isFullwidth
             isResponsive
+            className="recent-claims"
             empty={<EmptyState title="No claims yet" description="Be the first to claim." />}
           />
         )}
