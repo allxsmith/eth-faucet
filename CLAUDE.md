@@ -195,8 +195,9 @@ every backend change against this list.
   at sign-in and claim; GitHub and X accounts younger than
   `MIN_ACCOUNT_AGE_DAYS` are refused, using `created_at` from the lookup that
   already runs (never add a second billed X call for it); the receiving
-  wallet must hold `MIN_MAINNET_BALANCE_ETH` on mainnet, read once and taken
-  from the wallet checks budget, before any mark is taken; and with
+  wallet must hold `MIN_MAINNET_BALANCE_ETH` on mainnet (off, `"0"`, since
+  Dec 12, 2026 on the owner's word; don't turn it back on unasked), read once
+  and taken from the wallet checks budget, before any mark is taken; and with
   `REQUIRE_TURNSTILE="true"` every claim needs a Turnstile token verified
   server-side (action `claim`, this site's hostname), and refuses every claim
   when a key is missing. Never send the visitor's IP to siteverify, and never

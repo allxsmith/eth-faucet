@@ -65,7 +65,8 @@ is sent.
      ENS check from the day's budget (`name_lookup_busy` when it's gone), and
      with no `MAINNET_RPC_URL` only `0x` addresses are accepted. The zero
      address is refused;
-   - reads the receiving wallet's mainnet balance, taking one wallet check
+   - when `MIN_MAINNET_BALANCE_ETH` is above 0 (it's `"0"`, off, for now),
+     reads the receiving wallet's mainnet balance, taking one wallet check
      from its own daily budget (`WALLET_DAILY_CHECKS`, `wallet_check_busy`),
      so a run on ENS checks can't stop claims, and refuses wallets holding less
      than `MIN_MAINNET_BALANCE_ETH` (`wallet_needs_mainnet_eth`) or when the
@@ -227,7 +228,8 @@ last balance and when it was read. Nothing about a person or another wallet.
   the account and wallet checks.
 - The network number (ASN) and Tor flag Cloudflare attaches to a request are
   read in memory and dropped. GitHub and X account creation dates are read
-  and dropped. The receiving wallet's mainnet balance is read through
+  and dropped. When the mainnet balance check is on, the receiving wallet's
+  mainnet balance is read through
   `MAINNET_RPC_URL` (the RPC provider sees the address, as it does for the
   payout) and dropped.
 - Turnstile runs in the person's browser and Cloudflare handles it under its
@@ -258,7 +260,7 @@ name ties them together on-chain. The page suggests a different address.
 | Claims per account | fixed | 1 per rolling 24 hours |
 | Payouts per receiving wallet | fixed | 1 per UTC day |
 | Claims per browser | `__Host-cwf_claimed` cookie and localStorage | 1 per 24 hours (a hint only) |
-| Mainnet balance of the receiving wallet | `MIN_MAINNET_BALANCE_ETH` and `SITE.minMainnetBalanceEth` | at least 0.001 ETH |
+| Mainnet balance of the receiving wallet | `MIN_MAINNET_BALANCE_ETH` and `SITE.minMainnetBalanceEth` | off ("0"); "0.001" turns it back on |
 | GitHub and X account age | `MIN_ACCOUNT_AGE_DAYS` and `SITE.minAccountAgeDays` | at least 30 days |
 | Networks refused | `BLOCKED_ASNS`, `BLOCK_TOR` | cloud hosts, VPN-heavy hosts, Tor |
 | Human check on claims and X and ENS sign-in | `REQUIRE_TURNSTILE`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | on; these pause until the keys are set |
@@ -301,8 +303,11 @@ Known gaps, fine for a start:
   the overall cap.
 - No per-IP payout limit: one person with several accounts and wallets on one
   connection can claim once per account. The account cooldown, the wallet
-  mark, Turnstile, account age, the mainnet balance check, the daily cap and
-  ENS's share still apply.
+  mark, Turnstile, account age, the daily cap and ENS's share still apply
+  (and the mainnet balance check, when it's on).
+- With the mainnet balance check off (for now), a fresh empty wallet can
+  claim. The account cooldown, account age and the wallet mark still limit
+  each account to one payout a day.
 - The per-minute limit counts per Cloudflare location and is meant as a
   backstop; a rate-limiting rule in the Cloudflare dashboard (see
   `docs/deploy.md`) is stricter.
@@ -310,7 +315,7 @@ Known gaps, fine for a start:
   VPN or residential proxy. AS 8075 (Microsoft) also covers some office
   networks; drop it from `BLOCKED_ASNS` if that bites. Cloudflare's Tor flag
   depends on its own IP data.
-- The mainnet balance check has its own budget, but someone with many IPs
+- When it's on, the mainnet balance check has its own budget, but someone with many IPs
   can still use up `WALLET_DAILY_CHECKS` (300 visitors at 10 each) and pause
   claims with `wallet_check_busy` until midnight UTC. Each check needs a
   signed-in session and a Turnstile token, so that's slow and costly to do.

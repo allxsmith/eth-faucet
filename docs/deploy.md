@@ -99,6 +99,12 @@ They stay across deploys. Until they're set the page loads but claims fail.
 3. Copy the **secret key** into the worker secret `TURNSTILE_SECRET_KEY`
    (`npx wrangler secret put TURNSTILE_SECRET_KEY`, or the dashboard as above).
 
+The page renders the widget with appearance "interaction-only", so it runs
+out of sight and only shows when Cloudflare wants the person to do something
+(tick a box). Keep the widget's mode as **Managed** in the dashboard: that's
+the mode that can still ask a doubtful visitor. Invisible mode never asks, it
+just fails them.
+
 The same widget serves the claim (action `claim`) and X and ENS sign-in
 (action `signin`); the worker checks the action matches. Until both keys are
 set, claims and X and ENS sign-in answer "human check not set up". To run without

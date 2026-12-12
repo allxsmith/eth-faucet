@@ -24,9 +24,11 @@ export const SITE = {
   cooldownHours: 24,
   /**
    * ETH the receiving wallet must already hold on Ethereum mainnet (not
-   * spent). Keep in step with MIN_MAINNET_BALANCE_ETH in wrangler.toml.
+   * spent). 0 means no such check, and the page doesn't mention it. Keep in
+   * step with MIN_MAINNET_BALANCE_ETH in wrangler.toml. Off since Dec 12,
+   * 2026; 0.001 turns it back on.
    */
-  minMainnetBalanceEth: 0.001,
+  minMainnetBalanceEth: 0 as number,
   /**
    * Days a GitHub or X account must have existed before it can claim. Keep in
    * step with MIN_ACCOUNT_AGE_DAYS in wrangler.toml.
