@@ -15,7 +15,7 @@ export function RulesSection() {
   return (
     <Section id="rules">
       <Container>
-        <Title as="h2" size="3">
+        <Title as="h2" textSize="3">
           Rules and limits
         </Title>
         <Message color="info" title="Why limits?">

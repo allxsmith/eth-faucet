@@ -25,9 +25,7 @@ export function ActivitySection({ stats }: ActivitySectionProps) {
 function ActivityBody({ stats }: ActivitySectionProps) {
   if (stats.status === 'loading') {
     return (
-      <div role="status" aria-busy="true" aria-label="Loading activity">
-        <Skeleton style={{ height: '18rem' }} />
-      </div>
+      <Skeleton role="status" aria-busy="true" aria-label="Loading activity" style={{ height: '18rem' }} />
     );
   }
   if (stats.status === 'error') return <StatsUnavailable />;

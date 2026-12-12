@@ -9,7 +9,7 @@ export function PrivacySection() {
   return (
     <Section id="privacy">
       <Container>
-        <Title as="h2" size="3">
+        <Title as="h2" textSize="3">
           Privacy: what we keep
         </Title>
         <Message color="primary" title="The short version">

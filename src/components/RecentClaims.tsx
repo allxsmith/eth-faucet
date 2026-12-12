@@ -1,8 +1,11 @@
 import {
+  Code,
   Container,
   CopyButton,
   DataTable,
   EmptyState,
+  Group,
+  Link,
   Section,
   Tag,
   type DataTableColumn,
@@ -30,12 +33,10 @@ const columns: DataTableColumn<ClaimRow>[] = [
     header: 'Address',
     accessor: 'address',
     cell: row => (
-      <span className="is-flex is-align-items-center">
-        <code className="mr-2" title={row.address}>
-          {shortAddress(row.address)}
-        </code>
+      <Group gap="2">
+        <Code title={row.address}>{shortAddress(row.address)}</Code>
         <CopyButton value={row.address} size="small" />
-      </span>
+      </Group>
     ),
   },
   {
@@ -63,9 +64,9 @@ const columns: DataTableColumn<ClaimRow>[] = [
     id: 'tx',
     header: 'Transaction',
     cell: row => (
-      <a href={LINKS.etherscanTx(row.txHash)} target="_blank" rel="noopener">
+      <Link href={LINKS.etherscanTx(row.txHash)} target="_blank" rel="noopener">
         Etherscan
-      </a>
+      </Link>
     ),
   },
 ];
@@ -102,9 +103,9 @@ export function RecentClaims({ stats, now }: RecentClaimsProps) {
           <StatsUnavailable>
             The recent payouts couldn't load just now.{' '}
             {data?.faucetAddress && (
-              <a href={LINKS.etherscanAddress(data.faucetAddress)} target="_blank" rel="noopener">
+              <Link href={LINKS.etherscanAddress(data.faucetAddress)} target="_blank" rel="noopener">
                 See them on Etherscan
-              </a>
+              </Link>
             )}
           </StatsUnavailable>
         ) : (
