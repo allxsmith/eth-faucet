@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <!--
-    Cosmic Whale Faucet social card (Open Graph and X), 1200x630.
+    Cosmic Whale Faucet social card (Open Graph and X), 1200x630, exported at 2x.
     Source for public/social-card.png. Uses the whale from
     src/components/CosmicWhale.tsx and the hero's night sky colors.
     Fonts: Fredoka 600 (headline) and Inter. See design/README.md to
@@ -42,8 +42,8 @@
       </feMerge>
     </filter>
     <filter id="title-glow" x="-10%" y="-30%" width="120%" height="160%">
-      <feGaussianBlur stdDeviation="10" result="blur"/>
-      <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0.37  0 0 0 0 0.9  0 0 0 0 0.87  0 0 0 0.35 0" result="glow"/>
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0.37  0 0 0 0 0.9  0 0 0 0 0.87  0 0 0 0.22 0" result="glow"/>
       <feMerge>
         <feMergeNode in="glow"/>
         <feMergeNode in="SourceGraphic"/>

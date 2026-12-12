@@ -58,14 +58,14 @@ describe('social card', () => {
     expect(existsSync(publicFile(image))).toBe(true);
   });
 
-  it('ships a card the size the tags say, under 1 MB', () => {
+  it('ships a 2x card (2400x1260, 1.91:1) the size the tags say, under 1 MB', () => {
     const file = publicFile(meta('property', 'og:image') ?? '');
     expect(pngSize(file)).toEqual({
       width: Number(meta('property', 'og:image:width')),
       height: Number(meta('property', 'og:image:height')),
     });
-    expect(meta('property', 'og:image:width')).toBe('1200');
-    expect(meta('property', 'og:image:height')).toBe('630');
+    expect(meta('property', 'og:image:width')).toBe('2400');
+    expect(meta('property', 'og:image:height')).toBe('1260');
     expect(statSync(file).size).toBeLessThan(1024 * 1024);
     expect(existsSync(`${root}design/social-card.svg`)).toBe(true);
   });
