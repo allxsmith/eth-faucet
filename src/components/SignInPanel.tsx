@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from 'react';
-import { Button, Buttons, Field, Icon, Input, Tag } from '@allxsmith/bestax-bulma';
+import { useMemo, useState, type FormEvent } from 'react';
+import { Button, Buttons, Field, Icon, Input, StatusRegion, Tag } from '@allxsmith/bestax-bulma';
 import { PROVIDER_LABELS, type FaucetClient, type Provider } from '../api/faucet';
 import { TurnstileBox } from './TurnstileBox';
-import { WhaleLoader } from './WhaleLoader';
+import { WhaleArt, WhaleLoader } from './WhaleLoader';
 
 interface SignInPanelProps {
   client: FaucetClient;
@@ -21,6 +21,8 @@ const WAITING: Record<Provider, string> = {
   ens: 'Checking your .eth name…',
 };
 
+const describe = (item: { id: string }) => item.id;
+
 const BUTTONS: Record<Provider, { label: string; icon: string }> = {
   github: { label: 'GitHub Pro', icon: 'github' },
   x: { label: 'X Premium', icon: 'x-twitter' },
@@ -35,10 +37,15 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
   const [signingIn, setSigningIn] = useState<Provider | null>(null);
   const [humanToken, setHumanToken] = useState<string | null>(null);
   const [humanReset, setHumanReset] = useState(0);
+  const [humanChecking, setHumanChecking] = useState(false);
+  // Said once to screen readers; on screen the whale swims in the button
+  // that was pressed, so nothing on the page moves.
+  const announce = useMemo(() => (signingIn ? [{ id: WAITING[signingIn] }] : []), [signingIn]);
   // X and ENS sign-in spend a billed lookup or mainnet reads, so they wait
   // for the human check when the server asks for one. GitHub doesn't need it.
   const askHuman = !!siteKey && providers.some(provider => provider !== 'github');
   const needsHuman = (provider: Provider) => !!siteKey && provider !== 'github' && !humanToken;
+  const swimming = (provider: Provider) => signingIn === provider || (needsHuman(provider) && humanChecking);
 
   async function run(action: () => Promise<void>, provider: Provider | null = null) {
     setBusy(true);
@@ -98,13 +105,25 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
                   )
             }
           >
-            <Icon name={BUTTONS[provider].icon} variant="brands" />
+            {provider !== 'ens' && swimming(provider) ? (
+              <span className="icon">
+                <WhaleArt />
+              </span>
+            ) : (
+              <Icon name={BUTTONS[provider].icon} variant="brands" />
+            )}
             <span>{BUTTONS[provider].label}</span>
           </Button>
         ))}
       </Buttons>
       {askHuman && siteKey && (
-        <TurnstileBox siteKey={siteKey} action="signin" onToken={setHumanToken} resetKey={humanReset} />
+        <TurnstileBox
+          siteKey={siteKey}
+          action="signin"
+          onToken={setHumanToken}
+          resetKey={humanReset}
+          onChecking={setHumanChecking}
+        />
       )}
       {ensOpen && (
         <form onSubmit={signInEns} noValidate>
@@ -119,13 +138,19 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
             message="Your wallet will ask you to sign a message. It's free and sends nothing. Subnames don't count."
           />
           <Field>
-            <Button type="submit" color="primary" isOutlined isLoading={busy} disabled={busy || !ensName.trim() || needsHuman('ens')}>
-              Sign with my wallet
+            <Button type="submit" color="primary" isOutlined disabled={busy || !ensName.trim() || needsHuman('ens')}>
+              {signingIn === 'ens' ? (
+                <WhaleLoader size="inline" label={WAITING.ens} />
+              ) : swimming('ens') ? (
+                <WhaleLoader size="inline" label="Checking you're human…" />
+              ) : (
+                'Sign with my wallet'
+              )}
             </Button>
           </Field>
         </form>
       )}
-      {signingIn && <WhaleLoader label={WAITING[signingIn]} className="mb-3" />}
+      <StatusRegion items={announce} describe={describe} />
       <p className="is-size-7 has-text-grey">
         We keep only a one-way fingerprint of the account for 24 hours, never next
         to your wallet. <a href="#privacy">What we keep</a>

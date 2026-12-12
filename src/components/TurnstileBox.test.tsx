@@ -27,29 +27,31 @@ describe('TurnstileBox', () => {
       remove: vi.fn(),
     };
     const onToken = vi.fn();
-    const { rerender, unmount, getByRole, queryByText } = render(<TurnstileBox siteKey="site-key" onToken={onToken} resetKey={0} />);
+    const onChecking = vi.fn();
+    const { rerender, unmount, getByRole } = render(
+      <TurnstileBox siteKey="site-key" onToken={onToken} resetKey={0} onChecking={onChecking} />
+    );
     await vi.waitFor(() => expect(window.turnstile!.render).toHaveBeenCalled());
     // Silent unless Cloudflare needs the person to do something.
     expect(options).toMatchObject({ sitekey: 'site-key', action: 'claim', appearance: 'interaction-only' });
     const group = getByRole('group', { name: /human check/i });
-    // The whale says the check is running while Cloudflare works out of sight.
-    const whale = () => queryByText("Checking you're human…", { selector: '.whale-loader-label' });
-    expect(whale()).toBeInTheDocument();
+    // The page hears the check is running while Cloudflare works out of sight.
+    expect(onChecking).toHaveBeenLastCalledWith(true);
     expect(group).not.toHaveClass('mb-3');
     act(() => options!['before-interactive-callback']());
     expect(group).toHaveClass('mb-3');
-    expect(whale()).not.toBeInTheDocument();
+    expect(onChecking).toHaveBeenLastCalledWith(false);
     act(() => options!['after-interactive-callback']());
     expect(group).not.toHaveClass('mb-3');
 
     act(() => options!.callback('token-1'));
     expect(onToken).toHaveBeenLastCalledWith('token-1');
-    expect(whale()).not.toBeInTheDocument();
+    expect(onChecking).toHaveBeenLastCalledWith(false);
     act(() => options!['expired-callback']());
     expect(onToken).toHaveBeenLastCalledWith(null);
-    expect(whale()).toBeInTheDocument();
+    expect(onChecking).toHaveBeenLastCalledWith(true);
 
-    rerender(<TurnstileBox siteKey="site-key" onToken={onToken} resetKey={1} />);
+    rerender(<TurnstileBox siteKey="site-key" onToken={onToken} resetKey={1} onChecking={onChecking} />);
     expect(window.turnstile!.reset).toHaveBeenCalledWith('widget-1');
     unmount();
     expect(window.turnstile!.remove).toHaveBeenCalledWith('widget-1');

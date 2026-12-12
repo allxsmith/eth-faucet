@@ -79,6 +79,39 @@ html[data-theme='dark'] body {
   padding-top: 0;
 }
 
+/* The whale and the check share one fixed box and cross-fade, and the pill
+   keeps one width, so the dialog holds its size from Sending to Confirmed. */
+.claim-dialog-mark {
+  display: grid;
+  place-items: center;
+  width: 6rem;
+  height: 5rem;
+}
+
+.claim-dialog-mark > * {
+  grid-area: 1 / 1;
+  transition: opacity 0.3s ease;
+}
+
+.claim-dialog-mark .claim-dialog-check,
+.claim-dialog-mark.is-confirmed .claim-dialog-whale {
+  opacity: 0;
+}
+
+.claim-dialog-mark.is-confirmed .claim-dialog-check {
+  opacity: 1;
+}
+
+.claim-dialog-status .tag {
+  min-width: 7rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .claim-dialog-mark > * {
+    transition: none;
+  }
+}
+
 /* WhaleLoader: the whale bobs, its spout drops rise and fade, and the stars
    in it twinkle, while the page waits on a payout or a check. */
 .whale-loader {
@@ -101,6 +134,22 @@ html[data-theme='dark'] body {
 
 .whale-loader.is-medium .whale-loader-art {
   width: 6rem;
+}
+
+/* Inline: inside a button or a line of text, as tall as the text. */
+.whale-loader.is-inline {
+  display: inline-flex;
+  gap: 0.4em;
+  vertical-align: middle;
+}
+
+.whale-loader.is-inline .whale-loader-art,
+.button .whale-loader-art {
+  width: 1.5em;
+}
+
+.button .whale-loader-label {
+  color: inherit;
 }
 
 .whale-loader-label {

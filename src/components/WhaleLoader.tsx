@@ -3,12 +3,17 @@ import { StatusRegion } from '@allxsmith/bestax-bulma';
 interface WhaleLoaderProps {
   /**
    * What's happening, shown beside the whale and read out once by a bestax
-   * StatusRegion. Leave it out when other text already says it, and the
-   * whale is only decoration.
+   * StatusRegion (except inline). Leave it out when other text already says
+   * it, and the whale is only decoration.
    */
   label?: string;
-  /** 'small' sits in a line of a form; 'medium' stands centred on its own. */
-  size?: 'small' | 'medium';
+  /**
+   * 'inline' sits inside a button or a line of text, the size of the text
+   * around it, and leaves the announcing to the page (a button's name already
+   * says it). 'small' sits in a line of a form; 'medium' stands centred on
+   * its own.
+   */
+  size?: 'inline' | 'small' | 'medium';
   className?: string;
 }
 
@@ -31,6 +36,53 @@ const STARS: [number, number, number][] = [
   [13, 21, 0.5],
 ];
 
+/** The whale picture alone, animated, hidden from assistive tech. */
+export function WhaleArt({ className }: { className?: string }) {
+  return (
+    <svg
+      className={['whale-loader-art', className].filter(Boolean).join(' ')}
+      viewBox="0 0 34 28"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <g className="whale-loader-spout">
+        {DROPS.map(([x, y, r], index) => (
+          <circle
+            key={`${x}-${y}`}
+            className="whale-loader-drop"
+            style={{ animationDelay: `${index * 0.35}s` }}
+            cx={x}
+            cy={y}
+            r={r}
+            fill="#5ee7df"
+          />
+        ))}
+      </g>
+      <g className="whale-loader-whale">
+        <path
+          d="M3 19 C3 14 8 12 14 12 C19 12 22 14 24 16 L27 12 C27 16 26 18 25 19 C26 20 27 22 27 25 L23 21 C20 24 16 25 12 25 C6 25 3 23 3 19 Z"
+          fill="#2b4fa8"
+          stroke="#5ee7df"
+          strokeWidth="1"
+          strokeLinejoin="round"
+        />
+        {STARS.map(([x, y, r], index) => (
+          <circle
+            key={`${x}-${y}`}
+            className="whale-loader-star"
+            style={{ animationDelay: `${index * 0.4}s` }}
+            cx={x}
+            cy={y}
+            r={r}
+            fill={index === 0 ? '#ffd27a' : '#f4f7ff'}
+          />
+        ))}
+        <circle cx="8" cy="18" r="1.2" fill="#f4f7ff" />
+      </g>
+    </svg>
+  );
+}
+
 /**
  * The cosmic whale swimming in place and spouting ETH drops, for anything the
  * page is waiting on: a payout, a sign-in, the human check. It holds still for
@@ -38,44 +90,17 @@ const STARS: [number, number, number][] = [
  */
 export function WhaleLoader({ label, size = 'small', className }: WhaleLoaderProps) {
   const classes = ['whale-loader', `is-${size}`, className].filter(Boolean).join(' ');
+  if (size === 'inline') {
+    return (
+      <span className={classes}>
+        <WhaleArt />
+        {label && <span className="whale-loader-label">{label}</span>}
+      </span>
+    );
+  }
   return (
     <div className={classes}>
-      <svg className="whale-loader-art" viewBox="0 0 34 28" aria-hidden="true" focusable="false">
-        <g className="whale-loader-spout">
-          {DROPS.map(([x, y, r], index) => (
-            <circle
-              key={`${x}-${y}`}
-              className="whale-loader-drop"
-              style={{ animationDelay: `${index * 0.35}s` }}
-              cx={x}
-              cy={y}
-              r={r}
-              fill="#5ee7df"
-            />
-          ))}
-        </g>
-        <g className="whale-loader-whale">
-          <path
-            d="M3 19 C3 14 8 12 14 12 C19 12 22 14 24 16 L27 12 C27 16 26 18 25 19 C26 20 27 22 27 25 L23 21 C20 24 16 25 12 25 C6 25 3 23 3 19 Z"
-            fill="#2b4fa8"
-            stroke="#5ee7df"
-            strokeWidth="1"
-            strokeLinejoin="round"
-          />
-          {STARS.map(([x, y, r], index) => (
-            <circle
-              key={`${x}-${y}`}
-              className="whale-loader-star"
-              style={{ animationDelay: `${index * 0.4}s` }}
-              cx={x}
-              cy={y}
-              r={r}
-              fill={index === 0 ? '#ffd27a' : '#f4f7ff'}
-            />
-          ))}
-          <circle cx="8" cy="18" r="1.2" fill="#f4f7ff" />
-        </g>
-      </svg>
+      <WhaleArt />
       {label && (
         <>
           <span className="whale-loader-label">{label}</span>

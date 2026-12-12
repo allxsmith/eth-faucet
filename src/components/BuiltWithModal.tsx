@@ -47,20 +47,21 @@ export function BuiltWithModal({ claim, onClose, confirmAfterMs = 4000 }: BuiltW
       message={
         <>
           <EmptyState color="primary" className="py-2">
-            {confirmed ? (
-              <EmptyState.Indicator>
+            {/* One fixed box: the whale swims while it sends, then fades into
+                the check in the same spot, so the dialog never changes size. */}
+            <div className={`claim-dialog-mark${confirmed ? ' is-confirmed' : ''}`}>
+              <WhaleLoader size="medium" className="claim-dialog-whale" />
+              <EmptyState.Indicator className="claim-dialog-check">
                 <Icon name="check" />
               </EmptyState.Indicator>
-            ) : (
-              <WhaleLoader size="medium" />
-            )}
+            </div>
             <EmptyState.Title id={titleId} className="is-size-3">
               {claim.amountEth} {SITE.network} ETH
             </EmptyState.Title>
             <EmptyState.Description id={descriptionId} className="has-text-grey mb-0">
               is on its way to your wallet
             </EmptyState.Description>
-            <div role="status">
+            <div role="status" className="claim-dialog-status">
               {confirmed ? (
                 <Tag color="success" isLight isRounded>
                   Confirmed

@@ -19,7 +19,8 @@ export const Pending: Story = {
   args: { confirmAfterMs: 60 * 60 * 1000 },
   play: async () => {
     await expect(await screen.findByText('Sending…')).toBeInTheDocument();
-    await expect(document.querySelector('.claim-dialog .whale-loader')).not.toBeNull();
+    const mark = document.querySelector('.claim-dialog-mark');
+    await expect(mark).not.toHaveClass('is-confirmed');
   },
 };
 
@@ -34,6 +35,8 @@ export const Confirmed: Story = {
     const dialog = await screen.findByRole('alertdialog', { name: '1 Sepolia ETH' });
     await expect(dialog).toHaveAccessibleDescription('is on its way to your wallet');
     await expect(await screen.findByText('Confirmed')).toBeInTheDocument();
+    // The check fades in where the whale swam, in the same fixed box.
+    await expect(document.querySelector('.claim-dialog-mark')).toHaveClass('is-confirmed');
     await expect(screen.getByRole('link', { name: /transaction 0x.* on etherscan/i })).toHaveAttribute(
       'href',
       expect.stringContaining('sepolia.etherscan.io/tx/0x')

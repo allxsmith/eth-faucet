@@ -10,6 +10,17 @@ describe('WhaleLoader', () => {
     expect(container.firstChild).toHaveClass('whale-loader', 'is-small');
   });
 
+  it('fits inside a button and leaves the announcing to the page', () => {
+    const { container, getByRole } = render(
+      <button type="button">
+        <WhaleLoader size="inline" label="Sending your ETH…" />
+      </button>
+    );
+    expect(getByRole('button', { name: 'Sending your ETH…' })).toBeInTheDocument();
+    expect(container.querySelector('[role="status"]')).toBeNull();
+    expect(container.querySelector('div')).toBeNull();
+  });
+
   it('is only decoration with no label', () => {
     const { container } = render(<WhaleLoader size="medium" />);
     expect(container.querySelector('.whale-loader-label')).toBeNull();

@@ -36,6 +36,20 @@ export const LeavingForSignIn: Story = { args: { label: 'Taking you to GitHub…
 /** Standing on its own, centred, as in the claim pop-up. */
 export const Medium: Story = { args: { size: 'medium', label: 'Waiting for the network…' } };
 
+/** Inside a button, as the claim and sign-in buttons show it, so the page never moves. */
+export const InButton: Story = {
+  args: { size: 'inline' },
+  render: args => (
+    <button type="button" className="button is-primary is-fullwidth" disabled>
+      <WhaleLoader {...args} />
+    </button>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: /sending your eth/i })).toBeDisabled();
+  },
+};
+
 /** Decoration only, when other text already says what's happening. */
 export const Decorative: Story = {
   args: { size: 'medium', label: undefined },
