@@ -65,7 +65,6 @@ export function SignInPanel({ client, providers, signedIn, onChange, onError }: 
           <Button
             key={provider}
             color={provider === 'ens' && ensOpen ? 'primary' : undefined}
-            isOutlined
             disabled={busy}
             onClick={() =>
               provider === 'ens'
