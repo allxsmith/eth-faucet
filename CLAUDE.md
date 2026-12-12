@@ -141,7 +141,7 @@ every backend change against this list.
   `getAddress()` form, and refuse the zero address.
 - ENS sign-in: the SIWE message must carry the site's domain and URI, chain id
   1, a random nonce, issued-at and expiry, and the signed challenge cookie is
-  single-use and short-lived. Verify the signature with viem (covers
+  single-use (its nonce is marked used in `daily_marks`) and short-lived. Verify the signature with viem (covers
   smart-contract wallets) and re-check ownership after signing. Only
   second-level `.eth` names count; subnames are free to make.
 - OAuth: keep `state` and PKCE checks; never accept an account the provider
@@ -162,7 +162,17 @@ every backend change against this list.
   in `daily_counts` (and from the visitor's share in `visitor_counts`) before
   they run. Sign-in and claim routes keep
   `overRateLimit()`.
-- The session cookie is cleared after a claim; keep it that way.
+- A payout also takes today's mark for the receiving wallet and for the
+  connection (IPv4 address or IPv6 /48) in `daily_marks`, and gives every mark
+  and share back if a later step refuses or the send clearly failed. Keep the
+  marks separate, keyed per day, with no time: that is what stops them being
+  linked to each other or to an account.
+- Recipient names resolve on Ethereum mainnet and each lookup takes from the
+  ENS checks budget. Claims and sign-ins pause while the faucet's balance is
+  under one drop.
+- The session cookie is cleared after a claim and the signed
+  `__Host-cwf_claimed` cookie (expiry only) is set for 24 hours; keep it that
+  way. That cookie is a hint, never the only check.
 - Drop size and caps come from `DROP_ETH`, `DAILY_CAP_ETH` and
   `ENS_DAILY_CAP_ETH` in `wrangler.toml`; keep `src/config.ts` in step.
 - Known gaps, don't make them worse: one person with GitHub, X and a .eth name
@@ -174,8 +184,9 @@ every backend change against this list.
   `claimed_at`, deleted after 24 hours, plus `daily_counts` and
   `hourly_payouts`, which hold counts per day or hour and nothing about who,
   `visitor_counts`, which holds today's counts under a day-salted HMAC of the
-  IP and nothing else, and `faucet_balance`, the faucet wallet's own last
-  balance. Never add a column, log line, KV entry or analytics event that
+  IP and nothing else, `daily_marks`, which holds today's keyed hashes of
+  paid wallets, paid connections and used ENS nonces with the day and nothing
+  else, and `faucet_balance`, the faucet wallet's own last balance. Never add a column, log line, KV entry or analytics event that
   holds a wallet address, ENS name, username, email, signer or tx hash, or
   anything that links an account to a wallet.
 - Logs are the fixed words in `LogEvent` only. RPC errors can quote the

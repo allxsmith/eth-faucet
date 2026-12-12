@@ -1,6 +1,8 @@
-import { BaseError, HttpRequestError, keccak256, RpcRequestError, TimeoutError, type Hex } from 'viem';
+import { BaseError, getAddress, HttpRequestError, keccak256, RpcRequestError, TimeoutError, type Hex } from 'viem';
+import { generatePrivateKey } from 'viem/accounts';
 import { describe, expect, it, vi } from 'vitest';
-import { readBroadcastError, sendSafely, type Broadcaster } from '../src/payout';
+import type { Env } from '../src/env';
+import { createViemPayout, readBroadcastError, sendSafely, type Broadcaster } from '../src/payout';
 
 const TO = '0x1234567890abcdef1234567890ABCDEF12345678' as const;
 const SIGNED: Hex = '0x02f86c0180843b9aca00';
@@ -137,5 +139,17 @@ describe('sendSafely', () => {
     expect(await sendSafely(refusedAfter, TO, 1n)).toEqual({ status: 'unknown' });
     const busyAfter = chain([timeout(), new HttpRequestError({ status: 429, url: RPC_URL })], { known: false });
     expect(await sendSafely(busyAfter, TO, 1n)).toEqual({ status: 'unknown' });
+  });
+});
+
+describe('recipients', () => {
+  it("never looks a name up on Sepolia's ENS, which anyone can register in", async () => {
+    // No mainnet RPC: names don't resolve, and the Sepolia RPC (unreachable here) is never asked.
+    const payout = createViemPayout({
+      FAUCET_PRIVATE_KEY: generatePrivateKey(),
+      SEPOLIA_RPC_URL: 'https://sepolia.invalid',
+    } as Env);
+    expect(await payout.resolve('whale.eth')).toBeNull();
+    expect(await payout.resolve(TO.toLowerCase())).toBe(getAddress(TO));
   });
 });

@@ -36,6 +36,11 @@ export function authNotice(search: string): AuthNotice | null {
         color: 'warning',
         text: `${label(provider)} sign-in is busy right now. Please wait a few minutes and try again, or use another way to sign in.`,
       };
+    case 'empty':
+      return {
+        color: 'warning',
+        text: 'The faucet is out of Sepolia ETH right now, so sign-in is paused. Please check back soon.',
+      };
     case 'limit':
       return {
         color: 'warning',

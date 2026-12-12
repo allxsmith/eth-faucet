@@ -16,7 +16,10 @@ export function PrivacySection() {
           We never store a link between your GitHub, X or ENS account and the
           wallet you claim to. To enforce one claim a day we keep a one-way
           fingerprint of the account and the time, and delete it after{' '}
-          {SITE.cooldownHours} hours.
+          {SITE.cooldownHours} hours. Separately, and only for the rest of the
+          day, we keep one-way hashes of the wallet that got ETH and of your
+          internet connection, with no time and nothing that ties them to the
+          account or to each other.
         </Message>
         <Columns>
           <Column>
@@ -48,11 +51,32 @@ export function PrivacySection() {
                   so one visitor can't use up the day for everyone. The hash
                   changes every day and isn't tied to your account or wallet.
                 </li>
+                <li>
+                  Until the day ends (UTC), a keyed hash of each wallet that
+                  got ETH and one of each internet connection (IPv4 address or
+                  IPv6 /48) that claimed, so a wallet or a connection is paid
+                  once a day. Each holds only the day: no time, account or
+                  fingerprint, so they can't be matched to a claim or to each
+                  other. The hashes change every day.
+                </li>
+                <li>
+                  Until the day ends, a keyed hash of each ENS signing request
+                  that was used, so a copy can't be used again.
+                </li>
+                <li>
+                  In your own browser, for {SITE.cooldownHours} hours after a
+                  claim, a signed cookie that says only when that time runs
+                  out, so the same browser can't claim again straight away. It
+                  holds no account, wallet or IP.
+                </li>
                 <li>The IP address itself isn't kept.</li>
               </ul>
               <h3>What we don't keep</h3>
               <ul>
-                <li>Your wallet address, ENS recipient or transaction hash.</li>
+                <li>
+                  Your wallet address, ENS recipient or transaction hash. (Only
+                  the day's keyed hash of the wallet, as above.)
+                </li>
                 <li>
                   Your username, email, account id, ENS name or the wallet you
                   signed with.
@@ -108,7 +132,8 @@ export function PrivacySection() {
                 <li>
                   Anyone holding the server's secret could check whether a
                   particular account claimed in the last {SITE.cooldownHours}{' '}
-                  hours.
+                  hours, or whether a particular wallet or connection claimed
+                  today.
                 </li>
                 <li>
                   ENS ownership is public. If you claim to the same wallet that

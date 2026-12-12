@@ -180,4 +180,23 @@ describe('createD1Store', () => {
     await store.purge(now, DAY);
     expect(raw.prepare('SELECT day FROM visitor_counts').all()).toEqual([{ day: 200 }]);
   });
+
+  it('sets a daily mark once, and takes it back', async () => {
+    const store = createD1Store(createTestDb().db);
+    expect(await store.takeMark('m', 200)).toBe(true);
+    expect(await store.takeMark('m', 200)).toBe(false);
+    expect(await store.takeMark('n', 200)).toBe(true);
+    await store.giveBackMark('m');
+    expect(await store.takeMark('m', 200)).toBe(true);
+  });
+
+  it('purges daily marks from before today', async () => {
+    const { db, raw } = createTestDb();
+    const store = createD1Store(db);
+    const now = 200 * DAY + 5;
+    await store.takeMark('old', utcDay(now) - 1);
+    await store.takeMark('new', utcDay(now));
+    await store.purge(now, DAY);
+    expect(raw.prepare('SELECT mark FROM daily_marks').all()).toEqual([{ mark: 'new' }]);
+  });
 });

@@ -59,9 +59,18 @@ export interface ClaimStore {
   /** Takes one back from a visitor's count. */
   giveBackForVisitor(visitor: string, bucket: VisitorBucket, day: number): Promise<void>;
   /**
+   * Sets a one-use mark for `day` (table `daily_marks`): a keyed hash of a
+   * wallet, a connection or an ENS signing request. One statement, so two
+   * requests at once can't both set it. True if it was set now, false if it
+   * was already there.
+   */
+  takeMark(mark: string, day: number): Promise<boolean>;
+  /** Takes a mark back, for a claim that didn't happen after all. */
+  giveBackMark(mark: string): Promise<void>;
+  /**
    * Deletes claim rows older than the window, daily counts from before
-   * yesterday, visitor counts from before today and hourly payout totals older
-   * than 31 days. Returns how many claim rows went.
+   * yesterday, visitor counts and daily marks from before today and hourly
+   * payout totals older than 31 days. Returns how many claim rows went.
    */
   purge(now: number, windowSeconds: number): Promise<number>;
 }
@@ -237,6 +246,18 @@ export function createD1Store(db: D1Like): ClaimStore {
         .run();
     },
 
+    async takeMark(mark, day) {
+      const result = await db
+        .prepare('INSERT INTO daily_marks (mark, day) VALUES (?1, ?2) ON CONFLICT(mark) DO NOTHING')
+        .bind(mark, day)
+        .run();
+      return result.meta.changes > 0;
+    },
+
+    async giveBackMark(mark) {
+      await db.prepare('DELETE FROM daily_marks WHERE mark = ?1').bind(mark).run();
+    },
+
     async purge(now, windowSeconds) {
       const result = await db
         .prepare('DELETE FROM claims WHERE claimed_at <= ?1')
@@ -251,6 +272,7 @@ export function createD1Store(db: D1Like): ClaimStore {
         .bind(utcHour(now) - PAYOUT_HISTORY_HOURS)
         .run();
       await db.prepare('DELETE FROM visitor_counts WHERE day < ?1').bind(utcDay(now)).run();
+      await db.prepare('DELETE FROM daily_marks WHERE day < ?1').bind(utcDay(now)).run();
       return result.meta.changes;
     },
   };

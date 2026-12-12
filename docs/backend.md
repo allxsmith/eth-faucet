@@ -32,13 +32,29 @@ is sent.
    If that fingerprint claimed in the last 24 hours, it says so and stops.
 3. **Session.** Otherwise it sets a signed, HttpOnly cookie that holds the
    provider, the fingerprint and a 15-minute expiry. Nothing is stored.
-4. **Claim.** `POST /api/claim` with `{ "recipient": "0x… or name.eth" }`. The
-   worker resolves the recipient on Sepolia, then in one SQL statement records
-   the fingerprint and time if the account has no claim in the last 24 hours
-   and fewer than `DAILY_CAP_ETH / DROP_ETH` claims of anyone fall in that
-   window. An ENS session also has to fit ENS's own daily share (below). Then
-   it sends `DROP_ETH` from the hot wallet and returns the tx hash to the
-   browser. The session cookie is cleared after a claim.
+4. **Claim.** `POST /api/claim` with `{ "recipient": "0x… or name.eth" }`.
+   The worker:
+   - refuses a browser that still holds a valid "already claimed" cookie
+     (`browser_cooldown`, see below);
+   - refuses while the faucet's last known balance is under one drop
+     (`faucet_empty`);
+   - resolves a `.eth` recipient on Ethereum mainnet (ENS names live there;
+     the address it points to is then paid on Sepolia). Each lookup takes one
+     ENS check from the day's budget (`name_lookup_busy` when it's gone), and
+     with no `MAINNET_RPC_URL` only `0x` addresses are accepted. The zero
+     address is refused;
+   - takes ENS's own daily share for an ENS session (below);
+   - takes today's mark for the receiving wallet (`wallet_cooldown` if it was
+     already paid today) and today's mark for the connection, the IPv4 address
+     or IPv6 /48 (`ip_cooldown`);
+   - then, in one SQL statement, records the fingerprint and time if the
+     account has no claim in the last 24 hours and fewer than
+     `DAILY_CAP_ETH / DROP_ETH` claims of anyone fall in that window.
+
+   Then it sends `DROP_ETH` from the hot wallet and returns the tx hash to the
+   browser. If any step refuses, or the node clearly refuses the send,
+   everything taken so far is given back. The session cookie is cleared after
+   a claim, and an "already claimed" cookie is set for 24 hours.
 
    Sending signs the transaction first, so its hash is known before it goes
    out, and the broadcast is never retried by the transport. If the node
@@ -48,9 +64,46 @@ is sent.
    looks the hash up. If it still can't tell, the record stays, so the account
    can't be paid twice, and the person sees `payout_unconfirmed`.
 
+### Once a day per wallet, connection and browser
+
+Besides the account's own 24-hour cooldown, a payout is refused when the
+receiving wallet, or the connection it comes from, was already paid today
+(UTC). Each is a row in table `daily_marks`
+(`worker/migrations/0005_daily_marks.sql`): just
+`HMAC-SHA256(FINGERPRINT_SECRET, "<kind>:<day>:<value>")` and the day number.
+There is no time, no account and no link between the wallet's mark and the
+connection's mark, and the table has no row order (`WITHOUT ROWID`), so it
+can't say which marks came from the same claim. Because the day is inside the
+hash, today's marks can't be matched to yesterday's.
+
+These limits run per UTC day, not a rolling 24 hours: a rolling window would
+need a stored time next to each mark. So a wallet paid at 23:50 UTC can be
+paid again ten minutes later. The account cooldown is still a rolling 24
+hours.
+
+People who share one connection share one payout a day: an office, a campus,
+a café or a mobile carrier that puts many phones behind one address
+(carrier-grade NAT). Only the first of them is paid each UTC day, and the
+rest see `ip_cooldown`. IPv6 is counted per /48, the block one site usually
+gets.
+
+After a payout the worker also sets `__Host-cwf_claimed`, a signed, HttpOnly,
+Secure, SameSite=Lax cookie that holds only the time it runs out, 24 hours
+later. While it's valid, that browser can't claim again. It's a hint, not the
+gate: clearing cookies gets past it, and the server-side checks above are what
+actually stop a second payout.
+
+### Paused when the faucet is empty
+
+When the last known balance (read at most every 5 minutes, as for the stats)
+is under one drop, sign-in stops before any billed or RPC-heavy step: GitHub
+and X send people back with `/?auth=empty`, the ENS challenge returns 503
+`faucet_empty`, and so does a claim. No X lookup or ENS check is spent on a
+claim that can't be paid. If the balance can't be read, sign-in carries on.
+
 An hourly cron deletes rows older than 24 hours, daily counts from before
-yesterday, per-visitor counts from before today, and hourly payout totals
-older than 31 days.
+yesterday, per-visitor counts and daily marks from before today, and hourly
+payout totals older than 31 days.
 
 ## Live stats
 
@@ -116,7 +169,19 @@ last balance and when it was read. Nothing about a person or another wallet.
   Logs. The worker's own fixed-word logs still show up there.
 - GitHub and X tokens are used once and dropped.
 - The ENS signer address lives only in a signed cookie in the person's own
-  browser for the 10 minutes between "challenge" and "verify".
+  browser for the 10 minutes between "challenge" and "verify". Each challenge
+  carries a random nonce, and a verify stores a keyed hash of that nonce for
+  the day in `daily_marks`, so a challenge works once.
+- Table `daily_marks` holds, for today only, keyed hashes of the wallets paid,
+  of the connections (IPv4 address or IPv6 /48) that were paid, and of the ENS
+  challenge nonces used, each with the day number and nothing else. See "Once
+  a day per wallet, connection and browser" above for why they can't be
+  linked to each other or to an account. The same two limits as for
+  `visitor_counts` apply: D1 Time Travel, and that whoever holds
+  `FINGERPRINT_SECRET` could test whether a given wallet or IPv4 address
+  claimed today.
+- The "already claimed" cookie holds only its own expiry, signed, in the
+  person's browser.
 - Logs carry fixed words only (`payout_failed`, `claim_cooldown` …), never
   ids, addresses or hashes. RPC errors aren't logged because they can quote
   the address.
@@ -129,7 +194,8 @@ holds the fingerprint and the address together in memory, so someone with
 access to the server or to Cloudflare at that moment, or someone lining up
 sign-in and transfer times, could connect them; whoever holds
 `FINGERPRINT_SECRET` can test whether a given account claimed in the last 24
-hours; and ENS ownership is public, so claiming to the wallet that owns the
+hours, or whether a given wallet or connection claimed today; and ENS
+ownership is public, so claiming to the wallet that owns the
 name ties them together on-chain. The page suggests a different address.
 
 ## Limits
@@ -139,6 +205,9 @@ name ties them together on-chain. The page suggests a different address.
 | ETH per claim | `DROP_ETH` (wrangler.toml) and `SITE.dropEth` | 1 |
 | ETH per 24 hours, everyone | `DAILY_CAP_ETH` and `SITE.dailyCapEth` | 250 (250 claims) |
 | Claims per account | fixed | 1 per rolling 24 hours |
+| Payouts per receiving wallet | fixed | 1 per UTC day |
+| Payouts per connection (IPv4 address or IPv6 /48) | fixed | 1 per UTC day |
+| Claims per browser | `__Host-cwf_claimed` cookie | 1 per 24 hours (a hint only) |
 | ETH per UTC day through ENS sign-in | `ENS_DAILY_CAP_ETH` and `SITE.ensDailyCapEth` | 25 (25 claims) |
 | Billed X lookups per UTC day | `X_DAILY_LOOKUPS` | 500 (about $5) |
 | ENS mainnet checks per UTC day | `ENS_DAILY_CHECKS` | 3000 (each runs up to 3 reads) |
@@ -171,9 +240,10 @@ Known gaps, fine for a start:
 - ENS's share runs per UTC day while the overall cap is a rolling 24 hours,
   so up to twice the ENS share can go out across midnight UTC, still inside
   the overall cap.
-- An ENS challenge cookie can be replayed until it expires (10 minutes), and
-  each verify attempt takes one ENS check from the day's budget and from the
-  visitor's daily share, which bounds it.
+- One connection, one payout a day: people behind a shared address lose out
+  after the first claim of the day, and someone with many addresses (a VPN,
+  many IPv6 /48s) isn't stopped by this check alone. The account cooldown,
+  the daily cap and ENS's share still apply to them.
 - The per-minute limit counts per Cloudflare location and is meant as a
   backstop; a rate-limiting rule in the Cloudflare dashboard (see
   `docs/deploy.md`) is stricter.
@@ -227,15 +297,19 @@ For local work, put the same names in `.dev.vars` (git ignores it), set
 | `POST /api/auth/ens/challenge` | `{ name, address }` → `{ message }` to sign |
 | `POST /api/auth/ens/verify` | `{ signature }` → starts a claim session |
 | `POST /api/claim` | `{ recipient }` → `{ txHash, amountEth }` |
-| `POST /api/sign-out` | Ends the claim session |
+| `POST /api/sign-out` | Ends the claim session (same-site only) |
 
 POSTs must be JSON from the site's own origin.
 
 Errors added for the limits: `rate_limited` and `ens_busy` (429, try later),
-`ens_daily_cap` (429, ENS's share is gone for today), `payout_unconfirmed`
+`ens_daily_cap` (429, ENS's share is gone for today), `wallet_cooldown` and
+`ip_cooldown` (429, that wallet or connection was paid today),
+`browser_cooldown` (429, with `nextClaimAt`), `name_lookup_busy` (429, today's
+name lookups are used up), `faucet_empty` (503), `payout_unconfirmed`
 (502, the send may have gone out, so the claim is kept). A sign-in that hits a
-limit comes back as `/?auth=busy&provider=…` (wait a minute) or
-`/?auth=limit&provider=…` (today's limit, for this visitor or everyone).
+limit comes back as `/?auth=busy&provider=…` (wait a minute),
+`/?auth=limit&provider=…` (today's limit, for this visitor or everyone) or
+`/?auth=empty&provider=…` (the faucet is out of ETH).
 
 ## Never commit
 

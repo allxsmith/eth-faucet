@@ -28,7 +28,11 @@ export function RulesSection() {
               <DescriptionList.Item label="Drop size" value={`${SITE.dropEth} ETH`} />
               <DescriptionList.Item
                 label="How often"
-                value={`Once every ${SITE.cooldownHours} hours per GitHub, X or ENS account`}
+                value={`Once every ${SITE.cooldownHours} hours per GitHub, X or ENS account and per browser`}
+              />
+              <DescriptionList.Item
+                label="Per wallet and connection"
+                value="One payout a day (UTC) to each wallet, and one from each internet connection. People on a shared network share it."
               />
               <DescriptionList.Item
                 label="Who can claim"
@@ -51,8 +55,8 @@ export function RulesSection() {
                 wallet that owns your .eth name.
               </Timeline.Item>
               <Timeline.Item title="Enter your address">
-                Any Sepolia address or ENS name. It doesn't have to be the
-                wallet you signed with.
+                Any Sepolia address, or a .eth name (looked up on Ethereum
+                mainnet). It doesn't have to be the wallet you signed with.
               </Timeline.Item>
               <Timeline.Item title="Get your ETH">
                 The faucet sends it and links the transaction on Etherscan.

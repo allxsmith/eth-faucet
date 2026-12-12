@@ -34,6 +34,12 @@ describe('authNotice', () => {
     expect(notice?.text).toMatch(/try again tomorrow/);
   });
 
+  it('says sign-in is paused while the faucet is empty', () => {
+    const notice = authNotice('?auth=empty&provider=x');
+    expect(notice?.color).toBe('warning');
+    expect(notice?.text).toMatch(/out of Sepolia ETH right now, so sign-in is paused/);
+  });
+
   it('ignores pages with no sign-in status', () => {
     expect(authNotice('')).toBeNull();
     expect(authNotice('?utm_source=x')).toBeNull();

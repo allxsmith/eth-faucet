@@ -44,6 +44,12 @@ describe('createHttpFaucet', () => {
       ens_busy: /GitHub Pro and X Premium still work/,
       rate_limited: /wait a minute/,
       payout_unconfirmed: /claim stays used so nobody is paid twice/,
+      faucet_empty: /out of Sepolia ETH right now/,
+      wallet_cooldown: /one payout per day/,
+      ip_cooldown: /shared network/,
+      browser_cooldown: /This browser already claimed/,
+      name_lookup_busy: /paste the 0x address/,
+      bad_recipient: /looked up on Ethereum mainnet/,
     };
     for (const [code, text] of Object.entries(codes)) {
       vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: code }, { status: 429 })));

@@ -14,7 +14,7 @@ import {
   type Transport,
 } from 'viem';
 import { nonceManager, privateKeyToAccount } from 'viem/accounts';
-import { sepolia } from 'viem/chains';
+import { mainnet, sepolia } from 'viem/chains';
 import { normalize } from 'viem/ens';
 import type { Env } from './env';
 
@@ -33,7 +33,11 @@ export type SendResult =
 
 /** Sends Sepolia ETH. Swapped for a fake in tests. */
 export interface Payout {
-  /** A checksummed address for an address or ENS name, or null if it doesn't resolve. */
+  /**
+   * A checksummed address for an address or ENS name, or null if it doesn't
+   * resolve. Names are looked up on Ethereum mainnet, where people's .eth
+   * names live (Sepolia has its own, separate ENS that anyone can register in).
+   */
   resolve(recipient: string): Promise<`0x${string}` | null>;
   /** Sends `wei` to `to` and says what it knows about the result. */
   send(to: `0x${string}`, wei: bigint): Promise<SendResult>;
@@ -169,6 +173,10 @@ export function createViemPayout(
   const wallet = createWalletClient({ account, chain: sepolia, transport });
   const reader = createPublicClient({ chain: sepolia, transport });
   const broadcaster = createWalletClient({ account, chain: sepolia, transport: broadcastTransport });
+  // Mainnet, read only, for ENS names. Without it, names don't resolve.
+  const names = env.MAINNET_RPC_URL
+    ? createPublicClient({ chain: mainnet, transport: http(env.MAINNET_RPC_URL) })
+    : null;
 
   const chain: Broadcaster = {
     async sign(to, wei) {
@@ -195,8 +203,9 @@ export function createViemPayout(
   return {
     async resolve(recipient) {
       if (isAddress(recipient, { strict: false })) return getAddress(recipient);
-      const address = await reader.getEnsAddress({ name: normalize(recipient) });
-      return address ?? null;
+      if (!names) return null;
+      const address = await names.getEnsAddress({ name: normalize(recipient) });
+      return address ? getAddress(address) : null;
     },
     send: (to, wei) => sendSafely(chain, to, wei),
   };

@@ -82,7 +82,13 @@ const ERROR_TEXT: Record<string, string> = {
   not_signed_in: 'Your sign-in ran out. Please sign in again.',
   cooldown: 'This account already claimed in the last 24 hours.',
   daily_cap: 'The faucet has sent its daily limit. Please try again later.',
-  bad_recipient: "That address or ENS name didn't resolve on Sepolia.",
+  bad_recipient: "That address or ENS name didn't resolve. ENS names are looked up on Ethereum mainnet.",
+  faucet_empty: 'The faucet is out of Sepolia ETH right now, so claims are paused. Please check back soon.',
+  wallet_cooldown: 'That wallet already got ETH from the faucet today. Each wallet gets one payout per day (UTC).',
+  ip_cooldown:
+    'Someone on your internet connection already claimed today. Each connection gets one payout per day (UTC), so people on a shared network (an office, a campus, some mobile carriers) share it.',
+  browser_cooldown: 'This browser already claimed in the last 24 hours.',
+  name_lookup_busy: 'ENS name lookups have reached their limit for today. Please paste the 0x address instead.',
   payout_failed: "The faucet couldn't send just now, and your claim wasn't used. Please try again.",
   payout_unconfirmed:
     "The send may have gone through, but the network didn't confirm it. Check your address on Sepolia Etherscan in a few minutes. Today's claim stays used so nobody is paid twice.",
@@ -104,6 +110,11 @@ export function errorFor(code: string, extra?: { nextClaimAt?: number }): Faucet
   let text = ERROR_TEXT[code] ?? 'Something went wrong. Please try again.';
   if (code === 'cooldown' && extra?.nextClaimAt) {
     text = `This account already claimed. It can claim again after ${new Date(
+      extra.nextClaimAt * 1000
+    ).toLocaleString()}.`;
+  }
+  if (code === 'browser_cooldown' && extra?.nextClaimAt) {
+    text = `This browser already claimed. It can claim again after ${new Date(
       extra.nextClaimAt * 1000
     ).toLocaleString()}.`;
   }
