@@ -9,6 +9,11 @@ export interface D1StatementLike {
   first<T = Record<string, unknown>>(): Promise<T | null>;
 }
 
+/** A Workers rate limiting binding ([[ratelimits]] in wrangler.toml). */
+export interface RateLimitLike {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
 export interface AssetsLike {
   fetch(request: Request): Promise<Response>;
 }
@@ -20,6 +25,12 @@ export interface AssetsLike {
 export interface Env {
   DB: D1Like;
   ASSETS?: AssetsLike;
+  /**
+   * Per-visitor limit on /api/auth/* (see wrangler.toml). Keyed by a keyed
+   * hash of the visitor's IP, never the IP itself. Unset means no limit
+   * (tests, or a local run without the binding).
+   */
+  AUTH_RATE_LIMITER?: RateLimitLike;
 
   /** Public origin of the site, like https://faucet.example.com. */
   SITE_URL: string;
@@ -27,6 +38,15 @@ export interface Env {
   DROP_ETH?: string;
   /** ETH the faucet may send in any 24 hours, everyone together. Default 250. */
   DAILY_CAP_ETH?: string;
+  /**
+   * ETH that ENS sign-ins may claim per UTC day, inside DAILY_CAP_ETH. ENS is
+   * the cheapest way in, so it gets a smaller share. Default 25.
+   */
+  ENS_DAILY_CAP_ETH?: string;
+  /** Billed X account lookups allowed per UTC day (about $0.01 each). Default 500. */
+  X_DAILY_LOOKUPS?: string;
+  /** ENS sign-in steps that read mainnet, allowed per UTC day. Default 3000. */
+  ENS_DAILY_CHECKS?: string;
   /** Comma list of GitHub plan names that count as paid. Default below. */
   GITHUB_PAID_PLANS?: string;
 

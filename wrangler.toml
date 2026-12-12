@@ -21,6 +21,14 @@ run_worker_first = ["/api/*"]
 SITE_URL = "https://cosmicwhale.dev"
 DROP_ETH = "1"
 DAILY_CAP_ETH = "250"
+# ENS names are the cheapest way in, so ENS sign-ins share a smaller part of
+# the daily cap (per UTC day). Keep in step with SITE.ensDailyCapEth.
+ENS_DAILY_CAP_ETH = "25"
+# Spending caps per UTC day. X bills each account lookup (about $0.01), so
+# 500 lookups is at most about $5 a day. ENS checks read mainnet through the
+# RPC key (up to 3 calls each).
+X_DAILY_LOOKUPS = "500"
+ENS_DAILY_CHECKS = "3000"
 # GITHUB_PAID_PLANS = "pro,micro,small,medium,large"
 
 # cosmicwhale.dev is a Cloudflare zone in the same account. Custom Domain:
@@ -36,12 +44,29 @@ database_name = "cosmic-whale-faucet"
 database_id = "02b4e55d-bc0f-4745-a8e4-c4910d651e13"
 migrations_dir = "worker/migrations"
 
+# Per-visitor limit on /api/auth/* (GitHub and X start and callback, ENS
+# challenge and verify): 10 requests a minute, counted per Cloudflare location.
+# The key is a keyed hash of the IP, never the IP. namespace_id is any number
+# not used by another rate limiter in this Cloudflare account.
+[[ratelimits]]
+name = "AUTH_RATE_LIMITER"
+namespace_id = "4201"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
 [triggers]
 # Hourly: delete claim fingerprints older than 24 hours.
 crons = ["17 * * * *"]
 
 [observability]
-# Workers Logs records request URLs and our fixed log words. No wallet
-# address is ever in a URL: claims send it in the POST body.
+# Workers Logs keeps only our fixed log words. Invocation logs are off: they
+# record every request's URL, time and client details, which could be lined
+# up with on-chain sends to tie a visitor to a wallet. No wallet address is
+# ever in a URL either: claims send it in the POST body.
 enabled = true
 head_sampling_rate = 1
+
+  [observability.logs]
+  invocation_logs = false

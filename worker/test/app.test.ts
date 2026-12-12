@@ -3,8 +3,8 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handle, type Deps, type LogEvent } from '../src/app';
 import type { EnsVerifier } from '../src/ens';
-import type { Env } from '../src/env';
-import type { Payout } from '../src/payout';
+import type { Env, RateLimitLike } from '../src/env';
+import type { Payout, SendResult } from '../src/payout';
 import { createD1Store } from '../src/store';
 import { createTestDb } from './sqlite';
 
@@ -13,12 +13,28 @@ const WALLET = '0x1234567890abcdef1234567890ABCDEF12345678';
 const TX = `0x${'ab'.repeat(32)}` as const;
 const GITHUB_ID = 583231;
 const X_ID = '1849234';
+const IP = '203.0.113.7';
+
+/** A rate limiter that lets `allowed` requests through per key, and remembers the keys. */
+function fakeLimiter(allowed: number): RateLimitLike & { keys: string[] } {
+  const seen = new Map<string, number>();
+  const keys: string[] = [];
+  return {
+    keys,
+    async limit({ key }) {
+      keys.push(key);
+      const count = (seen.get(key) ?? 0) + 1;
+      seen.set(key, count);
+      return { success: count <= allowed };
+    },
+  };
+}
 
 function setup(options: {
   githubPlan?: string | null;
   xSubscription?: string;
   ensOwner?: Address | null;
-  payoutFails?: boolean;
+  payout?: SendResult['status'] | 'throws';
   env?: Partial<Env>;
 } = {}) {
   const { db, raw } = createTestDb();
@@ -39,6 +55,8 @@ function setup(options: {
   let clock = 1_800_000_000_000;
   const logs: LogEvent[] = [];
   const sent: { to: string; wei: bigint }[] = [];
+  /** How the next payouts go. Tests may change it. */
+  const state = { payout: options.payout ?? 'sent' };
   const providerFetch = vi.fn(async (input: string | URL | Request) => {
     const url = String(input);
     if (url.includes('access_token') || url.includes('oauth2/token')) {
@@ -55,9 +73,11 @@ function setup(options: {
   const payout: Payout = {
     resolve: async recipient => (recipient.endsWith('.eth') ? (WALLET as Address) : (recipient as Address)),
     send: async (to, wei) => {
-      if (options.payoutFails) throw new Error(`insufficient funds for transfer to ${to}`);
+      if (state.payout === 'throws') throw new Error(`insufficient funds for transfer to ${to}`);
+      if (state.payout === 'not_sent') return { status: 'not_sent' };
+      if (state.payout === 'unknown') return { status: 'unknown' };
       sent.push({ to, wei });
-      return TX;
+      return { status: 'sent', hash: TX };
     },
   };
   const ens: EnsVerifier = {
@@ -77,6 +97,7 @@ function setup(options: {
   const jar = new Map<string, string>();
   async function request(path: string, init: RequestInit = {}) {
     const headers = new Headers(init.headers);
+    headers.set('CF-Connecting-IP', IP);
     if (jar.size) headers.set('Cookie', [...jar].map(([k, v]) => `${k}=${v}`).join('; '));
     const response = await handle(new Request(`${SITE}${path}`, { ...init, headers }), env, deps);
     for (const value of response.headers.getSetCookie()) {
@@ -107,8 +128,13 @@ function setup(options: {
 
   const claim = (recipient: string, origin = SITE) => postJson('/api/claim', { recipient }, origin);
 
+  const xLookups = () =>
+    (providerFetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([input]) =>
+      String(input).startsWith('https://api.x.com/2/users/me')
+    ).length;
+
   return {
-    env, raw, logs, sent, jar, request, signIn, claim, postJson,
+    env, raw, logs, sent, jar, state, request, signIn, claim, postJson, xLookups,
     advance: (seconds: number) => (clock += seconds * 1000),
   };
 }
@@ -183,13 +209,34 @@ describe('claims', () => {
     expect(app.sent).toEqual([]);
   });
 
-  it('gives the claim back when the payout fails', async () => {
-    const app = setup({ payoutFails: true });
+  it('gives the claim back when the payout was not sent', async () => {
+    const app = setup({ payout: 'not_sent' });
     await app.signIn('github');
     const failed = await app.claim(WALLET);
     expect(failed.status).toBe(502);
+    expect(await failed.json()).toEqual({ error: 'payout_failed' });
     expect(app.raw.prepare('SELECT COUNT(*) AS n FROM claims').get()).toEqual({ n: 0 });
+    // The session stays, so the person can simply try again.
+    app.state.payout = 'sent';
+    expect((await app.claim(WALLET)).status).toBe(200);
   });
+
+  for (const outcome of ['unknown', 'throws'] as const) {
+    it(`keeps the claim when the payout may have gone out (${outcome}), so it can't be paid twice`, async () => {
+      const app = setup({ payout: outcome });
+      await app.signIn('github');
+      const unsure = await app.claim(WALLET);
+      expect(unsure.status).toBe(502);
+      expect(await unsure.json()).toEqual({ error: 'payout_unconfirmed' });
+      expect(app.raw.prepare('SELECT COUNT(*) AS n FROM claims').get()).toEqual({ n: 1 });
+      expect(app.jar.has('__Host-cwf_session')).toBe(false);
+      expect(app.logs).toContain('payout_unconfirmed');
+      // Signing in again finds the claim in place.
+      app.state.payout = 'sent';
+      expect((await app.signIn('github')).searchParams.get('auth')).toBe('cooldown');
+      expect(app.sent).toEqual([]);
+    });
+  }
 
   it('stops at the daily cap', async () => {
     const app = setup({ env: { DROP_ETH: '1', DAILY_CAP_ETH: '1' } });
@@ -202,17 +249,17 @@ describe('claims', () => {
   });
 });
 
+const owner = privateKeyToAccount(generatePrivateKey());
+
+async function ensSignIn(app: ReturnType<typeof setup>, name = 'whale.eth', signer = owner) {
+  const challenge = await app.postJson('/api/auth/ens/challenge', { name, address: signer.address });
+  if (challenge.status !== 200) return challenge;
+  const { message } = await challenge.json();
+  const signature = await signer.signMessage({ message });
+  return app.postJson('/api/auth/ens/verify', { signature });
+}
+
 describe('ENS sign-in', () => {
-  const owner = privateKeyToAccount(generatePrivateKey());
-
-  async function ensSignIn(app: ReturnType<typeof setup>, name = 'whale.eth', signer = owner) {
-    const challenge = await app.postJson('/api/auth/ens/challenge', { name, address: signer.address });
-    if (challenge.status !== 200) return challenge;
-    const { message } = await challenge.json();
-    const signature = await signer.signMessage({ message });
-    return app.postJson('/api/auth/ens/verify', { signature });
-  }
-
   it('lets the owner of a .eth name sign and claim to a different address', async () => {
     const app = setup({ ensOwner: owner.address });
     const verified = await ensSignIn(app);
@@ -242,12 +289,96 @@ describe('ENS sign-in', () => {
   });
 });
 
+describe('limits from the security review', () => {
+  it('limits sign-in requests per visitor, keyed by a hash and never the IP', async () => {
+    const limiter = fakeLimiter(2);
+    const app = setup({ env: { AUTH_RATE_LIMITER: limiter } });
+    // A start and a callback make two requests.
+    expect((await app.signIn('github')).searchParams.get('auth')).toBe('ok');
+    const start = await app.request('/api/auth/x/start');
+    expect(start.status).toBe(302);
+    const back = new URL(start.headers.get('Location')!);
+    expect(back.origin).toBe(SITE);
+    expect(back.searchParams.get('auth')).toBe('busy');
+    expect(app.logs).toContain('rate_limited');
+    expect(app.xLookups()).toBe(0);
+    expect(limiter.keys.length).toBeGreaterThan(0);
+    for (const key of limiter.keys) expect(key).not.toContain(IP);
+  });
+
+  it('limits the ENS steps too', async () => {
+    const app = setup({ ensOwner: owner.address, env: { AUTH_RATE_LIMITER: fakeLimiter(0) } });
+    const limited = await app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address });
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({ error: 'rate_limited' });
+  });
+
+  it('caps billed X lookups per day, before the lookup is made', async () => {
+    const app = setup({ env: { X_DAILY_LOOKUPS: '1' } });
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    expect(app.xLookups()).toBe(1);
+    const busy = await app.signIn('x');
+    expect(busy.searchParams.get('auth')).toBe('busy');
+    expect(busy.searchParams.get('provider')).toBe('x');
+    expect(app.xLookups()).toBe(1);
+    expect(app.logs).toContain('x_budget');
+    // GitHub isn't billed, so it isn't counted.
+    expect((await app.signIn('github')).searchParams.get('auth')).toBe('ok');
+    // A new UTC day starts a new budget.
+    app.advance(86_400);
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    expect(app.xLookups()).toBe(2);
+  });
+
+  it('caps ENS mainnet checks per day', async () => {
+    const app = setup({ ensOwner: owner.address, env: { ENS_DAILY_CHECKS: '1' } });
+    const verify = await ensSignIn(app);
+    expect(verify.status).toBe(429);
+    expect(await verify.json()).toEqual({ error: 'ens_busy' });
+    expect(app.logs).toContain('ens_budget');
+  });
+
+  it('gives ENS sign-ins a smaller daily share, and says so before anyone signs', async () => {
+    const app = setup({ ensOwner: owner.address, env: { ENS_DAILY_CAP_ETH: '1' } });
+    expect((await ensSignIn(app, 'whale.eth')).status).toBe(200);
+    expect((await app.claim(WALLET)).status).toBe(200);
+    const next = await app.postJson('/api/auth/ens/challenge', { name: 'orca.eth', address: owner.address });
+    expect(next.status).toBe(429);
+    expect(await next.json()).toEqual({ error: 'ens_daily_cap' });
+    // GitHub and X still claim from the main cap.
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+  });
+
+  it('holds the ENS share even when two ENS sessions were open at once', async () => {
+    const app = setup({ ensOwner: owner.address, env: { ENS_DAILY_CAP_ETH: '1' } });
+    expect((await ensSignIn(app, 'whale.eth')).status).toBe(200);
+    const first = app.jar.get('__Host-cwf_session')!;
+    expect((await ensSignIn(app, 'orca.eth')).status).toBe(200);
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.set('__Host-cwf_session', first);
+    const capped = await app.claim(WALLET);
+    expect(capped.status).toBe(429);
+    expect(await capped.json()).toEqual({ error: 'ens_daily_cap' });
+    // The refused claim is given back, so only one claim is recorded.
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM claims').get()).toEqual({ n: 1 });
+    expect(app.sent).toHaveLength(1);
+  });
+
+  it('gives the ENS share back when an ENS payout was not sent', async () => {
+    const app = setup({ ensOwner: owner.address, payout: 'not_sent', env: { ENS_DAILY_CAP_ETH: '1' } });
+    expect((await ensSignIn(app)).status).toBe(200);
+    expect((await app.claim(WALLET)).status).toBe(502);
+    app.state.payout = 'sent';
+    expect((await app.claim(WALLET)).status).toBe(200);
+  });
+});
+
 describe('privacy', () => {
   it('never stores or logs an account id, username, ENS name, signer, wallet or tx hash', async () => {
     const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(level =>
       vi.spyOn(console, level).mockImplementation(() => {})
     );
-    const owner = privateKeyToAccount(generatePrivateKey());
     const app = setup({ ensOwner: owner.address });
     await app.signIn('github');
     await app.claim(WALLET);
@@ -260,10 +391,12 @@ describe('privacy', () => {
 
     const rows = app.raw.prepare('SELECT * FROM claims').all();
     expect(rows).toHaveLength(3);
-    const stored = JSON.stringify(rows).toLowerCase();
+    const counts = app.raw.prepare('SELECT * FROM daily_counts').all();
+    expect(counts.map(row => row.bucket).sort()).toEqual(['ens_checks', 'ens_claims', 'x_lookups']);
+    const stored = JSON.stringify([rows, counts]).toLowerCase();
     const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]).toLowerCase();
     for (const secret of [
-      String(GITHUB_ID), X_ID, 'whalefan', 'whale.eth', owner.address, WALLET, TX, 'provider-token',
+      String(GITHUB_ID), X_ID, 'whalefan', 'whale.eth', owner.address, WALLET, TX, 'provider-token', IP,
     ]) {
       expect(stored).not.toContain(secret.toLowerCase());
       expect(logged).not.toContain(secret.toLowerCase());
@@ -271,7 +404,7 @@ describe('privacy', () => {
   });
 
   it('logs only a fixed word when a payout fails', async () => {
-    const app = setup({ payoutFails: true });
+    const app = setup({ payout: 'not_sent' });
     await app.signIn('github');
     await app.claim(WALLET);
     expect(app.logs).toEqual(['payout_failed']);

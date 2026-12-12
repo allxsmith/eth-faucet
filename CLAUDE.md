@@ -153,23 +153,30 @@ every backend change against this list.
   single atomic SQL statement in `worker/src/store.ts`. Don't split it into a
   read then a write: two requests at once would both pass.
 - Resolve the recipient before reserving, and release the reservation only
-  when the payout really failed, so a retry is safe and a claim can't be paid
-  twice.
+  when the node clearly refused the send (`not_sent` from `sendSafely()` in
+  `worker/src/payout.ts`). When the outcome is unknown, keep it: a lost
+  answer can still mean the ETH went out.
+- ENS claims also take from ENS's own daily share (`ENS_DAILY_CAP_ETH`), and
+  billed or RPC-heavy steps (X lookups, ENS checks) take from a daily budget
+  in `daily_counts` before they run. Sign-in routes keep `overRateLimit()`.
 - The session cookie is cleared after a claim; keep it that way.
-- Drop size and cap come from `DROP_ETH` and `DAILY_CAP_ETH` in
-  `wrangler.toml`; keep `src/config.ts` in step.
+- Drop size and caps come from `DROP_ETH`, `DAILY_CAP_ETH` and
+  `ENS_DAILY_CAP_ETH` in `wrangler.toml`; keep `src/config.ts` in step.
 - Known gaps, don't make them worse: one person with GitHub, X and a .eth name
   can claim three times a day, and viem's nonce manager is per worker
   instance, so very busy bursts may need a retry or a queue.
 
 **Privacy promise**
 - D1 stores only `fingerprint` (HMAC of provider and account id) and
-  `claimed_at`, deleted after 24 hours. Never add a column, log line, KV entry
+  `claimed_at`, deleted after 24 hours, plus `daily_counts`, which holds
+  counts per day and nothing about who. Never add a column, log line, KV entry
   or analytics event that holds a wallet address, ENS name, username, email,
   signer or tx hash, or anything that links an account to a wallet.
 - Logs are the fixed words in `LogEvent` only. RPC errors can quote the
   address, so they are never logged.
 - Wallet addresses travel only in POST bodies, never in URLs or query strings.
+- Rate-limit keys are HMACs of the IP, never the IP. Workers invocation logs
+  stay off in `wrangler.toml`.
 - If a change touches what is stored or shown to people about privacy, update
   `PrivacySection.tsx`, `docs/backend.md` and the privacy tests together.
 

@@ -83,3 +83,24 @@ day stops it until then rather than billing you.
 | --- | --- |
 | `SEPOLIA_RPC_URL` | `https://sepolia.infura.io/v3/<KEY>` |
 | `MAINNET_RPC_URL` | `https://mainnet.infura.io/v3/<KEY>` |
+
+The daily ENS check budget (`ENS_DAILY_CHECKS`) keeps ENS sign-in from using
+up the key's daily credits. To be sure a busy ENS day can never stop payouts,
+use two Infura keys (one per URL), so mainnet reads and Sepolia sends draw on
+separate daily credits.
+
+## Hardening steps that are yours
+
+The worker limits sign-ins per visitor (the `AUTH_RATE_LIMITER` binding in
+`wrangler.toml`, created on deploy) and caps billed X lookups and ENS checks
+per day. Two settings outside the code close the rest of the gap:
+
+1. **X auto-recharge.** In the X developer portal's billing page, switch off
+   auto-recharge or lower it, so a flood of X sign-ins can spend at most the
+   prepaid balance. The worker's `X_DAILY_LOOKUPS` budget (500, about $5 a
+   day) is the first line; this is the backstop.
+2. **A Cloudflare rate-limiting rule** (optional, stricter than the binding,
+   which counts per location). In the dashboard: cosmicwhale.dev > Security >
+   WAF > Rate limiting rules. Match URI path starts with `/api/auth/`, count
+   by IP, for example 20 requests per minute, action Block. The free plan
+   allows one such rule.

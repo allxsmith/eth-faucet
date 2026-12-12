@@ -38,6 +38,10 @@ export function RulesSection() {
                 label="Daily cap"
                 value={`${SITE.dailyCapEth} ETH for everyone together`}
               />
+              <DescriptionList.Item
+                label="ENS share"
+                value={`Up to ${SITE.ensDailyCapEth} ETH of it a day for .eth sign-ins`}
+              />
             </DescriptionList>
           </Column>
           <Column>

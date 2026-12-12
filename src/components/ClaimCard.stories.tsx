@@ -84,6 +84,11 @@ export const ReturnedSignInError: Story = {
   ...returnedFromSignIn({ auth: 'error', provider: 'x' }),
 };
 
+/** A sign-in limit was hit (too many tries, or the day's X budget is spent). */
+export const ReturnedBusy: Story = {
+  ...returnedFromSignIn({ auth: 'busy', provider: 'x' }),
+};
+
 // ENS sign-in
 
 /** The wallet is asking the person to sign. */
@@ -128,6 +133,34 @@ export const EnsNoWallet: Story = {
     const canvas = within(canvasElement);
     await signInWithEns(canvas, 'whale.eth');
     await expect(await canvas.findByRole('alert')).toHaveTextContent(/browser wallet/i);
+  },
+};
+
+/** ENS's share of today's ETH is gone, so the wallet isn't asked to sign. */
+export const EnsDailyShareUsed: Story = {
+  args: { faucet: { ens: 'ens_daily_cap' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await signInWithEns(canvas, 'whale.eth');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/share of today/i);
+  },
+};
+
+export const EnsBusy: Story = {
+  args: { faucet: { ens: 'ens_busy' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await signInWithEns(canvas, 'whale.eth');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/limit for today/i);
+  },
+};
+
+export const TooManyTries: Story = {
+  args: { faucet: { ens: 'rate_limited' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await signInWithEns(canvas, 'whale.eth');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/too many tries/i);
   },
 };
 
@@ -204,5 +237,25 @@ export const SessionExpired: Story = {
     const canvas = within(canvasElement);
     await submitClaim(canvas);
     await expect(await canvas.findByRole('alert')).toHaveTextContent(/sign in again/i);
+  },
+};
+
+/** The send may have gone out, so the claim stays used. */
+export const PayoutUnconfirmed: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'payout_unconfirmed' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/may have gone through/i);
+  },
+};
+
+/** Two ENS sessions raced for the last of ENS's share. */
+export const EnsClaimShareUsed: Story = {
+  args: { faucet: { signedIn: 'ens', claim: 'ens_daily_cap' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/share of today/i);
   },
 };
