@@ -25,6 +25,16 @@ export function authNotice(search: string): AuthNotice | null {
       return provider === 'x'
         ? { color: 'warning', text: 'That X account isn’t on X Premium, so it can’t claim.' }
         : { color: 'warning', text: 'That GitHub account isn’t on GitHub Pro, so it can’t claim.' };
+    case 'human':
+      return {
+        color: 'warning',
+        text: "The human check didn't pass, so X sign-in didn't start. Please complete the check and try again.",
+      };
+    case 'paused':
+      return {
+        color: 'warning',
+        text: 'The faucet is paused for maintenance, so sign-ins and claims are off. Please check back soon.',
+      };
     case 'network':
       return {
         color: 'warning',

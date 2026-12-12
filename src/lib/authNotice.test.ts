@@ -49,6 +49,8 @@ describe('authNotice', () => {
 
   it('turns away VPNs, Tor, cloud servers and new accounts', () => {
     expect(authNotice('?auth=network&provider=x')?.text).toMatch(/VPNs, Tor and cloud servers/);
+    expect(authNotice('?auth=human&provider=x')?.text).toMatch(/human check didn't pass/);
+    expect(authNotice('?auth=paused&provider=github')?.text).toMatch(/paused for maintenance/);
     expect(authNotice('?auth=too-new&provider=github')?.text).toBe(
       "That GitHub Pro account is less than 30 days old, so it can't claim yet."
     );

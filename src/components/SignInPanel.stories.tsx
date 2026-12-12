@@ -9,6 +9,7 @@ interface SignInPanelStoryProps {
   faucet: FakeFaucetOptions;
   providers: Provider[];
   signedIn: Provider | null;
+  siteKey?: string | null;
   onChange: () => void;
   onError: (message: string) => void;
 }
@@ -64,5 +65,17 @@ export const EnsWaitingForWallet: Story = {
     await userEvent.type(canvas.getByLabelText(/your \.eth name/i), 'whale.eth');
     await userEvent.click(canvas.getByRole('button', { name: /sign with my wallet/i }));
     await expect(canvas.getByRole('button', { name: /github pro/i })).toBeDisabled();
+  },
+};
+
+/**
+ * With a human check: X and ENS wait for Cloudflare Turnstile (here its public
+ * test key, which always passes), GitHub doesn't.
+ */
+export const WithHumanCheck: Story = {
+  args: { siteKey: '1x00000000000000000000AA' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: /github pro/i })).toBeEnabled();
   },
 };

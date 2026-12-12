@@ -48,7 +48,7 @@ export function RulesSection() {
               />
               <DescriptionList.Item
                 label="Connection"
-                value="No claims from VPNs, Tor or cloud servers, and a quick human check before each claim"
+                value="No claims from VPNs, Tor or cloud servers, and a quick human check before each claim and before X or ENS sign-in"
               />
               <DescriptionList.Item
                 label="Daily cap"

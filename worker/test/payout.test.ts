@@ -2,7 +2,15 @@ import { BaseError, getAddress, HttpRequestError, keccak256, RpcRequestError, Ti
 import { generatePrivateKey } from 'viem/accounts';
 import { describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/env';
-import { createViemPayout, readBroadcastError, sendSafely, type Broadcaster } from '../src/payout';
+import {
+  checkPayoutCost,
+  createViemPayout,
+  PayoutLimitError,
+  payoutLimits,
+  readBroadcastError,
+  sendSafely,
+  type Broadcaster,
+} from '../src/payout';
 
 const TO = '0x1234567890abcdef1234567890ABCDEF12345678' as const;
 const SIGNED: Hex = '0x02f86c0180843b9aca00';
@@ -153,5 +161,41 @@ describe('recipients', () => {
     expect(await payout.resolve(TO.toLowerCase())).toBe(getAddress(TO));
     // And no mainnet balance to read.
     expect(await payout.mainnetBalanceWei(getAddress(TO))).toBeNull();
+  });
+});
+
+describe('payout cost ceilings', () => {
+  const gwei = 1_000_000_000n;
+
+  it('defaults to 60,000 gas and 50 gwei, and reads the settings', () => {
+    expect(payoutLimits({})).toEqual({ gas: 60_000n, maxFeePerGas: 50n * gwei });
+    expect(payoutLimits({ MAX_PAYOUT_GAS: '30000', MAX_FEE_GWEI: '20' })).toEqual({
+      gas: 30_000n,
+      maxFeePerGas: 20n * gwei,
+    });
+    // Nonsense falls back to the defaults; a limit under a plain transfer can't work.
+    expect(payoutLimits({ MAX_PAYOUT_GAS: '10', MAX_FEE_GWEI: 'lots' })).toEqual({
+      gas: 60_000n,
+      maxFeePerGas: 50n * gwei,
+    });
+  });
+
+  it('refuses a payout above either ceiling', () => {
+    const limits = { gas: 60_000n, maxFeePerGas: 50n * gwei };
+    expect(() => checkPayoutCost({ gas: 21_000n, maxFeePerGas: 2n * gwei }, limits)).not.toThrow();
+    expect(() => checkPayoutCost({ gas: 60_001n, maxFeePerGas: 2n * gwei }, limits)).toThrow(PayoutLimitError);
+    expect(() => checkPayoutCost({ gas: 21_000n, maxFeePerGas: 51n * gwei }, limits)).toThrow(/fees_too_high/);
+    expect(() => checkPayoutCost({ gas: 21_000n, gasPrice: 51n * gwei }, limits)).toThrow(/fees_too_high/);
+    expect(() => checkPayoutCost({ maxFeePerGas: gwei }, limits)).toThrow(/gas_too_high/);
+  });
+
+  it('reports a refused payout as not sent, with the reason, and sends nothing', async () => {
+    const fake = chain([]);
+    fake.sign = vi.fn(async () => {
+      throw new PayoutLimitError('gas_too_high');
+    });
+    expect(await sendSafely(fake, TO, 1n)).toEqual({ status: 'not_sent', reason: 'gas_too_high' });
+    expect(fake.broadcasts).toEqual([]);
+    expect(fake.resetNonce).toHaveBeenCalled();
   });
 });

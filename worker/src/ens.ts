@@ -167,8 +167,18 @@ export async function findEthNameOwner(reader: EnsReader, name: string): Promise
   );
 }
 
+/** How long one mainnet read for ENS sign-in may take. */
+const ENS_READ_TIMEOUT_MS = 5_000;
+
 export function createViemEnsVerifier(env: Env): EnsVerifier {
-  const client = createPublicClient({ chain: mainnet, transport: http(env.MAINNET_RPC_URL) });
+  // CCIP-Read off, so a contract wallet's signature check can't make the
+  // worker fetch a URL of its choosing, and each read is bounded by a timeout
+  // and one retry, as for recipient names.
+  const client = createPublicClient({
+    chain: mainnet,
+    ccipRead: false,
+    transport: http(env.MAINNET_RPC_URL, { timeout: ENS_READ_TIMEOUT_MS, retryCount: 1 }),
+  });
   return {
     ownerOf: name => findEthNameOwner(client as unknown as EnsReader, name),
     verifySignature: (address, message, signature) =>

@@ -8,6 +8,7 @@ import {
   isAddress,
   keccak256,
   parseEther,
+  parseGwei,
   RpcRequestError,
   TransactionNotFoundError,
   type Hex,
@@ -28,8 +29,54 @@ import type { Env } from './env';
  */
 export type SendResult =
   | { status: 'sent'; hash: Hex }
-  | { status: 'not_sent' }
+  | { status: 'not_sent'; reason?: PayoutLimit }
   | { status: 'unknown' };
+
+/**
+ * Why a payout was refused before it was signed:
+ * - `gas_too_high`: the recipient needs more gas than MAX_PAYOUT_GAS (a
+ *   contract that does work when it receives ETH).
+ * - `fees_too_high`: Sepolia's fees are above MAX_FEE_GWEI right now.
+ */
+export type PayoutLimit = 'gas_too_high' | 'fees_too_high';
+
+/** Thrown by `sign` when a payout would cost more than the limits allow. */
+export class PayoutLimitError extends Error {
+  constructor(readonly reason: PayoutLimit) {
+    super(reason);
+  }
+}
+
+/** Default gas a payout may use: a plain transfer is 21,000; smart wallets need a bit more. */
+export const DEFAULT_MAX_PAYOUT_GAS = 60_000n;
+/** Default ceiling on the fee per gas, in gwei. */
+export const DEFAULT_MAX_FEE_GWEI = '50';
+
+/** The gas and fee ceilings for one payout, from MAX_PAYOUT_GAS and MAX_FEE_GWEI. */
+export function payoutLimits(env: Pick<Env, 'MAX_PAYOUT_GAS' | 'MAX_FEE_GWEI'>): { gas: bigint; maxFeePerGas: bigint } {
+  const gas = /^\d+$/.test(env.MAX_PAYOUT_GAS ?? '') ? BigInt(env.MAX_PAYOUT_GAS!) : DEFAULT_MAX_PAYOUT_GAS;
+  let maxFeePerGas: bigint;
+  try {
+    maxFeePerGas = parseGwei(env.MAX_FEE_GWEI && Number(env.MAX_FEE_GWEI) > 0 ? env.MAX_FEE_GWEI : DEFAULT_MAX_FEE_GWEI);
+  } catch {
+    maxFeePerGas = parseGwei(DEFAULT_MAX_FEE_GWEI);
+  }
+  return { gas: gas >= 21_000n ? gas : DEFAULT_MAX_PAYOUT_GAS, maxFeePerGas };
+}
+
+/**
+ * Checks a prepared transaction against the ceilings. Gas is charged on what
+ * is used, up to the limit, so a limit no higher than the ceiling bounds what
+ * one payout can burn, even if the recipient reverts.
+ */
+export function checkPayoutCost(
+  prepared: { gas?: bigint; maxFeePerGas?: bigint; gasPrice?: bigint },
+  limits: { gas: bigint; maxFeePerGas: bigint }
+): void {
+  const fee = prepared.maxFeePerGas ?? prepared.gasPrice;
+  if (prepared.gas === undefined || prepared.gas > limits.gas) throw new PayoutLimitError('gas_too_high');
+  if (fee === undefined || fee > limits.maxFeePerGas) throw new PayoutLimitError('fees_too_high');
+}
 
 /** How long a recipient's ENS name lookup on mainnet may take. */
 const NAME_LOOKUP_TIMEOUT_MS = 5_000;
@@ -57,7 +104,10 @@ export function ethToWei(eth: string | number): bigint {
 
 /** The steps of a send, split out so the decisions can be tested without an RPC. */
 export interface Broadcaster {
-  /** Picks the nonce and fees and signs. Nothing leaves the worker yet. */
+  /**
+   * Picks the nonce and fees and signs. Nothing leaves the worker yet. Throws
+   * PayoutLimitError when the gas or fees are above the ceilings.
+   */
   sign(to: `0x${string}`, wei: bigint): Promise<Hex>;
   /** Sends the signed transaction to the node. */
   broadcast(signed: Hex): Promise<void>;
@@ -128,9 +178,9 @@ export async function sendSafely(chain: Broadcaster, to: `0x${string}`, wei: big
   let signed: Hex;
   try {
     signed = await chain.sign(to, wei);
-  } catch {
+  } catch (error) {
     chain.resetNonce();
-    return { status: 'not_sent' };
+    return error instanceof PayoutLimitError ? { status: 'not_sent', reason: error.reason } : { status: 'not_sent' };
   }
   const hash = keccak256(signed);
   const sent = { status: 'sent', hash } as const;
@@ -193,9 +243,13 @@ export function createViemPayout(
       })
     : null;
 
+  const limits = payoutLimits(env);
   const chain: Broadcaster = {
     async sign(to, wei) {
+      // viem estimates the gas and fees; nothing is signed above the ceilings,
+      // so a recipient contract that burns gas can't drain the wallet in fees.
       const request = await wallet.prepareTransactionRequest({ to, value: wei });
+      checkPayoutCost(request, limits);
       return wallet.signTransaction(request);
     },
     async broadcast(signed) {

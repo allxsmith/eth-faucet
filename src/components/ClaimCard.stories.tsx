@@ -295,6 +295,35 @@ export const FaucetEmpty: Story = {
   },
 };
 
+/** The faucet's kill switch is on: the card says so up front. */
+export const Paused: Story = {
+  args: { faucet: { paused: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/paused for maintenance/i)).toBeInTheDocument();
+  },
+};
+
+/** The address is a contract that needs more gas to receive ETH than a payout allows. */
+export const RecipientNeedsTooMuchGas: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'recipient_needs_too_much_gas' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/regular wallet address/i);
+  },
+};
+
+/** Sepolia fees are above the faucet's ceiling, so payouts wait. */
+export const NetworkFeesHigh: Story = {
+  args: { faucet: { signedIn: 'github', claim: 'network_fees_high' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/fees are unusually high/i);
+  },
+};
+
 /** That wallet was already paid today, through any account. */
 export const WalletPaidToday: Story = {
   args: { faucet: { signedIn: 'x', claim: 'wallet_cooldown' } },

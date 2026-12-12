@@ -15,14 +15,16 @@ import {
 } from './providers';
 import {
   accountTooNew,
+  faucetPaused,
   fromBlockedNetwork,
+  humanCheck,
   minMainnetBalanceEth,
   turnstileState,
-  verifyTurnstile,
+  type TurnstileAction,
 } from './guards';
 import { looksLikeRecipient } from './recipient';
 import { buildStats, readBalance, type ChainReader } from './stats';
-import { utcDay, type ClaimStore } from './store';
+import { utcDay, type ClaimStore, type VisitorBucket } from './store';
 
 /** One claim per account in any 24 hours. */
 export const WINDOW_SECONDS = 24 * 60 * 60;
@@ -62,6 +64,10 @@ export type LogEvent =
   | 'network_blocked'
   | 'account_too_new'
   | 'human_check_missing'
+  | 'faucet_paused'
+  | 'payout_gas_too_high'
+  | 'payout_fees_too_high'
+  | 'wallet_budget'
   | 'human_check_failed'
   | 'human_check_unavailable'
   | 'wallet_check_failed'
@@ -197,6 +203,10 @@ export const DEFAULT_X_DAILY_LOOKUPS = 500;
 export const DEFAULT_ENS_DAILY_CHECKS = 3000;
 export const DEFAULT_X_LOOKUPS_PER_VISITOR = 5;
 export const DEFAULT_ENS_CHECKS_PER_VISITOR = 40;
+/** Mainnet balance checks on receiving wallets per UTC day (its own budget). */
+export const DEFAULT_WALLET_DAILY_CHECKS = 3000;
+/** One visitor's share of those per UTC day. */
+export const DEFAULT_WALLET_CHECKS_PER_VISITOR = 10;
 
 export function limits(env: Env) {
   const dropEth = numberSetting(env.DROP_ETH, 1);
@@ -216,6 +226,10 @@ export function limits(env: Env) {
     ),
     ensChecksPerVisitor: Math.floor(
       numberSetting(env.ENS_CHECKS_PER_VISITOR, DEFAULT_ENS_CHECKS_PER_VISITOR, true)
+    ),
+    walletDailyChecks: Math.floor(numberSetting(env.WALLET_DAILY_CHECKS, DEFAULT_WALLET_DAILY_CHECKS, true)),
+    walletChecksPerVisitor: Math.floor(
+      numberSetting(env.WALLET_CHECKS_PER_VISITOR, DEFAULT_WALLET_CHECKS_PER_VISITOR, true)
     ),
   };
 }
@@ -287,9 +301,32 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       log('network_blocked');
       return backToSite(env, { auth: 'network', provider: name }, [cookie(OAUTH_COOKIE, '', 0)]);
     }
+    // The kill switch: no sign-in at all while the faucet is paused.
+    if (faucetPaused(env)) {
+      log('faucet_paused');
+      return backToSite(env, { auth: 'paused', provider: name }, [cookie(OAUTH_COOKIE, '', 0)]);
+    }
     // No sign-in (and no billed X lookup) while the faucet can't pay a drop.
     if (await cantPay(env, deps, now, log)) {
       return backToSite(env, { auth: 'empty', provider: name }, [cookie(OAUTH_COOKIE, '', 0)]);
+    }
+    // Each X sign-in costs a billed lookup before we know who it is, so it
+    // needs a passed human check first. The token arrives in the start URL:
+    // it works once, for a few minutes, and says nothing about who.
+    if (step === 'start' && name === 'x') {
+      const verdict = await humanCheck(url.searchParams.get('human'), env, deps.fetch ?? fetch, 'signin');
+      if (verdict !== 'ok') {
+        log(
+          verdict === 'missing'
+            ? 'human_check_missing'
+            : verdict === 'failed'
+              ? 'human_check_failed'
+              : 'human_check_unavailable'
+        );
+        return backToSite(env, { auth: verdict === 'unavailable' ? 'busy' : 'human', provider: name }, [
+          cookie(OAUTH_COOKIE, '', 0),
+        ]);
+      }
     }
     return step === 'start'
       ? startSignIn(name, env, now)
@@ -304,6 +341,10 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     if (await overRateLimit(request, env)) {
       log('rate_limited');
       return json({ error: 'rate_limited' }, 429);
+    }
+    if (faucetPaused(env)) {
+      log('faucet_paused');
+      return json({ error: 'faucet_paused' }, 503);
     }
     if (ens[1] === 'challenge') {
       const claimed = await readClaimed(request, env, now);
@@ -325,15 +366,16 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
   if (path === '/api/status' && request.method === 'GET') {
     const session = await readSession(request, env, now);
     const { dropEth, dailyCapEth } = limits(env);
-    const humanCheck = turnstileState(env);
+    const humanState = turnstileState(env);
     return json({
       providers: PROVIDERS.filter(provider => isConfigured(provider, env)),
       signedIn: session ? { provider: session.provider, expiresAt: session.exp } : null,
       dropEth,
       dailyCapEth,
       // The Turnstile site key is public; the page needs it to show the widget.
-      humanCheck,
-      turnstileSiteKey: humanCheck === 'on' ? env.TURNSTILE_SITE_KEY : null,
+      humanCheck: humanState,
+      turnstileSiteKey: humanState === 'on' ? env.TURNSTILE_SITE_KEY : null,
+      paused: faucetPaused(env),
     });
   }
 
@@ -461,7 +503,7 @@ async function visitorKey(request: Request, env: Env, day: number): Promise<stri
  * challenge only starts when its verify can still run.
  */
 async function takeBudget(
-  bucket: 'x_lookups' | 'ens_checks',
+  bucket: VisitorBucket,
   request: Request,
   env: Env,
   deps: Deps,
@@ -474,9 +516,11 @@ async function takeBudget(
   const [perVisitor, total] =
     bucket === 'x_lookups'
       ? [limit.xLookupsPerVisitor, limit.xDailyLookups]
-      : [limit.ensChecksPerVisitor, limit.ensDailyChecks];
+      : bucket === 'wallet_checks'
+        ? [limit.walletChecksPerVisitor, limit.walletDailyChecks]
+        : [limit.ensChecksPerVisitor, limit.ensDailyChecks];
   const spent = () => {
-    log(bucket === 'x_lookups' ? 'x_budget' : 'ens_budget');
+    log(bucket === 'x_lookups' ? 'x_budget' : bucket === 'wallet_checks' ? 'wallet_budget' : 'ens_budget');
     return false;
   };
   // When the day's total is already gone, say so without counting the visitor.
@@ -493,6 +537,29 @@ async function takeBudget(
     if (!taken) await deps.store.giveBackForVisitor(visitor, bucket, day);
   }
   return taken || spent();
+}
+
+/**
+ * The Turnstile check for a JSON route: null when it passed (or isn't asked
+ * for), otherwise the refusal to send back.
+ */
+async function humanRefusal(
+  token: unknown,
+  action: TurnstileAction,
+  env: Env,
+  deps: Deps,
+  log: (event: LogEvent) => void
+): Promise<Response | null> {
+  const verdict = await humanCheck(token, env, deps.fetch ?? fetch, action);
+  if (verdict === 'ok') return null;
+  if (verdict === 'missing') {
+    log('human_check_missing');
+    return json({ error: 'human_check_not_set_up' }, 503);
+  }
+  log(verdict === 'failed' ? 'human_check_failed' : 'human_check_unavailable');
+  return verdict === 'failed'
+    ? json({ error: 'human_check_failed' }, 403)
+    : json({ error: 'human_check_unavailable' }, 502);
 }
 
 /**
@@ -537,13 +604,22 @@ async function ensChallenge(
   now: number,
   log: (event: LogEvent) => void
 ): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { name?: unknown; address?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as {
+    name?: unknown;
+    address?: unknown;
+    turnstileToken?: unknown;
+  } | null;
   const name = secondLevelEthName(body?.name);
   if (!name) return json({ error: 'not_second_level_eth' }, 400);
   if (typeof body?.address !== 'string' || !isAddress(body.address, { strict: false })) {
     return json({ error: 'bad_address' }, 400);
   }
   const address = getAddress(body.address);
+
+  // A human check before any mainnet read, so a script can't spend the day's
+  // ENS checks on made-up names.
+  const notHuman = await humanRefusal(body.turnstileToken, 'signin', env, deps, log);
+  if (notHuman) return notHuman;
 
   // Say so before the wallet signs if ENS's share of today's ETH is gone.
   if ((await deps.store.count('ens_claims', utcDay(now))) >= limits(env).ensMaxClaims) {
@@ -716,6 +792,11 @@ async function claim(
 ): Promise<Response> {
   const refused = refuseCrossSite(request, env);
   if (refused) return refused;
+  // The kill switch: nothing is paid while FAUCET_PAUSED is on.
+  if (faucetPaused(env)) {
+    log('faucet_paused');
+    return json({ error: 'faucet_paused' }, 503);
+  }
 
   const session = await readSession(request, env, now);
   if (!session) return json({ error: 'not_signed_in' }, 401);
@@ -751,24 +832,8 @@ async function claim(
   const recipient = body.recipient.trim();
 
   // The Turnstile human check, before anything that costs an RPC read.
-  const humanCheck = turnstileState(env);
-  if (humanCheck === 'missing') {
-    log('human_check_missing');
-    return json({ error: 'human_check_not_set_up' }, 503);
-  }
-  if (humanCheck === 'on') {
-    const token = body.turnstileToken;
-    const verdict =
-      typeof token === 'string' && token.length > 0 && token.length <= 2048
-        ? await verifyTurnstile(token, env, deps.fetch ?? fetch)
-        : 'failed';
-    if (verdict !== 'ok') {
-      log(verdict === 'failed' ? 'human_check_failed' : 'human_check_unavailable');
-      return verdict === 'failed'
-        ? json({ error: 'human_check_failed' }, 403)
-        : json({ error: 'human_check_unavailable' }, 502);
-    }
-  }
+  const notHuman = await humanRefusal(body.turnstileToken, 'claim', env, deps, log);
+  if (notHuman) return notHuman;
 
   // An ENS name is read on mainnet, so it takes from the same daily budget
   // (and the visitor's share of it) as the ENS sign-in checks.
@@ -801,7 +866,8 @@ async function claim(
       log('wallet_check_failed');
       return json({ error: 'wallet_check_unavailable' }, 503);
     }
-    if (!(await takeBudget('ens_checks', request, env, deps, now, log))) {
+    // A budget of its own, so ENS sign-in traffic can't stop every claim.
+    if (!(await takeBudget('wallet_checks', request, env, deps, now, log))) {
       return json({ error: 'wallet_check_busy' }, 429);
     }
     let balance: bigint | null;
@@ -895,8 +961,17 @@ async function claim(
 
   // Error messages from the RPC can quote the address, so only fixed words are logged.
   if (result.status === 'not_sent') {
-    log('payout_failed');
     await giveAllBack();
+    // Refused before signing because it would cost too much: nothing was spent.
+    if (result.reason === 'gas_too_high') {
+      log('payout_gas_too_high');
+      return json({ error: 'recipient_needs_too_much_gas' }, 400);
+    }
+    if (result.reason === 'fees_too_high') {
+      log('payout_fees_too_high');
+      return json({ error: 'network_fees_high' }, 503);
+    }
+    log('payout_failed');
     return json({ error: 'payout_failed' }, 502);
   }
   // The claim is kept from here on (paid, or maybe paid): end the session

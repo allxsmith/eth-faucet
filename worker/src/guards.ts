@@ -71,8 +71,10 @@ export function turnstileState(env: Env): 'off' | 'on' | 'missing' {
   return env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY ? 'on' : 'missing';
 }
 
-/** The action name the page's widget sends, checked on the way back. */
-export const TURNSTILE_ACTION = 'claim';
+/** The action names the page's widgets send, checked on the way back. */
+export type TurnstileAction = 'claim' | 'signin';
+/** The claim button's widget. */
+export const TURNSTILE_ACTION: TurnstileAction = 'claim';
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const SITEVERIFY_TIMEOUT_MS = 5_000;
 
@@ -85,7 +87,8 @@ const SITEVERIFY_TIMEOUT_MS = 5_000;
 export async function verifyTurnstile(
   token: string,
   env: Env,
-  fetchImpl: typeof fetch
+  fetchImpl: typeof fetch,
+  action: TurnstileAction = TURNSTILE_ACTION
 ): Promise<'ok' | 'failed' | 'unavailable'> {
   let response: Response;
   try {
@@ -106,7 +109,30 @@ export async function verifyTurnstile(
   } | null;
   if (!result) return 'unavailable';
   const host = new URL(env.SITE_URL).hostname;
-  return result.success === true && result.action === TURNSTILE_ACTION && result.hostname === host
+  return result.success === true && result.action === action && result.hostname === host
     ? 'ok'
     : 'failed';
+}
+
+/**
+ * The whole human check for one request: 'ok' when it passed or isn't asked
+ * for, 'missing' when it is asked for but a key is unset, otherwise what
+ * siteverify said. A missing or oversized token is 'failed' without a call.
+ */
+export async function humanCheck(
+  token: unknown,
+  env: Env,
+  fetchImpl: typeof fetch,
+  action: TurnstileAction
+): Promise<'ok' | 'missing' | 'failed' | 'unavailable'> {
+  const state = turnstileState(env);
+  if (state === 'off') return 'ok';
+  if (state === 'missing') return 'missing';
+  if (typeof token !== 'string' || token.length === 0 || token.length > 2048) return 'failed';
+  return verifyTurnstile(token, env, fetchImpl, action);
+}
+
+/** True when FAUCET_PAUSED is on: every sign-in and payout stops. */
+export function faucetPaused(env: Env): boolean {
+  return env.FAUCET_PAUSED === 'true';
 }

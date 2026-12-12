@@ -25,6 +25,8 @@ export interface FaucetStatus {
    * card can show the widget. Null or missing when they don't.
    */
   turnstileSiteKey?: string | null;
+  /** True while the faucet is paused (its kill switch): no sign-ins or claims. */
+  paused?: boolean;
 }
 
 /** One payout from the faucet wallet, as the chain shows it. */
@@ -76,10 +78,13 @@ export interface FaucetClient {
   /** True when no ETH is really sent. The claim card says so. */
   readonly isDemo: boolean;
   status(): Promise<FaucetStatus>;
-  /** GitHub and X: leaves the page for the provider's sign-in, which comes back to #claim. */
-  startSignIn(provider: 'github' | 'x'): Promise<void>;
+  /**
+   * GitHub and X: leaves the page for the provider's sign-in, which comes back
+   * to #claim. X needs the sign-in human check's token when one is asked for.
+   */
+  startSignIn(provider: 'github' | 'x', turnstileToken?: string): Promise<void>;
   /** ENS: asks the browser wallet to sign, proving it owns `name`. */
-  signInWithEns(name: string): Promise<void>;
+  signInWithEns(name: string, turnstileToken?: string): Promise<void>;
   signOut(): Promise<void>;
   /** `turnstileToken` is the widget's answer when the status asked for a human check. */
   claim(recipient: string, turnstileToken?: string): Promise<ClaimResult>;
@@ -106,6 +111,10 @@ const ERROR_TEXT: Record<string, string> = {
   wallet_check_busy: "Today's wallet checks are used up. Please try again tomorrow (UTC).",
   name_lookup_busy: 'ENS name lookups have reached their limit for today. Please paste the 0x address instead.',
   payout_failed: "The faucet couldn't send just now, and your claim wasn't used. Please try again.",
+  faucet_paused: 'The faucet is paused for maintenance, so sign-ins and claims are off. Please check back soon.',
+  recipient_needs_too_much_gas:
+    "That address is a contract that needs more gas to receive ETH than the faucet pays for. Please use a regular wallet address. Your claim wasn't used.",
+  network_fees_high: "Sepolia's fees are unusually high right now, so payouts are waiting. Your claim wasn't used; please try again later.",
   payout_unconfirmed:
     "The send may have gone through, but the network didn't confirm it. Check your address on Sepolia Etherscan in a few minutes. Today's claim stays used so nobody is paid twice.",
   ens_daily_cap: 'ENS sign-ins have used their share of today’s ETH. GitHub Pro and X Premium can still claim, or try ENS again tomorrow.',
@@ -215,16 +224,19 @@ export function createHttpFaucet(
         providers: data.providers ?? [],
         signedIn: data.signedIn ?? null,
         turnstileSiteKey: data.turnstileSiteKey ?? null,
+        paused: data.paused === true,
       };
     },
-    async startSignIn(provider) {
-      window.location.assign(`${root}/auth/${provider}/start`);
+    async startSignIn(provider, turnstileToken) {
+      // The token works once and says nothing about who; X sign-in needs it.
+      const human = turnstileToken ? `?human=${encodeURIComponent(turnstileToken)}` : '';
+      window.location.assign(`${root}/auth/${provider}/start${human}`);
     },
-    async signInWithEns(name) {
+    async signInWithEns(name, turnstileToken) {
       const ethereum = wallet();
       if (!ethereum) throw errorFor('no_wallet');
       const [address] = (await ethereum.request({ method: 'eth_requestAccounts' })) as string[];
-      const { message } = await post<{ message: string }>('/auth/ens/challenge', { name, address });
+      const { message } = await post<{ message: string }>('/auth/ens/challenge', { name, address, turnstileToken });
       const signature = await ethereum.request({
         method: 'personal_sign',
         params: [utf8Hex(message), address],

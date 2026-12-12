@@ -3,7 +3,9 @@ import type { Env } from '../src/env';
 import {
   accountTooNew,
   blockedAsns,
+  faucetPaused,
   fromBlockedNetwork,
+  humanCheck,
   minMainnetBalanceEth,
   turnstileState,
   verifyTurnstile,
@@ -71,5 +73,35 @@ describe('verifyTurnstile', () => {
     expect(await verifyTurnstile('t', on, thrown)).toBe('unavailable');
     const down = vi.fn(async () => new Response('down', { status: 500 })) as unknown as typeof fetch;
     expect(await verifyTurnstile('t', on, down)).toBe('unavailable');
+  });
+});
+
+describe('humanCheck', () => {
+  const on = {
+    ...env,
+    REQUIRE_TURNSTILE: 'true',
+    TURNSTILE_SITE_KEY: 'k',
+    TURNSTILE_SECRET_KEY: 'secret',
+  } as Env;
+  const answer = (action: string) =>
+    vi.fn(async () => Response.json({ success: true, hostname: 'faucet.example.com', action })) as unknown as typeof fetch;
+
+  it('passes when off, refuses when a key is missing, and checks the action', async () => {
+    const never = vi.fn() as unknown as typeof fetch;
+    expect(await humanCheck(undefined, env, never, 'signin')).toBe('ok');
+    expect(await humanCheck('t', { ...env, REQUIRE_TURNSTILE: 'true' } as Env, never, 'signin')).toBe('missing');
+    expect(await humanCheck(undefined, on, never, 'signin')).toBe('failed');
+    expect(await humanCheck('x'.repeat(3000), on, never, 'signin')).toBe('failed');
+    expect(never).not.toHaveBeenCalled();
+    expect(await humanCheck('t', on, answer('signin'), 'signin')).toBe('ok');
+    expect(await humanCheck('t', on, answer('claim'), 'signin')).toBe('failed');
+  });
+});
+
+describe('faucetPaused', () => {
+  it('is on only for "true"', () => {
+    expect(faucetPaused(env)).toBe(false);
+    expect(faucetPaused({ ...env, FAUCET_PAUSED: 'false' } as Env)).toBe(false);
+    expect(faucetPaused({ ...env, FAUCET_PAUSED: 'true' } as Env)).toBe(true);
   });
 });

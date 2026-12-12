@@ -1,8 +1,13 @@
 # Deploying to Cloudflare
 
 GitHub builds, Cloudflare runs. `.github/workflows/deploy.yml` runs on every
-push to `main` (or by hand from the Actions tab): lint, typecheck, tests, build
-with `VITE_FAUCET_API_URL=/api`, apply D1 migrations, then `wrangler deploy`.
+push to `main` (or by hand from the Actions tab) in two jobs. **build**:
+lint, typecheck, tests, build with `VITE_FAUCET_API_URL=/api`, and bundle the
+worker with `wrangler deploy --dry-run`, all with no secrets. **deploy**, in
+the `production` environment: take those built files, apply D1 migrations,
+then upload the bundle with `wrangler deploy --no-bundle`. The deploy job
+installs none of the project's packages, so a bad dependency can't see the
+Cloudflare token.
 The worker serves the site and `/api` at https://cosmicwhale.dev.
 
 ## Already in place
@@ -12,7 +17,28 @@ The worker serves the site and `/api` at https://cosmicwhale.dev.
 - `wrangler.toml` attaches `cosmicwhale.dev` as a Workers Custom Domain, so
   the first deploy creates its DNS record and certificate.
 
-## GitHub repository secrets (Settings > Secrets and variables > Actions)
+## GitHub environments (Settings > Environments)
+
+The Cloudflare token lives in two GitHub environments, not in repository
+secrets, so that only workflows running from `main` can read it. A repository
+secret can be read by a workflow on any branch of this repo.
+
+1. **New environment `production`.** Deployment branches and tags: Selected
+   branches and tags, add `main`. Optionally tick Required reviewers and add
+   yourself, so every deploy waits for your click. Add the two environment
+   secrets below.
+2. **New environment `preview`.** Deployment branches: `main` only, as above.
+   No reviewer (previews run on every PR push). Add the same two secrets, or
+   better, a second token limited to the preview Worker.
+3. Once a deploy from `main` has worked with the environments, delete the
+   repository-level `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+   (Settings > Secrets and variables > Actions).
+4. Protect `main` (Settings > Rules > Rulesets, or Branches): require a pull
+   request and the CI checks, and block force pushes and deletion.
+
+If the environments don't exist when `deploy.yml` first runs, GitHub makes
+an empty `production` environment with no secrets and the deploy fails. Make
+them first, then merge.
 
 | Name | Value |
 | --- | --- |
@@ -39,7 +65,7 @@ It takes two workflows, so the Cloudflare token never meets the PR's code:
   the PR number. When a PR closes, it uploads only the PR number.
 - `pr-preview-deploy.yml` runs from `main` after that and checks the number
   against GitHub. For an open PR it puts the files on the preview Worker with
-  the same two repository secrets and keeps one comment on the PR current
+  the `preview` environment's two secrets and keeps one comment on the PR current
   with the links. For a closed PR it deletes the preview.
 
 The deploy step makes the Worker on its first run. The account needs a
@@ -61,9 +87,9 @@ They stay across deploys. Until they're set the page loads but claims fail.
 | `MAINNET_RPC_URL` | Mainnet RPC endpoint (Infura, below), ENS reads only. Unset hides ENS sign-in |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub OAuth App, callback `https://cosmicwhale.dev/api/auth/github/callback` |
 | `X_CLIENT_ID`, `X_CLIENT_SECRET` | X OAuth 2.0 Web App, callback `https://cosmicwhale.dev/api/auth/x/callback`. Unset hides X sign-in |
-| `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile secret key (below). With `REQUIRE_TURNSTILE="true"`, claims pause until it and the site key are set |
+| `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile secret key (below). With `REQUIRE_TURNSTILE="true"`, claims and X and ENS sign-in pause until it and the site key are set |
 
-### Turnstile (the human check on claims)
+### Turnstile (the human check on claims and X and ENS sign-in)
 
 1. Cloudflare dashboard > Turnstile > Add widget. Name it, add the hostname
    `cosmicwhale.dev`, widget mode Managed, no pre-clearance. Create.
@@ -73,7 +99,9 @@ They stay across deploys. Until they're set the page loads but claims fail.
 3. Copy the **secret key** into the worker secret `TURNSTILE_SECRET_KEY`
    (`npx wrangler secret put TURNSTILE_SECRET_KEY`, or the dashboard as above).
 
-Until both are set, claims answer "human check not set up". To run without
+The same widget serves the claim (action `claim`) and X and ENS sign-in
+(action `signin`); the worker checks the action matches. Until both keys are
+set, claims and X and ENS sign-in answer "human check not set up". To run without
 the check, set `REQUIRE_TURNSTILE = "false"` in `wrangler.toml`.
 
 ## Nothing to run yourself
@@ -102,6 +130,14 @@ The daily ENS check budget (`ENS_DAILY_CHECKS`) keeps ENS sign-in from using
 up the key's daily credits. To be sure a busy ENS day can never stop payouts,
 use two Infura keys (one per URL), so mainnet reads and Sepolia sends draw on
 separate daily credits.
+
+## Pause switch
+
+To stop every sign-in and payout at once, set `FAUCET_PAUSED` to `"true"`.
+Fastest: Workers & Pages > cosmic-whale-faucet > Settings > Variables and
+Secrets, edit `FAUCET_PAUSED` (type Text), Deploy. That lasts until the next
+deploy from `main`, which puts back the value in `wrangler.toml`, so for a
+longer stop change it there too. The page shows "paused for maintenance".
 
 ## Hardening steps that are yours
 

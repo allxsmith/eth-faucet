@@ -12,8 +12,10 @@ name: PR preview deploy
 # and keeps one comment on the PR current with the links. For a closed PR it
 # deletes that preview.
 #
-# Uses the same two repository secrets as deploy.yml. Changes to this file
-# only take effect once they're on main.
+# Uses the "preview" environment (Settings > Environments), which holds
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID and only lets main use them.
+# This workflow always runs from main, so it qualifies; a workflow on a PR
+# branch does not. Changes to this file only take effect once they're on main.
 
 on:
   workflow_run:
@@ -42,6 +44,7 @@ jobs:
       github.event.workflow_run.conclusion != 'cancelled' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
+    environment: preview
     steps:
       - uses: actions/checkout@v4
         with:

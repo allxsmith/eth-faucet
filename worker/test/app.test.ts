@@ -40,7 +40,7 @@ function setup(options: {
   githubPlan?: string | null;
   xSubscription?: string;
   ensOwner?: Address | null;
-  payout?: SendResult['status'] | 'throws';
+  payout?: SendResult['status'] | 'throws' | 'gas_too_high' | 'fees_too_high';
   env?: Partial<Env>;
   chain?: ChainReader;
   cache?: CacheLike;
@@ -124,6 +124,9 @@ function setup(options: {
     send: async (to, wei) => {
       if (state.payout === 'throws') throw new Error(`insufficient funds for transfer to ${to}`);
       if (state.payout === 'not_sent') return { status: 'not_sent' };
+      if (state.payout === 'gas_too_high' || state.payout === 'fees_too_high') {
+        return { status: 'not_sent', reason: state.payout };
+      }
       if (state.payout === 'unknown') return { status: 'unknown' };
       sent.push({ to, wei });
       return { status: 'sent', hash: TX };
@@ -587,9 +590,16 @@ describe('who can claim', () => {
     expect((await app.claim(WALLET)).status).toBe(200);
     expect(app.mainnetReads).toHaveLength(3);
 
-    const noBudget = setup({ env: { MIN_MAINNET_BALANCE_ETH: '0.001', ENS_DAILY_CHECKS: '0' } });
+    const noBudget = setup({ env: { MIN_MAINNET_BALANCE_ETH: '0.001', WALLET_DAILY_CHECKS: '0' } });
     await noBudget.signIn('github');
     expect(await (await noBudget.claim(WALLET)).json()).toEqual({ error: 'wallet_check_busy' });
+
+    // Its own budget: ENS sign-in traffic using up the ENS checks can't stop claims.
+    const ensSpent = setup({ env: { MIN_MAINNET_BALANCE_ETH: '0.001', ENS_DAILY_CHECKS: '0' } });
+    await ensSpent.signIn('github');
+    expect((await ensSpent.claim(WALLET)).status).toBe(200);
+    const counts = ensSpent.raw.prepare("SELECT bucket FROM daily_counts WHERE bucket = 'wallet_checks'").all();
+    expect(counts).toHaveLength(1);
 
     const noMainnet = setup({ env: { MIN_MAINNET_BALANCE_ETH: '0.001', MAINNET_RPC_URL: undefined } });
     await noMainnet.signIn('github');
@@ -597,6 +607,84 @@ describe('who can claim', () => {
     expect(off.status).toBe(503);
     expect(noMainnet.sent).toEqual([]);
   });
+});
+
+describe('drain hardening', () => {
+  const HUMAN = { REQUIRE_TURNSTILE: 'true', TURNSTILE_SITE_KEY: 'site-key', TURNSTILE_SECRET_KEY: 'turnstile-secret' };
+
+  it('needs a passed human check before an X sign-in costs a lookup', async () => {
+    const app = setup({ env: HUMAN });
+    app.state.siteverify = { status: 200, hostname: 'faucet.example.com', action: 'signin' };
+    const noToken = await app.request('/api/auth/x/start');
+    expect(new URL(noToken.headers.get('Location')!).searchParams.get('auth')).toBe('human');
+    // A claim's token is for another action and doesn't open a sign-in.
+    app.state.siteverify = { status: 200, hostname: 'faucet.example.com', action: 'claim' };
+    const wrong = await app.request('/api/auth/x/start?human=human-token');
+    expect(new URL(wrong.headers.get('Location')!).searchParams.get('auth')).toBe('human');
+    app.state.siteverify = { status: 503, hostname: 'faucet.example.com', action: 'signin' };
+    const down = await app.request('/api/auth/x/start?human=human-token');
+    expect(new URL(down.headers.get('Location')!).searchParams.get('auth')).toBe('busy');
+    expect(app.xLookups()).toBe(0);
+
+    app.state.siteverify = { status: 200, hostname: 'faucet.example.com', action: 'signin' };
+    const start = await app.request('/api/auth/x/start?human=human-token');
+    expect(new URL(start.headers.get('Location')!).host).toBe('x.com');
+    // GitHub sign-in costs nothing per try, so it doesn't ask.
+    expect((await app.signIn('github')).searchParams.get('auth')).toBe('ok');
+  });
+
+  it('needs a passed human check before an ENS challenge reads mainnet', async () => {
+    const app = setup({ ensOwner: owner.address, env: HUMAN });
+    app.state.siteverify = { status: 200, hostname: 'faucet.example.com', action: 'signin' };
+    const challenge = (token?: string) =>
+      app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address, turnstileToken: token });
+    const refused = await challenge();
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: 'human_check_failed' });
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM daily_counts').get()).toEqual({ n: 0 });
+    expect((await challenge('human-token')).status).toBe(200);
+
+    const unset = setup({ ensOwner: owner.address, env: { REQUIRE_TURNSTILE: 'true' } });
+    const off = await unset.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address });
+    expect(await off.json()).toEqual({ error: 'human_check_not_set_up' });
+  });
+
+  it('stops every sign-in and payout while FAUCET_PAUSED is on', async () => {
+    const app = setup({ ensOwner: owner.address });
+    await app.signIn('github');
+    app.env.FAUCET_PAUSED = 'true';
+    expect(await (await app.request('/api/status')).json()).toMatchObject({ paused: true });
+    const claim = await app.claim(WALLET);
+    expect(claim.status).toBe(503);
+    expect(await claim.json()).toEqual({ error: 'faucet_paused' });
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('paused');
+    expect(app.xLookups()).toBe(0);
+    const challenge = await app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address });
+    expect(await challenge.json()).toEqual({ error: 'faucet_paused' });
+    expect(app.logs).toContain('faucet_paused');
+    expect(app.sent).toEqual([]);
+    // Switched off again, the open session can claim.
+    app.env.FAUCET_PAUSED = 'false';
+    expect((await app.claim(WALLET)).status).toBe(200);
+  });
+
+  for (const [reason, error, status] of [
+    ['gas_too_high', 'recipient_needs_too_much_gas', 400],
+    ['fees_too_high', 'network_fees_high', 503],
+  ] as const) {
+    it(`gives the claim back when a payout would cost too much (${reason})`, async () => {
+      const app = setup({ payout: reason });
+      await app.signIn('github');
+      const refused = await app.claim(WALLET);
+      expect(refused.status).toBe(status);
+      expect(await refused.json()).toEqual({ error });
+      expect(app.raw.prepare('SELECT COUNT(*) AS n FROM claims').get()).toEqual({ n: 0 });
+      expect(app.raw.prepare('SELECT COUNT(*) AS n FROM daily_marks').get()).toEqual({ n: 0 });
+      expect(app.jar.has(CLAIMED)).toBe(false);
+      app.state.payout = 'sent';
+      expect((await app.claim(WALLET)).status).toBe(200);
+    });
+  }
 });
 
 describe('sign-out', () => {

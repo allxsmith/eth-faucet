@@ -97,11 +97,12 @@ export function utcHour(now: number): number {
  * - `x_lookups`: billed X account lookups, a cap on what X sign-in can cost.
  * - `ens_checks`: ENS sign-in steps that read mainnet, a cap on RPC use.
  * - `ens_claims`: claims made with an ENS sign-in, ENS's share of the faucet.
+ * - `wallet_checks`: mainnet balance reads on receiving wallets at claim time.
  */
-export type DailyBucket = 'x_lookups' | 'ens_checks' | 'ens_claims';
+export type DailyBucket = 'x_lookups' | 'ens_checks' | 'ens_claims' | 'wallet_checks';
 
 /** The budgets that are also limited per visitor (table `visitor_counts`). */
-export type VisitorBucket = 'x_lookups' | 'ens_checks';
+export type VisitorBucket = 'x_lookups' | 'ens_checks' | 'wallet_checks';
 
 /** The UTC day number for a Unix time in seconds. */
 export function utcDay(now: number): number {

@@ -127,8 +127,12 @@ This wallet gives away money, and every bot on the internet wants it. Review
 every backend change against this list.
 
 **Secrets**
-- Secrets live only as Worker secrets (`wrangler secret put`) and GitHub repo
-  secrets. Never in the repo, `wrangler.toml`, `[vars]`, a test fixture or a
+- Secrets live only as Worker secrets (`wrangler secret put`) and GitHub
+  environment secrets (`production` for deploy.yml, `preview` for
+  pr-preview-deploy.yml, both limited to `main`). Never move the Cloudflare
+  token back to a repository secret, and never install or run the project's
+  packages in a job that holds it: deploy.yml builds and bundles in a job
+  with no secrets and only the pinned Wrangler runs next to the token. Never in the repo, `wrangler.toml`, `[vars]`, a test fixture or a
   `VITE_` variable: anything `VITE_` ships to every browser.
 - Never log, return, or put in an error message a private key, OAuth token,
   client secret, session token or RPC URL (Infura URLs contain the key).
@@ -169,7 +173,19 @@ every backend change against this list.
   dropped it Dec 12, 2026): shared IPv4 addresses would lock out everyone
   behind them.
 - Recipient names resolve on Ethereum mainnet and each lookup takes from the
-  ENS checks budget. Claims and sign-ins pause while the faucet's balance is
+  ENS checks budget. The claim's own mainnet balance read takes from its own
+  `wallet_checks` budget (`WALLET_DAILY_CHECKS`), so ENS sign-in traffic can't
+  starve claims; keep them separate.
+- Every payout is checked against `MAX_PAYOUT_GAS` and `MAX_FEE_GWEI` before
+  it's signed (`checkPayoutCost()` in `worker/src/payout.ts`). Never send
+  without that check: a contract recipient could otherwise burn the
+  wallet's ETH as gas. A refusal there is `not_sent`, so the claim is given
+  back.
+- `FAUCET_PAUSED="true"` stops every sign-in and payout before anything is
+  counted or spent. New routes that spend money or RPC credits check it.
+- X and ENS sign-in need a Turnstile token with the `signin` action (X as
+  `?human=` on the start URL, ENS in the challenge body) before any X lookup
+  or ENS check. GitHub sign-in costs nothing per try and skips it. Claims and sign-ins pause while the faucet's balance is
   under one drop.
 - The session cookie is cleared after a claim and the signed
   `__Host-cwf_claimed` cookie (expiry only) is set for 24 hours; keep it that
@@ -180,7 +196,7 @@ every backend change against this list.
   `MIN_ACCOUNT_AGE_DAYS` are refused, using `created_at` from the lookup that
   already runs (never add a second billed X call for it); the receiving
   wallet must hold `MIN_MAINNET_BALANCE_ETH` on mainnet, read once and taken
-  from the ENS checks budget, before any mark is taken; and with
+  from the wallet checks budget, before any mark is taken; and with
   `REQUIRE_TURNSTILE="true"` every claim needs a Turnstile token verified
   server-side (action `claim`, this site's hostname), and refuses every claim
   when a key is missing. Never send the visitor's IP to siteverify, and never
@@ -223,6 +239,8 @@ every backend change against this list.
   (`payout_failed`, `ens_unavailable`, `bad_recipient`) with a 502 or 400,
   give the person a retry, and never leave a reservation behind.
 - Sepolia for payouts, mainnet only for ENS reads. Never send on mainnet.
+- Mainnet clients keep `ccipRead: false` and a short timeout, so a name or a
+  signature can't make the worker fetch from a URL someone else chose.
 
 **D1 migrations**
 - Schema changes are new numbered files in `worker/migrations/`
