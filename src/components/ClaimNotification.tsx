@@ -1,4 +1,4 @@
-import { Notification } from '@allxsmith/bestax-bulma';
+import { Link, Notification } from '@allxsmith/bestax-bulma';
 import type { ClaimResult } from '../api/faucet';
 import { LINKS, SITE } from '../config';
 import { withUtm } from '../lib/utm';
@@ -13,13 +13,13 @@ export function ClaimNotification({ claim, onClose }: ClaimNotificationProps) {
   return (
     <Notification color="success" isLight hasDelete onDelete={onClose} mt="4">
       {claim.amountEth} {SITE.network} ETH is on its way.{' '}
-      <a href={LINKS.etherscanTx(claim.txHash)} target="_blank" rel="noopener">
+      <Link href={LINKS.etherscanTx(claim.txHash)} target="_blank" rel="noopener">
         View on Etherscan
-      </a>
+      </Link>
       . Built with{' '}
-      <a href={withUtm(LINKS.bestax, 'notification')} target="_blank" rel="noopener">
+      <Link href={withUtm(LINKS.bestax, 'notification')} target="_blank" rel="noopener">
         bestax
-      </a>
+      </Link>
       .
     </Notification>
   );
