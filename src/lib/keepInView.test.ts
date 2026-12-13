@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { arrivedAtClaim, isInView, keepInView } from './keepInView';
+import { arrivedAtClaim, goToClaim, isInView, keepInView } from './keepInView';
 
 /** An element that reports the given top and bottom, as a laid-out page would. */
 function placed(top: number, bottom: number): HTMLElement {
@@ -85,5 +85,41 @@ describe('keepInView', () => {
 
   it('does nothing without an element', () => {
     expect(keepInView(null)).toBe(false);
+  });
+});
+
+describe('goToClaim', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  function drawCard() {
+    document.body.innerHTML = '<div id="claim"><h2 id="claim-title" tabindex="-1">Claim</h2></div>';
+    const card = document.getElementById('claim')!;
+    card.scrollIntoView = vi.fn();
+    return card;
+  }
+
+  it('glides the card to the top and focuses its heading', () => {
+    const card = drawCard();
+    expect(goToClaim()).toBe(true);
+    expect(card.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+    expect(document.activeElement).toHaveAttribute('id', 'claim-title');
+  });
+
+  it('jumps instead of gliding when the person asked for less motion', () => {
+    const card = drawCard();
+    const matchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true }) as unknown as typeof window.matchMedia;
+    try {
+      goToClaim();
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+    expect(card.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' });
+  });
+
+  it('is false when the card is not on the page', () => {
+    expect(goToClaim()).toBe(false);
   });
 });

@@ -107,6 +107,25 @@
   }
 }
 
+/* Phones (below Bulma's tablet breakpoint): the headline and blurb take
+   less room, so the whale keeps its full size and the claim card's steps sit
+   nearer the first screen, under the "Claim" button that jumps there.
+   Tablets and desktops keep the full-size text beside the card. */
+@media screen and (max-width: 768px) {
+  .cosmic-hero .title {
+    font-size: 2.25rem;
+  }
+  .cosmic-hero .subtitle {
+    font-size: 1.05rem;
+    line-height: 1.4;
+  }
+}
+
+/* The phone-only button that takes people down to the claim card. */
+.claim-jump {
+  margin-top: 0.5rem;
+}
+
 /* The sign-in buttons (GitHub Pro, X Premium, ENS name). Bulma's .buttons
    wraps them, which leaves one alone on a second row at some card widths,
    and its grid breakpoints follow the screen, not the card. So the panel is
@@ -295,6 +314,7 @@ html[data-theme='dark'] body {
 }
 /* The sign-in message takes focus when someone comes back from GitHub or X,
    for screen readers. It isn't a control or in the tab order, so no ring. */
-.claim-notice:focus {
+.claim-notice:focus,
+#claim-title:focus {
   outline: none;
 }

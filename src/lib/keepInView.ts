@@ -64,3 +64,21 @@ export function keepInView(
   target.scrollIntoView({ block, behavior: smooth && !prefersReducedMotion() ? 'smooth' : 'auto' });
   return true;
 }
+
+/**
+ * Takes the person to the claim card from the hero's phone button: glides
+ * the card to the top of the screen (a jump when they asked for less motion)
+ * and moves focus to its heading, so a screen reader or keyboard carries on
+ * from there. Returns false when the card isn't on the page.
+ */
+export function goToClaim(): boolean {
+  const card = document.getElementById('claim');
+  if (!card) return false;
+  // Always moves, even when the card is partly showing: the person asked to
+  // go there. jsdom and very old browsers have no scrollIntoView.
+  if (typeof card.scrollIntoView === 'function') {
+    card.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }
+  card.querySelector<HTMLElement>('#claim-title')?.focus({ preventScroll: true });
+  return true;
+}

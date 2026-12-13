@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { fn } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import type { ClaimResult } from '../api/faucet';
 import { useFakeFaucet, type FakeFaucetOptions } from '../stories/fakeFaucet';
 import { ClaimCard } from './ClaimCard';
@@ -35,5 +35,19 @@ export const SignedIn: Story = { args: { faucet: { signedIn: 'github' } } };
 
 export const Light: Story = { globals: { theme: 'light' } };
 
-/** About 375px wide: the whale stacks above the claim card. */
+/**
+ * About 375px wide: a smaller whale stacks above the claim card, and a
+ * "Claim 1 Sepolia ETH" button under the blurb takes people down to it.
+ * The button is hidden from the tablet width up.
+ */
 export const Mobile: Story = { globals: { viewport: { value: 'iphonex', isRotated: false } } };
+
+/** On a phone, tapping the hero's button brings the claim card up and focuses its heading. */
+export const MobileJumpToClaim: Story = {
+  globals: { viewport: { value: 'iphonex', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('link', { name: /claim 1 sepolia eth/i }));
+    await waitFor(() => expect(canvas.getByRole('heading', { name: /claim 1 sepolia eth/i })).toHaveFocus());
+  },
+};
