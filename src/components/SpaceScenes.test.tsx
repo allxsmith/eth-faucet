@@ -13,8 +13,17 @@ describe('SpaceScene', () => {
 
   it('fights it out with whales and warships', () => {
     const { container } = render(<SpaceScene trip="battle" />);
-    expect(container.querySelectorAll('.ship-fate')).toHaveLength(3);
-    expect(container.querySelectorAll('.whale-cheer')).toHaveLength(3);
+    // Near, mid and far layers of reused ships and whales.
+    expect(container.querySelectorAll('.battle-far, .battle-mid, .battle-near')).toHaveLength(3);
+    expect(container.querySelectorAll('use[href="#raider"]').length).toBeGreaterThanOrEqual(12);
+    expect(container.querySelectorAll('use[href="#pod-whale"]').length).toBeGreaterThanOrEqual(10);
+    // Three raiders blow up and the rest turn tail; the whales dodge and cheer.
+    expect(container.querySelectorAll('.ship-fate.is-boom')).toHaveLength(3);
+    expect(container.querySelectorAll('.ship-boom')).toHaveLength(3);
+    for (const move of ['roll', 'dive', 'swerve']) {
+      expect(container.querySelector(`.evade.is-${move}`)).not.toBeNull();
+    }
+    expect(container.querySelectorAll('.whale-cheer')).toHaveLength(4);
   });
 
   it('lays a whale fossil on the Moon', () => {
@@ -24,9 +33,10 @@ describe('SpaceScene', () => {
 });
 
 describe('SpaceScene extras', () => {
-  it('gives Earth a Moon to tap', () => {
+  it('gives Earth a Moon to tap, with a shimmer and no words', () => {
     const { container } = render(<SpaceScene trip="earth" />);
-    expect(container.querySelector('.scene-next')).not.toBeNull();
+    expect(container.querySelector('.scene-next .earth-moon-glow')).not.toBeNull();
+    expect(container.querySelector('text')).toBeNull();
   });
 
   it('shows the home world with its space port and whales', () => {

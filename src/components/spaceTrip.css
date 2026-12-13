@@ -90,12 +90,25 @@
   text-align: center;
 }
 
-.space-trip-caption {
-  max-width: 36rem;
+/* No words on screen. Fly to the Moon stays for keyboards and screen
+   readers, and shows only while it has keyboard focus; everyone else taps
+   the glowing Moon. Back to the faucet is a plain round X. */
+.space-trip-next:not(:focus-visible) {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
 }
 
-.space-trip-caption strong {
-  color: #ffffff;
+.space-trip-back {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
 }
 
 @keyframes space-trip-appear {

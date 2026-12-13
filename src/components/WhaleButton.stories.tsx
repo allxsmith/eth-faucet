@@ -20,7 +20,7 @@ type Story = StoryObj<typeof meta>;
 /** Hover or focus the whale to see it glow and twinkle; click for a trick. */
 export const Whale: Story = {};
 
-/** The first trick: a shower of drops from the blowhole. */
+/** The first trick: a burst of ETH diamonds from the spout and a flick of the tail. */
 export const Spout: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -30,22 +30,12 @@ export const Spout: Story = {
   },
 };
 
-/** The second trick, a somersault. */
-export const Somersault: Story = {
+/** The second trick: a flap of the tail and a sprinkle of diamonds. */
+export const TailFlap: Story = {
   args: { firstTrick: 1 },
   play: async ({ canvasElement }) => {
     const whale = within(canvasElement).getByRole('button', { name: /make the whale/i });
     await userEvent.click(whale);
-    await expect(whale).toHaveAttribute('data-trick', 'flip');
-  },
-};
-
-/** The third trick: the whale breaches and splashes back down. */
-export const Breach: Story = {
-  args: { firstTrick: 2 },
-  play: async ({ canvasElement }) => {
-    const whale = within(canvasElement).getByRole('button', { name: /make the whale/i });
-    await userEvent.click(whale);
-    await expect(whale).toHaveAttribute('data-trick', 'breach');
+    await expect(whale).toHaveAttribute('data-trick', 'flap');
   },
 };

@@ -94,140 +94,198 @@ function SharedDefs() {
 
 /* ---------- Battle at the gold star ---------- */
 
-/** An original alien warship: a clawed violet hull with a hot amber core, nose to the left. */
-function Warship() {
+/** A repeatable crowd of points inside a box, for the far fleets and flashes. */
+function scatter(count: number, seed: number, x0: number, x1: number, y0: number, y1: number) {
+  return starField(count, seed).map(([x, y]) => [x0 + (x / W) * (x1 - x0), y0 + (y / H) * (y1 - y0)] as const);
+}
+
+const FAR_RAIDERS = scatter(9, 5, 560, 780, 40, 440);
+const FAR_WHALES = scatter(7, 8, 30, 250, 50, 440);
+const FAR_FLASHES = scatter(6, 13, 220, 620, 60, 420);
+const MID_RAIDERS = [
+  [600, 110],
+  [690, 205],
+  [615, 300],
+  [705, 395],
+] as const;
+const MID_WHALES = [
+  [160, 115, 'roll'],
+  [105, 225, 'dive'],
+  [190, 320, 'swerve'],
+  [120, 415, 'roll'],
+] as const;
+/** Which mid-field raiders blow up, and when (seconds). The last one is the big one. */
+const BOOMS: Record<number, number> = { 0: 4.1, 2: 5.3, 1: 6 };
+
+const delay = (seconds: number) => ({ animationDelay: `${seconds}s` }) as CSSProperties;
+
+/** The battle's own shapes, drawn once and reused many times with <use>. */
+function BattleDefs() {
   return (
-    <g>
-      <ellipse className="ship-engine" cx="50" cy="0" rx="12" ry="5" fill="#ff7ab6" opacity="0.8" />
-      <path d="M8 -14 L20 -30 L28 -15 Z M8 14 L20 30 L28 15 Z" fill="#4a1f58" stroke="#ff7ab6" strokeWidth="1" strokeLinejoin="round" />
-      <path
-        d="M-10 -10 C-24 -28 -46 -30 -60 -24 C-44 -20 -30 -15 -24 -6 Z M-10 10 C-24 28 -46 30 -60 24 C-44 20 -30 15 -24 6 Z"
-        fill="#5a2466"
-        stroke="#ff7ab6"
-        strokeWidth="1"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M-40 0 L-10 -11 L30 -16 L46 -6 L46 6 L30 16 L-10 11 Z"
-        fill="#2e1238"
-        stroke="#ff7ab6"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-      <path d="M-30 0 L30 0" stroke="#ff7ab6" strokeOpacity="0.4" strokeWidth="1" />
-      <circle cx="12" cy="0" r="6" fill="#ffb347" filter="url(#scene-glow)" />
-      <circle cx="-8" cy="-4" r="1.3" fill="#ffd27a" />
-      <circle cx="-2" cy="4" r="1.3" fill="#ffd27a" />
-      <circle cx="24" cy="-7" r="1.1" fill="#ffd27a" />
+    <defs>
+      {/* An original alien raider, nose to the left: a dark green arrowhead
+          hull, claw-tipped wings swept forward past the cockpit, a hot red core. */}
+      <g id="raider">
+        <path className="raider-engine" d="M40 -5 L56 0 L40 5 Z" fill="#ff6a3d" />
+        <path
+          d="M30 -8 L6 -22 L-30 -46 L-17 -27 L-25 -24 L-6 -12 Z M30 8 L6 22 L-30 46 L-17 27 L-25 24 L-6 12 Z"
+          fill="#1f5a2e"
+          stroke="#7dff9a"
+          strokeWidth="1"
+          strokeLinejoin="round"
+        />
+        <path d="M-48 0 L-20 -7 L26 -11 L42 -4 L42 4 L26 11 L-20 7 Z" fill="#0d2a15" stroke="#7dff9a" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M-38 0 L30 0 M4 -9 L14 -4 M4 9 L14 4" stroke="#7dff9a" strokeOpacity="0.4" />
+        <circle cx="4" cy="0" r="3.5" fill="#ff8a5c" filter="url(#scene-glow)" />
+      </g>
+      <g id="pod-whale">
+        <SceneWhale flip />
+      </g>
+      {/* Bolts with fading trails: green from the raiders, teal from the whales. */}
+      <linearGradient id="bolt-green" x1="0" x2="1">
+        <stop offset="0" stopColor="#d4ffdc" />
+        <stop offset="0.25" stopColor="#3dff7a" />
+        <stop offset="1" stopColor="#3dff7a" stopOpacity="0" />
+      </linearGradient>
+      <linearGradient id="bolt-teal" x1="1" x2="0">
+        <stop offset="0" stopColor="#e6fffd" />
+        <stop offset="0.25" stopColor="#5ee7df" />
+        <stop offset="1" stopColor="#5ee7df" stopOpacity="0" />
+      </linearGradient>
+    </defs>
+  );
+}
+
+function Boom({ at, big = false }: { at: number; big?: boolean }) {
+  return (
+    <g className="ship-boom" style={delay(at)}>
+      <circle r={big ? 60 : 36} fill="#ffb347" opacity="0.7" filter="url(#scene-glow)" />
+      <circle r={big ? 30 : 18} fill="#fff3d6" />
+      {[0, 45, 90, 135, 180, 225, 270, 315].map(angle => (
+        <rect key={angle} x="26" y="-1.5" width="10" height="3" rx="1.5" fill="#7dff9a" transform={`rotate(${angle})`} />
+      ))}
     </g>
   );
 }
 
-const BATTLE_WHALES = [
-  { x: 150, y: 150, s: 4 },
-  { x: 110, y: 290, s: 5 },
-  { x: 200, y: 405, s: 3.4 },
-];
-const BATTLE_SHIPS = [
-  { x: 610, y: 140, fate: 'boom' },
-  { x: 670, y: 270, fate: 'flee' },
-  { x: 600, y: 395, fate: 'boom' },
-] as const;
-
-const delay = (seconds: number) => ({ animationDelay: `${seconds}s` }) as CSSProperties;
-
+/**
+ * A fleet of green alien raiders against a pod of cosmic whales, in three
+ * depth layers that drift at different speeds. Far off, small ships trade
+ * beams and flashes; in the middle, the raiders fire and the whales roll,
+ * dive and swerve out of the way before answering; up close, a big raider
+ * sweeps past. Three raiders blow up (the last shakes the camera), the rest
+ * turn tail, and the pod cheers.
+ */
 function BattleScene() {
   return (
     <>
-      <ellipse cx="420" cy="250" rx="300" ry="200" fill="url(#scene-nebula)" />
+      <BattleDefs />
+      <ellipse cx="420" cy="250" rx="320" ry="210" fill="url(#scene-nebula)" />
       <Stars count={90} seed={11} />
-      {/* The gold star itself, glowing behind the fight */}
       <circle cx="400" cy="70" r="10" fill="#ffd27a" filter="url(#scene-glow)" className="gold-star" />
 
-      {BATTLE_SHIPS.map((ship, index) => (
-        <g key={`ship-${ship.x}`} transform={`translate(${ship.x} ${ship.y})`}>
-          <g
-            className={`ship-fate is-${ship.fate}`}
-            style={ship.fate === 'boom' ? delay(4.35 + index * 0.1) : undefined}
-          >
-            <g className="ship-enter" style={delay(index * 0.2)}>
-              <g transform="scale(1.3)">
-                <Warship />
+      <g className="battle-camera">
+        {/* Far: a wider battle, small and dim */}
+        <g className="battle-far" opacity="0.5">
+          {FAR_RAIDERS.map(([x, y], i) => (
+            <g key={`fr${i}`} transform={`translate(${x} ${y})`}>
+              <g className="raider-enter" style={delay(i * 0.12)}>
+                <use href="#raider" transform="scale(0.32)" />
               </g>
             </g>
-          </g>
-          {/* Bolts fired at the pod */}
-          {[0, 1].map(shot => (
-            <rect
-              key={shot}
-              className="enemy-bolt"
-              style={delay(1.3 + index * 0.25 + shot * 0.12)}
-              x="-90"
-              y={-2 + shot * 6}
-              width="18"
-              height="3"
-              rx="1.5"
-              fill="#ff5d73"
+          ))}
+          {FAR_WHALES.map(([x, y], i) => (
+            <g key={`fw${i}`} transform={`translate(${x} ${y})`}>
+              <g className="pod-enter" style={delay(i * 0.1)}>
+                <use href="#pod-whale" transform="scale(1.3)" />
+              </g>
+            </g>
+          ))}
+          {FAR_RAIDERS.slice(0, 6).map(([x, y], i) => (
+            <line
+              key={`fb${i}`}
+              className="far-beam"
+              style={delay(1.2 + i * 0.41)}
+              x1={x - 14}
+              y1={y}
+              x2={FAR_WHALES[i][0] + 18}
+              y2={FAR_WHALES[i][1] + (i % 2 ? 22 : -22)}
+              stroke={i % 3 ? '#7dff9a' : '#5ee7df'}
+              strokeWidth="1"
             />
           ))}
-          {ship.fate === 'boom' && (
-            <g className="ship-boom" style={delay(4.2 + index * 0.1)}>
-              <circle r="34" fill="#ffb347" opacity="0.8" />
-              <circle r="18" fill="#fff3d6" />
-              {[0, 60, 120, 180, 240, 300].map(angle => (
+          {FAR_FLASHES.map(([x, y], i) => (
+            <circle key={`ff${i}`} className="far-flash" style={delay(1.6 + i * 0.53)} cx={x} cy={y} r="7" fill="#ffd9a0" />
+          ))}
+        </g>
+
+        {/* Middle: the main fight */}
+        <g className="battle-mid">
+          {MID_RAIDERS.map(([x, y], i) => (
+            <g key={`mr${i}`} transform={`translate(${x} ${y})`}>
+              <g className={`ship-fate ${i in BOOMS ? 'is-boom' : 'is-flee'}`} style={i in BOOMS ? delay(BOOMS[i] + 0.15) : undefined}>
+                <g className="raider-enter" style={delay(0.3 + i * 0.18)}>
+                  <use href="#raider" />
+                </g>
+              </g>
+              {[0, 1].map(shot => (
                 <rect
-                  key={angle}
-                  x="22"
-                  y="-2"
-                  width="12"
-                  height="4"
-                  rx="2"
-                  fill="#ff7ab6"
-                  transform={`rotate(${angle})`}
+                  key={shot}
+                  className="raider-bolt"
+                  style={delay(1.3 + i * 0.27 + shot * 0.5)}
+                  x="-84"
+                  y={shot * 6 - 3}
+                  width="36"
+                  height="3"
+                  rx="1.5"
+                  fill="url(#bolt-green)"
+                />
+              ))}
+              {i in BOOMS && <Boom at={BOOMS[i]} big={i === 1} />}
+            </g>
+          ))}
+          {MID_WHALES.map(([x, y, move], i) => (
+            <g key={`mw${i}`} transform={`translate(${x} ${y})`}>
+              <g className="whale-cheer" style={delay(7.2 + i * 0.12)}>
+                <g className={`evade is-${move}`} style={delay(1.5 + i * 0.35)}>
+                  <g className="pod-enter" style={delay(i * 0.15)}>
+                    <use href="#pod-whale" transform="scale(3.4)" />
+                  </g>
+                </g>
+              </g>
+              {[0, 1].map(shot => (
+                <rect
+                  key={shot}
+                  className="whale-bolt"
+                  style={delay(2.6 + i * 0.3 + shot * 0.45)}
+                  x="40"
+                  y={shot * 5 - 2}
+                  width="32"
+                  height="3"
+                  rx="1.5"
+                  fill="url(#bolt-teal)"
                 />
               ))}
             </g>
-          )}
+          ))}
         </g>
-      ))}
 
-      {BATTLE_WHALES.map((whale, index) => (
-        <g key={`whale-${whale.x}`} transform={`translate(${whale.x} ${whale.y})`}>
-          <g className="whale-cheer" style={delay(5.6 + index * 0.15)}>
-            <g className="whale-bob" style={delay(index * 0.5)}>
-              <g transform={`scale(${whale.s})`}>
-                <SceneWhale flip />
-              </g>
+        {/* Near: a big raider sweeps past, guns blazing, and a whale rolls clear */}
+        <g className="battle-near">
+          <g transform="translate(300 455)">
+            <g className="evade is-roll" style={delay(2.9)}>
+              <use href="#pod-whale" transform="scale(6)" />
             </g>
           </g>
-          <circle
-            className="whale-shield"
-            style={delay(1.9 + index * 0.25)}
-            r={whale.s * 15}
-            fill="none"
-            stroke="#5ee7df"
-            strokeWidth="2"
-          />
-          {/* The pod answers with volleys of starlight drops */}
-          {[0, 1, 2].map(shot => (
-            <circle
-              key={shot}
-              className="whale-volley"
-              style={delay(2.9 + index * 0.2 + shot * 0.12)}
-              cx={whale.s * 15}
-              cy={(shot - 1) * 6}
-              r="4"
-              fill="#5ee7df"
-              filter="url(#scene-glow)"
-            />
-          ))}
-          <g className="whale-spout" style={delay(5.7 + index * 0.15)}>
-            {[-8, 0, 8].map(dx => (
-              <circle key={dx} cx={dx} cy={-whale.s * 6} r="3" fill="#5ee7df" />
-            ))}
+          <g transform="translate(520 60)">
+            <g className="raider-sweep" style={delay(2.2)}>
+              <use href="#raider" transform="scale(1.9)" />
+              <rect className="sweep-bolt" x="-150" y="-2" width="60" height="4" rx="2" fill="url(#bolt-green)" />
+            </g>
           </g>
         </g>
-      ))}
+      </g>
+      <rect className="battle-flash" x={-W} y={-H} width={W * 3} height={H * 3} fill="#fff3d6" />
     </>
   );
 }
@@ -273,15 +331,13 @@ function EarthScene() {
       {/* The Moon: tap it to fly there (SpaceTrip handles the tap). */}
       <g className="scene-next">
         <circle cx="660" cy="105" r="62" fill="transparent" />
-        <circle className="earth-moon-ring" cx="660" cy="105" r="44" fill="none" stroke="#cfe0ff" strokeWidth="2" />
+        <circle className="earth-moon-glow" cx="660" cy="105" r="40" fill="#cfe0ff" filter="url(#scene-glow)" />
+        <circle className="earth-moon-ring" cx="660" cy="105" r="40" fill="none" stroke="#e6eeff" strokeWidth="1" />
         <circle cx="660" cy="105" r="32" fill="#c3c6cf" />
         <circle cx="650" cy="96" r="6" fill="#a3a6b1" />
         <circle cx="670" cy="114" r="4.5" fill="#a3a6b1" />
         <circle cx="664" cy="92" r="3" fill="#a3a6b1" />
         <path d="M660 73 A32 32 0 0 0 660 137 A20 32 0 0 1 660 73 Z" fill="#020617" opacity="0.35" />
-        <text x="660" y="168" textAnchor="middle" fill="#cfe0ff" fontSize="15" fontFamily="system-ui, sans-serif">
-          Tap the Moon
-        </text>
       </g>
 
       <circle cx="400" cy="270" r="182" fill="#7fc4ff" opacity="0.25" filter="url(#scene-glow)" />
@@ -610,7 +666,7 @@ const SCENES: Record<SceneId, () => JSX.Element> = {
   home: HomeWorldScene,
 };
 
-/** One Easter egg scene, filling the trip's screen. Decorative: the trip's caption says what it shows. */
+/** One Easter egg scene, filling the trip's screen. Decorative: the trip's screen-reader caption says what it shows. */
 export default function SpaceScene({ trip }: { trip: SceneId }) {
   const Scene = SCENES[trip];
   return (

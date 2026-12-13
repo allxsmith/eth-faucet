@@ -29,12 +29,8 @@ describe('WhaleButton', () => {
     expect(whale()).not.toHaveClass('is-glowing');
 
     fireEvent.click(whale());
-    expect(whale()).toHaveAttribute('data-trick', 'flip');
-    act(() => {
-      vi.advanceTimersByTime(TRICK_MS);
-    });
-    fireEvent.click(whale());
-    expect(whale()).toHaveAttribute('data-trick', 'breach');
+    expect(whale()).toHaveAttribute('data-trick', 'flap');
+    expect(screen.getByRole('status')).toHaveTextContent(/tail/i);
     act(() => {
       vi.advanceTimersByTime(TRICK_MS);
     });
@@ -51,7 +47,13 @@ describe('WhaleButton', () => {
       vi.advanceTimersByTime(TRICK_MS);
     });
     fireEvent.click(whale());
-    expect(whale()).toHaveAttribute('data-trick', 'flip');
+    expect(whale()).toHaveAttribute('data-trick', 'flap');
+  });
+
+  it('never flips or leaps: the tricks are a diamond burst and a tail flap', () => {
+    render(<WhaleButton />);
+    expect(whale().querySelector('.whale-tail')).not.toBeNull();
+    expect(whale().querySelectorAll('polygon.whale-burst-drop').length).toBeGreaterThan(4);
   });
 
   it('keeps the whale picture inside the button', () => {

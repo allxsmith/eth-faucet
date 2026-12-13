@@ -3,8 +3,8 @@ export const SCENES = [
   {
     id: 'battle',
     title: 'Battle at the gold star.',
-    caption: 'A pod of cosmic whales sees off a fleet of alien warships.',
-    ms: 7000,
+    caption: 'A pod of cosmic whales rolls and dives through the fire of a green alien fleet, and sees it off.',
+    ms: 9000,
   },
   {
     id: 'earth',

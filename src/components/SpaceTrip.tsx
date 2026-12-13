@@ -1,4 +1,4 @@
-import { Button } from '@allxsmith/bestax-bulma';
+import { Button, Icon } from '@allxsmith/bestax-bulma';
 import {
   useEffect,
   useId,
@@ -206,7 +206,8 @@ export function SpaceTrip({ scene: first, onDone }: SpaceTripProps) {
         )}
       </div>
       <div className="space-trip-footer">
-        <p className="space-trip-caption" id={captionId} aria-live="polite">
+        {/* No words on screen: the caption is for screen readers only. */}
+        <p className="space-trip-caption is-sr-only" id={captionId} aria-live="polite">
           <strong>{info.title}</strong> {info.caption}
         </p>
         <div className="buttons is-centered">
@@ -215,8 +216,8 @@ export function SpaceTrip({ scene: first, onDone }: SpaceTripProps) {
               {next.label}
             </Button>
           )}
-          <Button className="space-trip-back" color="light" isOutlined isRounded size="small">
-            Back to the faucet
+          <Button className="space-trip-back" color="light" isOutlined isRounded aria-label="Back to the faucet">
+            <Icon name="xmark" aria-hidden="true" />
           </Button>
         </div>
       </div>

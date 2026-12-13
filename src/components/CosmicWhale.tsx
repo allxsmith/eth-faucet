@@ -80,8 +80,9 @@ export function CosmicWhale({ className }: { className?: string }) {
         ))}
       </g>
 
-      {/* Tail */}
+      {/* Tail (it flaps when the whale is clicked) */}
       <path
+        className="whale-tail"
         d="M470 186 C500 170 518 146 532 116 C546 132 566 140 600 138 C580 158 560 172 536 182 C560 190 580 206 596 228 C566 222 536 210 506 200 Z"
         fill="url(#whale-body)"
         stroke="#5ee7df"
@@ -148,10 +149,10 @@ export function CosmicWhale({ className }: { className?: string }) {
       {/* Blowhole */}
       <ellipse cx="196" cy="122" rx="7" ry="2.5" fill="#0b1026" opacity="0.7" />
 
-      {/* The spout trick's burst: hidden until the whale is clicked. */}
+      {/* The trick's burst of ETH diamonds: hidden until the whale is clicked. */}
       <g className="whale-burst" filter="url(#soft-glow)">
         {BURST.map(([x, y, r], index) => (
-          <circle
+          <polygon
             key={`b${x}-${y}`}
             className="whale-burst-drop"
             style={
@@ -161,10 +162,8 @@ export function CosmicWhale({ className }: { className?: string }) {
                 '--burst-delay': `${index * 0.04}s`,
               } as CSSProperties
             }
-            cx={x}
-            cy={y}
-            r={r}
-            fill="#5ee7df"
+            points={`${x},${y - r * 3} ${x + r * 2},${y} ${x},${y + r * 3} ${x - r * 2},${y}`}
+            fill={index % 2 ? '#9fd8ff' : '#d9f2ff'}
           />
         ))}
       </g>

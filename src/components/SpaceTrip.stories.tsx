@@ -21,7 +21,7 @@ type Story = StoryObj<typeof meta>;
 /** Whales against alien warships at the gold star, on a loop. */
 export const Battle: Story = {};
 
-/** A cosmic whale swims past Earth. Tap the Moon, or Fly to the Moon, to go on. */
+/** A cosmic whale swims past Earth. Tap the shimmering Moon (or Fly to the Moon by keyboard) to go on. */
 export const Earth: Story = { args: { scene: 'earth' } };
 
 /** The fossil of a cosmic whale on the Moon. */
