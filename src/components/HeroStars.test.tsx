@@ -58,6 +58,8 @@ describe('HeroStars', () => {
     ['blue', /earth/i],
     ['teal', /home world/i],
   ])('the %s star opens its scene', async (colour, title) => {
+    // Still, so the scene shows at once rather than after the warp.
+    reducedMotion(true);
     render(<HeroStars />);
     const trip = await openStar(colour);
     expect(trip).toHaveAccessibleName(title);
@@ -78,10 +80,13 @@ describe('HeroStars', () => {
       expect(trip).toHaveAccessibleName(/battle/i);
       expect(trip).toHaveClass('is-in');
       expect(trip.querySelector('canvas.warp-field')).not.toBeNull();
+      // The scene waits for the warp to land.
+      expect(trip.querySelector('svg.space-scene')).toBeNull();
       expect(screen.getByRole('button', { name: /back to the faucet/i })).toHaveFocus();
 
       wait(WARP_MS);
       expect(trip).toHaveClass('is-play');
+      expect(trip.querySelector('svg.space-scene')).not.toBeNull();
       expect(trip.querySelector('canvas.warp-field')).toBeNull();
       wait(battle.ms);
       expect(trip).toHaveClass('is-out');
@@ -152,10 +157,11 @@ describe('HeroStars', () => {
       expect(trip).toHaveClass('is-play');
     });
 
-    it('a tap on the Moon mid-warp does nothing yet', async () => {
+    it('Fly to the Moon waits for the warp to land', async () => {
       render(<HeroStars />);
       const trip = await openStar('blue');
-      fireEvent.click(trip.querySelector('.scene-next circle')!);
+      expect(trip.querySelector('.scene-next')).toBeNull();
+      expect(screen.queryByRole('button', { name: /fly to the moon/i })).not.toBeInTheDocument();
       expect(trip).toHaveAccessibleName(/earth/i);
       expect(trip).toHaveClass('is-in');
     });

@@ -152,18 +152,21 @@ export function SpaceTrip({ scene: first, onDone }: SpaceTripProps) {
     >
       {warping && <WarpField key={state.phase} ms={WARP_MS} />}
       <div className="space-trip-stage">
-        {state.leaving && (
+        {/* The scene starts once the warp lands, so its story plays from the top. */}
+        {(still || state.phase !== 'in') && state.leaving && (
           <div key={state.leaving} className="space-trip-scene is-leaving" style={hopStyle}>
             <SpaceScene trip={state.leaving} />
           </div>
         )}
-        <div
-          key={state.scene}
-          className={['space-trip-scene', state.leaving && 'is-arriving'].filter(Boolean).join(' ')}
-          style={hopStyle}
-        >
-          <SpaceScene trip={state.scene} />
-        </div>
+        {(still || state.phase !== 'in') && (
+          <div
+            key={state.scene}
+            className={['space-trip-scene', state.leaving && 'is-arriving'].filter(Boolean).join(' ')}
+            style={hopStyle}
+          >
+            <SpaceScene trip={state.scene} />
+          </div>
+        )}
       </div>
       <div className="space-trip-footer">
         <p className="space-trip-caption" id={captionId} aria-live="polite">
