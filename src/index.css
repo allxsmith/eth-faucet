@@ -290,7 +290,7 @@ html[data-theme='dark'] body {
 /* The claim card. GitHub and X send people back to #claim, and the card
    scrolls itself there once it's drawn (src/lib/keepInView.ts); a little room
    above keeps it off the screen's top edge. */
-.claim-anchor {
+#claim {
   scroll-margin-top: 0.75rem;
 }
 /* The sign-in message takes focus when someone comes back from GitHub or X,
