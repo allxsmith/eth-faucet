@@ -47,10 +47,49 @@ describe('SpaceScene extras', () => {
     expect(container.querySelector('text')).toBeNull();
   });
 
-  it('shows the home world with its space port and whales', () => {
+  it('shows the home world with its starbase and whales', () => {
     const { container } = render(<SpaceScene trip="home" />);
     expect(container.querySelectorAll('.home-whale').length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelector('.starbase')).not.toBeNull();
     expect(container.querySelector('.home-beam')).not.toBeNull();
+    // Pictures only: no words anywhere in the scene.
+    expect(container.querySelector('text')).toBeNull();
+  });
+
+  it('marks the starbase with Ether diamonds', () => {
+    const { container } = render(<SpaceScene trip="home" />);
+    expect(container.querySelector('defs #eth-logo')).not.toBeNull();
+    expect(container.querySelectorAll('.starbase use[href="#eth-logo"]').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("roots every coral tree on the planet's curve, upright to it", () => {
+    const { container } = render(<SpaceScene trip="home" />);
+    const trees = [...container.querySelectorAll('.home-tree')];
+    expect(trees.length).toBeGreaterThanOrEqual(4);
+    for (const tree of trees) {
+      const [, x, y, deg] = (tree.getAttribute('transform') ?? '').match(/translate\((\S+) (\S+)\) rotate\((\S+)\)/)!.map(Number);
+      // On the rim of the planet (centre 400,820, radius 520)...
+      expect(Math.hypot(x - 400, y - 820)).toBeCloseTo(523, 0);
+      // ...and leaning out along the radius, not straight up the screen.
+      const radial = (Math.atan2(x - 400, 820 - y) * 180) / Math.PI;
+      expect(deg).toBeCloseTo(radial, 0);
+    }
+  });
+
+  it('hides a whale city under the waves', () => {
+    const { container } = render(<SpaceScene trip="home" />);
+    const city = container.querySelector('.home-city');
+    expect(city).not.toBeNull();
+    // Clipped to the sea, so nothing of it shows above the water.
+    expect(city).toHaveAttribute('clip-path', 'url(#home-sea-clip)');
+    expect(container.querySelector('#home-sea-clip circle')).not.toBeNull();
+  });
+
+  it('puts a glint on the Moon, the way on, and the same flare on the wreck', () => {
+    const earth = render(<SpaceScene trip="earth" />).container;
+    expect(earth.querySelector('.scene-next .moon-glint')).not.toBeNull();
+    const moon = render(<SpaceScene trip="moon" />).container;
+    expect(moon.querySelector('.moon-wreck .wreck-flare')).not.toBeNull();
   });
 
   it('draws Earth as Pangea, one supercontinent', () => {

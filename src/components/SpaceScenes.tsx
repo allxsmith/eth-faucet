@@ -92,6 +92,18 @@ function SharedDefs() {
   );
 }
 
+/** A four-point sparkle: sunlight off bare metal, flaring now and then. */
+function Glint({ x, y, size = 1, className }: { x: number; y: number; size?: number; className: string }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${size})`}>
+      <g className={`scene-glint ${className}`}>
+        <path d="M0 -9 L1.3 -1.3 L9 0 L1.3 1.3 L0 9 L-1.3 1.3 L-9 0 L-1.3 -1.3 Z" fill="#fffbe8" filter="url(#scene-glow)" />
+        <circle r="1.6" fill="#ffffff" />
+      </g>
+    </g>
+  );
+}
+
 /* ---------- Battle at the gold star ---------- */
 
 /** A repeatable crowd of points inside a box, for the far fleets and flashes. */
@@ -338,6 +350,9 @@ function EarthScene() {
         <circle cx="670" cy="114" r="4.5" fill="#a3a6b1" />
         <circle cx="664" cy="92" r="3" fill="#a3a6b1" />
         <path d="M660 73 A32 32 0 0 0 660 137 A20 32 0 0 1 660 73 Z" fill="#020617" opacity="0.35" />
+        {/* Sunlight catching the wreck's bare metal, far off on the lunar
+            surface: the hint that there's something to find there */}
+        <Glint x={680} y={106} size={1.3} className="moon-glint" />
       </g>
 
       <circle cx="400" cy="270" r="182" fill="#7fc4ff" opacity="0.25" filter="url(#scene-glow)" />
@@ -497,6 +512,8 @@ function MoonScene() {
             </text>
           </g>
         </g>
+        {/* The same flare that shows from Earth */}
+        <Glint x={748} y={337} size={1} className="wreck-flare" />
         {/* The snapped-off wing, and regolith drifted over the buried nose */}
         <path d="M764 366 L780 360 L787 366 L774 368 Z" fill="#2c2c30" stroke="#5b5d63" strokeWidth="0.8" />
         <path d="M668 372 C676 355 696 347 712 353 C726 358 738 365 758 372 Z" fill="url(#moon-ground)" />
@@ -566,8 +583,6 @@ function MoonScene() {
 
 /* ---------- Cetus Prime, the whales' home world ---------- */
 
-const PORT_LIGHTS = [-100, -70, -40, -10, 20, 50, 80, 110];
-
 const HOME_WHALES = [
   { y: 395, s: 5.5, dir: 'right', ms: 8, delay: 0, still: 240 },
   { y: 105, s: 3, dir: 'left', ms: 7, delay: 0.6, still: 560 },
@@ -575,6 +590,279 @@ const HOME_WHALES = [
   { y: 300, s: 1.6, dir: 'left', ms: 9, delay: 0.2, still: 660 },
   { y: 60, s: 1.3, dir: 'right', ms: 11, delay: 2, still: 300 },
 ] as const;
+
+/** The ocean planet: a great circle whose top edge is the horizon. */
+const PLANET = { cx: 400, cy: 820, r: 520 } as const;
+
+/**
+ * Where a thing stands on the planet's rim at a given x: the point on the
+ * curve and the angle (degrees) that keeps it upright to the surface.
+ */
+function onPlanet(x: number, lift = 0) {
+  const angle = Math.asin((x - PLANET.cx) / PLANET.r);
+  const r = PLANET.r + lift;
+  return {
+    x: +(PLANET.cx + r * Math.sin(angle)).toFixed(1),
+    y: +(PLANET.cy - r * Math.cos(angle)).toFixed(1),
+    deg: +((angle * 180) / Math.PI).toFixed(1),
+  };
+}
+
+/** Coral trees along the rim: x, size, and whether they glow pink or teal. */
+const CORAL_TREES = [
+  [62, 0.9, 1],
+  [118, 1.15, 0],
+  [168, 0.75, 1],
+  [612, 0.85, 0],
+  [652, 1.2, 1],
+  [714, 0.8, 0],
+] as const;
+
+// The starbase's window rows, its two docking rings' running lights, and
+// the whale city's lit windows, each as a fixed list.
+const HULL_WINDOWS = Array.from({ length: 30 }, (_, i) => [((i % 3) - 1) * 8, -34 + Math.floor(i / 3) * 9] as const);
+const RING_LIGHTS = Array.from({ length: 9 }, (_, i) => (i - 4) * 0.33);
+const CITY_WINDOWS = [
+  [292, 400],
+  [300, 418],
+  [296, 436],
+  [304, 454],
+  [500, 410],
+  [506, 428],
+  [498, 446],
+  [380, 430],
+  [400, 412],
+  [420, 430],
+  [400, 450],
+  [236, 474],
+  [250, 470],
+  [552, 470],
+  [568, 466],
+] as const;
+const BUBBLES = [
+  [330, 440, 2.4],
+  [372, 400, 1.6],
+  [432, 396, 2],
+  [470, 440, 1.4],
+  [520, 420, 1.8],
+  [270, 458, 1.5],
+] as const;
+
+/** The Ether diamond, as the Ethereum Foundation draws it: four facets, lit from the left. */
+function EthLogo() {
+  return (
+    <g id="eth-logo">
+      <path d="M0 -16 L-10 0.5 L0 6.5 Z" fill="#c8cff5" />
+      <path d="M0 -16 L10 0.5 L0 6.5 Z" fill="#8a92b2" />
+      <path d="M0 8.5 L-10 2.5 L0 16 Z" fill="#c8cff5" />
+      <path d="M0 8.5 L10 2.5 L0 16 Z" fill="#8a92b2" />
+    </g>
+  );
+}
+
+/** A tilted ring round the spine, in two halves: the back half goes behind the hull, the front half in front. */
+function Ring({ y, rx, ry, half, width, color }: { y: number; rx: number; ry: number; half: 'back' | 'front'; width: number; color: string }) {
+  const sweep = half === 'back' ? 1 : 0;
+  return (
+    <path
+      d={`M${-rx} ${y} A${rx} ${ry} 0 0 ${sweep} ${rx} ${y}`}
+      fill="none"
+      stroke={color}
+      strokeWidth={width}
+      strokeLinecap="round"
+    />
+  );
+}
+
+/**
+ * An orbital starbase: a tall spindle of a hull with a command tower, a
+ * habitat ring up top, a wide docking ring with four pylons and pods, a
+ * lower ring and a landing beam from its keel. Ether diamonds glow on the
+ * hull and on the two outer pods.
+ */
+function Starbase() {
+  return (
+    <g className="starbase" transform="translate(400 158)">
+      {/* Back halves of the rings, behind the hull */}
+      <Ring y={-62} rx={72} ry={14} half="back" width={6} color="#2a3f86" />
+      <Ring y={10} rx={112} ry={22} half="back" width={7} color="#24387a" />
+      <Ring y={64} rx={50} ry={9} half="back" width={5} color="#24387a" />
+      {/* Docking pylons out to the pods */}
+      <path d="M-24 10 L-150 10 M24 10 L150 10 M-18 18 L-82 40 M18 18 L82 40" stroke="#5f79c4" strokeWidth="3.5" strokeLinecap="round" />
+      {/* Spokes from the spine to the habitat ring */}
+      <path d="M-14 -62 L-70 -64 M14 -62 L70 -64 M0 -58 L0 -48" stroke="#5f79c4" strokeWidth="2" />
+
+      {/* The hull: a tapering spindle, command tower on top */}
+      <path d="M0 -150 L0 -112" stroke="#8fb4ff" strokeWidth="2" />
+      <path d="M-12 -112 L12 -112 L18 -76 L-18 -76 Z" fill="#2f4a9a" stroke="#8fb4ff" strokeWidth="1" strokeLinejoin="round" />
+      <path d="M-22 -112 L22 -112 L16 -104 L-16 -104 Z" fill="#3d5cb8" stroke="#8fb4ff" strokeWidth="1" />
+      <path
+        d="M-18 -76 L18 -76 L26 -46 L26 44 L14 84 L5 102 L-5 102 L-14 84 L-26 44 L-26 -46 Z"
+        fill="url(#home-hull)"
+        stroke="#8fb4ff"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <path d="M-26 -46 L26 -46 M-26 44 L26 44 M-14 84 L14 84" stroke="#8fb4ff" strokeOpacity="0.5" />
+      <g fill="#ffe6a8">
+        {HULL_WINDOWS.map(([x, y], i) => (
+          <rect
+            key={`${x}-${y}`}
+            className={i % 7 === 3 ? 'home-light' : undefined}
+            x={x - 2}
+            y={y}
+            width="4"
+            height="2.4"
+            rx="0.6"
+            opacity={i % 5 === 2 ? 0.35 : 0.9}
+            style={i % 7 === 3 ? delay(i * 0.13) : undefined}
+          />
+        ))}
+      </g>
+      {/* The big Ether diamond on the hull, on a lit panel */}
+      <rect x="-15" y="-74" width="30" height="26" rx="3" fill="#0f1a44" stroke="#8fb4ff" strokeOpacity="0.6" />
+      <g className="home-eth" transform="translate(0 -61) scale(0.72)">
+        <use href="#eth-logo" filter="url(#scene-glow)" />
+      </g>
+
+      {/* Front halves of the rings, with running lights */}
+      <Ring y={-62} rx={72} ry={14} half="front" width={6} color="#3d5cb8" />
+      <Ring y={10} rx={112} ry={22} half="front" width={7} color="#3a56ad" />
+      <Ring y={64} rx={50} ry={9} half="front" width={5} color="#3a56ad" />
+      {RING_LIGHTS.map((t, i) => (
+        <circle
+          key={t}
+          className="home-chase"
+          cx={(112 * Math.sin(t)).toFixed(1)}
+          cy={(10 + 22 * Math.cos(t)).toFixed(1)}
+          r="2.2"
+          fill="#ffd27a"
+          style={delay(i * 0.15)}
+        />
+      ))}
+      <g fill="#9ff7ee">
+        {[-48, -24, 0, 24, 48].map(x => (
+          <circle key={x} cx={x} cy={-62 + 14 * Math.sqrt(1 - (x / 72) ** 2)} r="1.6" />
+        ))}
+      </g>
+
+      {/* Docking pods, Ether diamonds on the two outer ones */}
+      {[-1, 1].map(side => (
+        <g key={side} transform={`translate(${side * 156} 10)`}>
+          <rect x="-12" y="-10" width="24" height="20" rx="5" fill="#1c2f6b" stroke="#8fb4ff" strokeWidth="1.2" />
+          <g transform="scale(0.5)">
+            <use href="#eth-logo" />
+          </g>
+          <circle cx={side * 14} cy="0" r="3.2" fill="#5ee7df" className="home-blink" style={delay(side > 0 ? 0.5 : 0)} />
+        </g>
+      ))}
+      {[-1, 1].map(side => (
+        <rect key={side} x={side * 84 - 7} y="36" width="14" height="10" rx="3" fill="#1c2f6b" stroke="#8fb4ff" />
+      ))}
+      <circle cy="-152" r="4" fill="#ffd27a" className="home-blink" style={delay(0.2)} />
+    </g>
+  );
+}
+
+/** A coral tree, rooted on the planet's rim and standing straight up from it. */
+function CoralTree({ x, size, pink }: { x: number; size: number; pink: boolean }) {
+  const spot = onPlanet(x, 3);
+  const glow = pink ? '#ff7ab6' : '#5ee7df';
+  return (
+    <g className="home-tree" transform={`translate(${spot.x} ${spot.y}) rotate(${spot.deg}) scale(${size})`}>
+      <g className="home-tree-sway" style={delay(x / 200)}>
+        <path d="M-3 4 C-2 -8 -2 -18 0 -30 C2 -18 2 -8 3 4 Z" fill="#1d4f5c" />
+        <path
+          d="M0 -10 C-6 -16 -12 -20 -15 -30 M0 -17 C6 -22 11 -27 12 -36 M0 -27 C-3 -33 -2 -39 0 -44 M-8 -19 C-11 -20 -15 -20 -18 -18"
+          fill="none"
+          stroke="#2a6f7d"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+        <g fill={glow}>
+          <circle cx="-15" cy="-31" r="3" />
+          <circle cx="12" cy="-37" r="2.7" />
+          <circle cx="0" cy="-45" r="3.3" />
+          <circle cx="-18.5" cy="-18" r="2" />
+        </g>
+      </g>
+    </g>
+  );
+}
+
+/**
+ * The whales' city under the waves: a great lattice dome crowned with a
+ * whale's tail, spiral shell towers, smaller domes joined by glowing tubes,
+ * light falling through the water and bubbles rising.
+ */
+function WhaleCity() {
+  return (
+    <g className="home-city" clipPath="url(#home-sea-clip)">
+      {/* Light falling through the water */}
+      <g className="home-rays" fill="#d9fffb">
+        <path d="M330 300 L352 300 L318 500 L268 500 Z" />
+        <path d="M410 300 L428 300 L452 500 L404 500 Z" />
+        <path d="M486 304 L500 306 L560 500 L522 500 Z" />
+      </g>
+      {/* The seabed */}
+      <path d="M120 500 C200 470 300 474 400 468 C500 462 600 470 690 500 Z" fill="#06283a" />
+      {/* Tubes between the domes */}
+      <g fill="none" stroke="#9ff7ee" strokeOpacity="0.55" strokeWidth="4">
+        <path d="M262 470 Q300 446 342 452" />
+        <path d="M458 452 Q506 444 534 466" />
+      </g>
+      {/* Spiral shell towers */}
+      {[
+        [298, 470, 92],
+        [502, 470, 80],
+      ].map(([x, base, tall]) => (
+        <g key={x}>
+          <path d={`M${x - 14} ${base} C${x - 12} ${base - tall * 0.6} ${x - 4} ${base - tall * 0.9} ${x} ${base - tall} C${x + 4} ${base - tall * 0.9} ${x + 12} ${base - tall * 0.6} ${x + 14} ${base} Z`} fill="#185c74" stroke="#9ff7ee" strokeOpacity="0.7" />
+          <path
+            d={`M${x - 12} ${base - tall * 0.25} L${x + 12} ${base - tall * 0.38} M${x - 10} ${base - tall * 0.5} L${x + 10} ${base - tall * 0.62} M${x - 7} ${base - tall * 0.72} L${x + 7} ${base - tall * 0.83}`}
+            stroke="#9ff7ee"
+            strokeOpacity="0.5"
+          />
+          <circle cx={x} cy={base - tall - 3} r="2.6" fill="#ffd27a" className="home-blink" />
+        </g>
+      ))}
+      {/* Side domes */}
+      {[
+        [244, 478, 30, 22],
+        [560, 474, 34, 24],
+      ].map(([x, y, rx, ry]) => (
+        <path key={x} d={`M${x - rx} ${y} A${rx} ${ry} 0 0 1 ${x + rx} ${y} Z`} fill="url(#home-city-dome)" stroke="#9ff7ee" strokeOpacity="0.7" />
+      ))}
+      {/* The great dome, its lattice, and a whale's tail on top */}
+      <path d="M336 472 A64 64 0 0 1 464 472 Z" fill="url(#home-city-dome)" stroke="#d9fffb" strokeOpacity="0.8" strokeWidth="1.5" />
+      <g fill="none" stroke="#d9fffb" strokeOpacity="0.35">
+        <path d="M400 408 L400 472 M400 408 C370 420 356 446 358 472 M400 408 C430 420 444 446 442 472" />
+        <path d="M346 446 C380 438 420 438 454 446 M341 460 C380 454 420 454 459 460" />
+      </g>
+      <path
+        className="home-fluke"
+        d="M400 408 L400 394 C394 386 384 384 376 388 C386 390 394 394 400 398 C406 394 414 390 424 388 C416 384 406 386 400 394"
+        fill="#5ee7df"
+        stroke="#5ee7df"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+        filter="url(#scene-glow)"
+      />
+      <g fill="#ffe6a8">
+        {CITY_WINDOWS.map(([x, y], i) => (
+          <circle key={`${x}-${y}`} className="home-light" cx={x} cy={y} r="1.6" style={delay(i * 0.27)} />
+        ))}
+      </g>
+      {/* The water over it all, deepening downward */}
+      <rect x={PLANET.cx - PLANET.r} y="296" width={PLANET.r * 2} height="210" fill="url(#home-depth)" />
+      <g className="home-bubbles" fill="none" stroke="#d9fffb" strokeOpacity="0.7">
+        {BUBBLES.map(([x, y, r], i) => (
+          <circle key={`${x}-${y}`} cx={x} cy={y} r={r} style={delay(i * 0.55)} />
+        ))}
+      </g>
+    </g>
+  );
+}
 
 function HomeWorldScene() {
   return (
@@ -593,10 +881,24 @@ function HomeWorldScene() {
           <stop offset="0" stopColor="#5ee7df" stopOpacity="0.45" />
           <stop offset="1" stopColor="#5ee7df" stopOpacity="0" />
         </linearGradient>
-        <radialGradient id="home-dome" cx="0.5" cy="0.8" r="0.8">
-          <stop offset="0" stopColor="#d9fffb" />
-          <stop offset="1" stopColor="#3fb8c9" />
+        <linearGradient id="home-hull" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#3a58b0" />
+          <stop offset="0.5" stopColor="#22377c" />
+          <stop offset="1" stopColor="#141f4d" />
+        </linearGradient>
+        <radialGradient id="home-city-dome" cx="0.5" cy="0.9" r="0.9">
+          <stop offset="0" stopColor="#d9fffb" stopOpacity="0.7" />
+          <stop offset="1" stopColor="#3fb8c9" stopOpacity="0.35" />
         </radialGradient>
+        <linearGradient id="home-depth" gradientUnits="userSpaceOnUse" x1="0" y1="296" x2="0" y2="506">
+          <stop offset="0" stopColor="#2fd1c0" stopOpacity="0.4" />
+          <stop offset="0.35" stopColor="#127a8a" stopOpacity="0.2" />
+          <stop offset="1" stopColor="#08304a" stopOpacity="0.35" />
+        </linearGradient>
+        <clipPath id="home-sea-clip">
+          <circle cx={PLANET.cx} cy={PLANET.cy} r={PLANET.r - 6} />
+        </clipPath>
+        <EthLogo />
       </defs>
       {/* The sky runs on past the picture's edges, so tall or wide screens see no seam. */}
       <rect x={-W} y={-H * 2} width={W * 3} height={H * 5} fill="url(#home-sky)" />
@@ -609,68 +911,20 @@ function HomeWorldScene() {
       <ellipse cx="400" cy="330" rx="560" ry="70" fill="none" stroke="#8fd1ff" strokeOpacity="0.25" strokeWidth="14" />
       <ellipse cx="400" cy="330" rx="520" ry="60" fill="none" stroke="#ffd27a" strokeOpacity="0.15" strokeWidth="6" />
 
-      {/* The ocean planet, with glowing coral spires on its horizon */}
-      <circle cx="400" cy="820" r="520" fill="url(#home-ocean)" />
-      <circle cx="400" cy="820" r="524" fill="none" stroke="#9ff7ee" strokeOpacity="0.6" strokeWidth="3" />
-      <g className="home-coral" fill="#ff7ab6">
-        {[
-          [120, 352, 1],
-          [180, 334, 0.7],
-          [520, 320, 0.9],
-          [600, 330, 1.2],
-          [690, 352, 0.8],
-        ].map(([x, y, k], i) => (
-          <path
-            key={`${x}-${y}`}
-            d={`M${x - 10 * k} ${y + 12} L${x - 4 * k} ${y - 18 * k} L${x} ${y - 6 * k} L${x + 4 * k} ${y - 26 * k} L${x + 8 * k} ${y - 4 * k} L${x + 12 * k} ${y + 12} Z`}
-            fill={i % 2 ? '#5ee7df' : '#ff7ab6'}
-            opacity="0.85"
-            style={delay(i * 0.4)}
-          />
-        ))}
-      </g>
-      <g fill="#ffd27a">
-        {[
-          [250, 340],
-          [300, 333],
-          [420, 328],
-          [470, 330],
-          [560, 340],
-          [360, 345],
-        ].map(([x, y], i) => (
-          <circle key={`${x}-${y}`} className="home-light" cx={x} cy={y} r="1.8" style={delay(i * 0.3)} />
-        ))}
-      </g>
+      {/* The ocean planet, coral trees standing on its curve, and the whale city under the waves */}
+      <circle cx={PLANET.cx} cy={PLANET.cy} r={PLANET.r} fill="url(#home-ocean)" />
+      <WhaleCity />
+      {CORAL_TREES.map(([x, size, pink]) => (
+        <CoralTree key={x} x={x} size={size} pink={pink === 1} />
+      ))}
+      <circle cx={PLANET.cx} cy={PLANET.cy} r={PLANET.r + 4} fill="none" stroke="#9ff7ee" strokeOpacity="0.6" strokeWidth="3" />
 
-      {/* The space port: a shell-shaped ring with a glowing dome, a beacon
-          mast, docking arms and a landing beam down to the sea */}
-      <path className="home-beam" d="M378 196 L422 196 L470 330 L330 330 Z" fill="url(#home-beam)" />
-      <g transform="translate(400 175)">
-        <path d="M-150 6 L-120 0 M150 6 L120 0" stroke="#8fb4ff" strokeWidth="4" strokeLinecap="round" />
-        <circle cx="-154" cy="7" r="5" fill="#5ee7df" className="home-blink" />
-        <circle cx="154" cy="7" r="5" fill="#5ee7df" className="home-blink" style={delay(0.5)} />
-        <ellipse cx="0" cy="10" rx="124" ry="26" fill="#1c2f6b" stroke="#5ee7df" strokeWidth="2" />
-        <ellipse cx="0" cy="6" rx="96" ry="16" fill="#25408a" />
-        <path d="M-60 4 A60 44 0 0 1 60 4 Z" fill="url(#home-dome)" opacity="0.9" />
-        <path d="M-60 4 A60 44 0 0 1 60 4" fill="none" stroke="#d9fffb" strokeWidth="1.5" />
-        <path d="M-30 -18 C-20 -30 20 -30 30 -18" fill="none" stroke="#ffffff" strokeOpacity="0.5" strokeWidth="2" />
-        <path d="M0 -40 L0 -80" stroke="#8fb4ff" strokeWidth="3" />
-        <circle cx="0" cy="-84" r="5" fill="#ffd27a" className="home-blink" style={delay(0.2)} />
-        {PORT_LIGHTS.map((x, i) => (
-          <circle
-            key={x}
-            className="home-chase"
-            cx={x}
-            cy={20 + Math.abs(x) * 0.04}
-            r="2.6"
-            fill="#ffd27a"
-            style={delay(i * 0.15)}
-          />
-        ))}
-      </g>
+      {/* The landing beam from the starbase's keel down to the sea */}
+      <path className="home-beam" d="M392 262 L408 262 L452 312 L348 312 Z" fill="url(#home-beam)" />
+      <Starbase />
 
       {/* A whale coming in to dock */}
-      <g transform="translate(220 205)">
+      <g transform="translate(150 215)">
         <g className="home-docking">
           <g transform="scale(2.4)">
             <SceneWhale flip />
