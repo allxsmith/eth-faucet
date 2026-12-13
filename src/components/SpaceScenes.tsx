@@ -462,8 +462,8 @@ function MoonScene() {
       {/* Far off on the horizon, a raider from the same ancient battle: burnt
           out, nose down in the dust, one wing snapped off, XRP scratched on its hull */}
       <g className="moon-wreck">
-        <ellipse cx="722" cy="369" rx="36" ry="4" fill="#5d6068" opacity="0.6" />
-        <g transform="translate(712 346) rotate(-26) scale(0.8)">
+        <ellipse cx="734" cy="371" rx="34" ry="4" fill="#5d6068" opacity="0.6" />
+        <g transform="translate(724 348) rotate(-26) scale(0.8)">
           <path
             d="M30 -8 L6 -22 L-30 -46 L-17 -27 L-25 -24 L-6 -12 Z M30 8 L6 22 L-6 30 L-2 24 L-10 21 L-6 12 Z"
             fill="#2c2c30"
@@ -498,9 +498,9 @@ function MoonScene() {
           </g>
         </g>
         {/* The snapped-off wing, and regolith drifted over the buried nose */}
-        <path d="M752 364 L770 358 L777 364 L763 366 Z" fill="#2c2c30" stroke="#5b5d63" strokeWidth="0.8" />
-        <path d="M648 370 C660 352 684 345 700 351 C714 356 726 363 746 370 Z" fill="url(#moon-ground)" />
-        <path d="M648 370 C660 352 684 345 700 351 C714 356 726 363 746 370" fill="none" stroke="#c9ccd4" strokeOpacity="0.45" />
+        <path d="M764 366 L780 360 L787 366 L774 368 Z" fill="#2c2c30" stroke="#5b5d63" strokeWidth="0.8" />
+        <path d="M668 372 C676 355 696 347 712 353 C726 358 738 365 758 372 Z" fill="url(#moon-ground)" />
+        <path d="M668 372 C676 355 696 347 712 353 C726 358 738 365 758 372" fill="none" stroke="#c9ccd4" strokeOpacity="0.45" />
       </g>
 
       {/* The fossil: skull, spine, ribs, flipper and tail bones, half in the dust */}
