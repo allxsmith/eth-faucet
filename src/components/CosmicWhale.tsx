@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+
 /** Original art: a whale made of night sky, spouting Sepolia ETH drops. */
 
 // Fixed positions so the picture is the same on every render.
@@ -13,6 +15,11 @@ const CONSTELLATION: [number, number][] = [
 const DIAMONDS: [number, number, number][] = [
   [196, 92, 1], [190, 64, 0.9], [198, 38, 0.8], [166, 52, 0.85], [140, 56, 0.75],
   [118, 74, 0.7], [226, 50, 0.85], [252, 56, 0.75], [274, 74, 0.7],
+];
+// Extra drops that only fly when the whale does its spout trick.
+const BURST: [number, number, number][] = [
+  [196, 110, 3.2], [184, 112, 2.4], [208, 112, 2.4], [190, 116, 2], [202, 116, 2],
+  [176, 114, 1.8], [216, 114, 1.8], [196, 114, 2.6],
 ];
 const DROPS: [number, number, number][] = [
   [180, 78, 3], [208, 74, 2.6], [152, 66, 2.2], [240, 64, 2.2], [128, 92, 2],
@@ -120,8 +127,16 @@ export function CosmicWhale({ className }: { className?: string }) {
         strokeOpacity="0.4"
         strokeWidth="1"
       />
-      {BODY_STARS.map(([x, y, r]) => (
-        <circle key={`s${x}-${y}`} cx={x} cy={y} r={r} fill="#f4f7ff" />
+      {BODY_STARS.map(([x, y, r], index) => (
+        <circle
+          key={`s${x}-${y}`}
+          className="whale-star"
+          style={{ animationDelay: `${(index % 6) * 0.25}s` }}
+          cx={x}
+          cy={y}
+          r={r}
+          fill="#f4f7ff"
+        />
       ))}
       <circle cx="330" cy="186" r="3.2" fill="#ffd27a" />
       <circle cx="205" cy="140" r="2.8" fill="#ffd27a" />
@@ -132,6 +147,27 @@ export function CosmicWhale({ className }: { className?: string }) {
       <path d="M68 222 C84 232 104 236 126 234" fill="none" stroke="#0b1026" strokeOpacity="0.6" strokeWidth="2" strokeLinecap="round" />
       {/* Blowhole */}
       <ellipse cx="196" cy="122" rx="7" ry="2.5" fill="#0b1026" opacity="0.7" />
+
+      {/* The spout trick's burst: hidden until the whale is clicked. */}
+      <g className="whale-burst" filter="url(#soft-glow)">
+        {BURST.map(([x, y, r], index) => (
+          <circle
+            key={`b${x}-${y}`}
+            className="whale-burst-drop"
+            style={
+              {
+                '--burst-x': `${(x - 196) * 4}px`,
+                '--burst-y': `${-150 - (index % 3) * 30}px`,
+                animationDelay: `${index * 0.04}s`,
+              } as CSSProperties
+            }
+            cx={x}
+            cy={y}
+            r={r}
+            fill="#5ee7df"
+          />
+        ))}
+      </g>
     </svg>
   );
 }

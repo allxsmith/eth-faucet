@@ -1,0 +1,473 @@
+/**
+ * The Easter egg scenes behind the hero's hidden stars: original art, drawn
+ * in SVG and animated in CSS (spaceScenes.css). This file is its own chunk,
+ * loaded only when someone finds a star. With reduced motion the
+ * `.space-trip.is-still` rules hold every scene on one still frame, the one
+ * each element's base style draws.
+ */
+import type { CSSProperties, JSX } from 'react';
+import './spaceScenes.css';
+import type { TripId } from '../lib/spaceTrips';
+
+const W = 800;
+const H = 500;
+
+/** A fixed, repeatable scatter of stars (no Math.random, so renders match). */
+function starField(count: number, seed: number): [number, number, number, number][] {
+  let value = seed;
+  const next = () => {
+    value = (value * 9301 + 49297) % 233280;
+    return value / 233280;
+  };
+  return Array.from({ length: count }, () => [
+    Math.round(next() * W),
+    Math.round(next() * H),
+    0.6 + next() * 1.4,
+    next(),
+  ]);
+}
+
+function Stars({ count, seed, maxY = H }: { count: number; seed: number; maxY?: number }) {
+  return (
+    <g className="scene-stars">
+      {starField(count, seed)
+        .filter(([, y]) => y < maxY)
+        .map(([x, y, r, delay]) => (
+          <circle
+            key={`${x}-${y}`}
+            cx={x}
+            cy={y}
+            r={r}
+            fill={delay > 0.85 ? '#ffd27a' : '#f4f7ff'}
+            style={{ animationDelay: `${delay * 2}s` }}
+          />
+        ))}
+    </g>
+  );
+}
+
+/** The cosmic whale, small, in side view facing left (flip to face right). */
+function SceneWhale({ flip = false }: { flip?: boolean }) {
+  return (
+    <g transform={flip ? 'scale(-1 1)' : undefined}>
+      <g transform="translate(-17 -18)">
+        <path
+          d="M5 19 C5 14 10 12 16 12 C21 12 24 14 26 16 L29 12 C29 16 28 18 27 19 C28 20 29 22 29 25 L25 21 C22 24 18 25 14 25 C8 25 5 23 5 19 Z"
+          fill="url(#scene-whale-body)"
+          stroke="#5ee7df"
+          strokeWidth="0.8"
+          strokeLinejoin="round"
+        />
+        <path d="M6 21 C10 24 16 24.5 22 22.5" fill="none" stroke="#8fb4ff" strokeOpacity="0.5" strokeWidth="0.5" />
+        <circle cx="10" cy="18" r="1.1" fill="#f4f7ff" />
+        <circle cx="10.3" cy="18.1" r="0.5" fill="#0b1026" />
+        <circle cx="17" cy="16" r="0.6" fill="#ffd27a" />
+        <circle cx="20" cy="18" r="0.45" fill="#f4f7ff" />
+        <circle cx="15" cy="20" r="0.4" fill="#f4f7ff" />
+        <circle cx="23" cy="17.5" r="0.4" fill="#f4f7ff" />
+      </g>
+    </g>
+  );
+}
+
+function SharedDefs() {
+  return (
+    <defs>
+      <linearGradient id="scene-whale-body" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#3f72c9" />
+        <stop offset="1" stopColor="#15296a" />
+      </linearGradient>
+      <filter id="scene-glow" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="3" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+      <radialGradient id="scene-nebula" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stopColor="#7a3fc9" stopOpacity="0.35" />
+        <stop offset="1" stopColor="#7a3fc9" stopOpacity="0" />
+      </radialGradient>
+    </defs>
+  );
+}
+
+/* ---------- Battle at the gold star ---------- */
+
+/** An original alien warship: a clawed violet hull with a hot amber core, nose to the left. */
+function Warship() {
+  return (
+    <g>
+      <ellipse className="ship-engine" cx="50" cy="0" rx="12" ry="5" fill="#ff7ab6" opacity="0.8" />
+      <path d="M8 -14 L20 -30 L28 -15 Z M8 14 L20 30 L28 15 Z" fill="#4a1f58" stroke="#ff7ab6" strokeWidth="1" strokeLinejoin="round" />
+      <path
+        d="M-10 -10 C-24 -28 -46 -30 -60 -24 C-44 -20 -30 -15 -24 -6 Z M-10 10 C-24 28 -46 30 -60 24 C-44 20 -30 15 -24 6 Z"
+        fill="#5a2466"
+        stroke="#ff7ab6"
+        strokeWidth="1"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M-40 0 L-10 -11 L30 -16 L46 -6 L46 6 L30 16 L-10 11 Z"
+        fill="#2e1238"
+        stroke="#ff7ab6"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <path d="M-30 0 L30 0" stroke="#ff7ab6" strokeOpacity="0.4" strokeWidth="1" />
+      <circle cx="12" cy="0" r="6" fill="#ffb347" filter="url(#scene-glow)" />
+      <circle cx="-8" cy="-4" r="1.3" fill="#ffd27a" />
+      <circle cx="-2" cy="4" r="1.3" fill="#ffd27a" />
+      <circle cx="24" cy="-7" r="1.1" fill="#ffd27a" />
+    </g>
+  );
+}
+
+const BATTLE_WHALES = [
+  { x: 150, y: 150, s: 4 },
+  { x: 110, y: 290, s: 5 },
+  { x: 200, y: 405, s: 3.4 },
+];
+const BATTLE_SHIPS = [
+  { x: 610, y: 140, fate: 'boom' },
+  { x: 670, y: 270, fate: 'flee' },
+  { x: 600, y: 395, fate: 'boom' },
+] as const;
+
+const delay = (seconds: number) => ({ animationDelay: `${seconds}s` }) as CSSProperties;
+
+function BattleScene() {
+  return (
+    <>
+      <ellipse cx="420" cy="250" rx="300" ry="200" fill="url(#scene-nebula)" />
+      <Stars count={90} seed={11} />
+      {/* The gold star itself, glowing behind the fight */}
+      <circle cx="400" cy="70" r="10" fill="#ffd27a" filter="url(#scene-glow)" className="gold-star" />
+
+      {BATTLE_SHIPS.map((ship, index) => (
+        <g key={`ship-${ship.x}`} transform={`translate(${ship.x} ${ship.y})`}>
+          <g
+            className={`ship-fate is-${ship.fate}`}
+            style={ship.fate === 'boom' ? delay(4.35 + index * 0.1) : undefined}
+          >
+            <g className="ship-enter" style={delay(index * 0.2)}>
+              <g transform="scale(1.3)">
+                <Warship />
+              </g>
+            </g>
+          </g>
+          {/* Bolts fired at the pod */}
+          {[0, 1].map(shot => (
+            <rect
+              key={shot}
+              className="enemy-bolt"
+              style={delay(1.3 + index * 0.25 + shot * 0.12)}
+              x="-90"
+              y={-2 + shot * 6}
+              width="18"
+              height="3"
+              rx="1.5"
+              fill="#ff5d73"
+            />
+          ))}
+          {ship.fate === 'boom' && (
+            <g className="ship-boom" style={delay(4.2 + index * 0.1)}>
+              <circle r="34" fill="#ffb347" opacity="0.8" />
+              <circle r="18" fill="#fff3d6" />
+              {[0, 60, 120, 180, 240, 300].map(angle => (
+                <rect
+                  key={angle}
+                  x="22"
+                  y="-2"
+                  width="12"
+                  height="4"
+                  rx="2"
+                  fill="#ff7ab6"
+                  transform={`rotate(${angle})`}
+                />
+              ))}
+            </g>
+          )}
+        </g>
+      ))}
+
+      {BATTLE_WHALES.map((whale, index) => (
+        <g key={`whale-${whale.x}`} transform={`translate(${whale.x} ${whale.y})`}>
+          <g className="whale-cheer" style={delay(5.6 + index * 0.15)}>
+            <g className="whale-bob" style={delay(index * 0.5)}>
+              <g transform={`scale(${whale.s})`}>
+                <SceneWhale flip />
+              </g>
+            </g>
+          </g>
+          <circle
+            className="whale-shield"
+            style={delay(1.9 + index * 0.25)}
+            r={whale.s * 15}
+            fill="none"
+            stroke="#5ee7df"
+            strokeWidth="2"
+          />
+          {/* The pod answers with volleys of starlight drops */}
+          {[0, 1, 2].map(shot => (
+            <circle
+              key={shot}
+              className="whale-volley"
+              style={delay(2.9 + index * 0.2 + shot * 0.12)}
+              cx={whale.s * 15}
+              cy={(shot - 1) * 6}
+              r="4"
+              fill="#5ee7df"
+              filter="url(#scene-glow)"
+            />
+          ))}
+          <g className="whale-spout" style={delay(5.7 + index * 0.15)}>
+            {[-8, 0, 8].map(dx => (
+              <circle key={dx} cx={dx} cy={-whale.s * 6} r="3" fill="#5ee7df" />
+            ))}
+          </g>
+        </g>
+      ))}
+    </>
+  );
+}
+
+/* ---------- Earth ---------- */
+
+// Stylised landmasses on one 340-wide strip, drawn twice so the spin loops.
+const LAND = [
+  'M20 70 C40 40 90 40 110 60 C130 80 120 110 96 120 C80 150 60 160 50 140 C30 120 10 100 20 70 Z',
+  'M70 170 C90 160 110 180 104 210 C100 250 80 290 66 300 C60 270 50 240 56 210 C58 190 60 178 70 170 Z',
+  'M170 60 C200 40 250 44 280 60 C310 80 300 110 270 116 C250 120 236 140 220 150 C200 130 180 120 170 100 C160 86 160 70 170 60 Z',
+  'M200 170 C226 160 250 176 248 210 C246 240 228 270 210 276 C196 250 190 220 192 196 C194 182 196 176 200 170 Z',
+  'M280 220 C300 212 330 220 334 240 C320 256 296 258 284 248 C276 240 276 228 280 220 Z',
+];
+
+function EarthScene() {
+  return (
+    <>
+      <defs>
+        <radialGradient id="earth-ocean" cx="0.62" cy="0.38" r="0.75">
+          <stop offset="0" stopColor="#4aa3ff" />
+          <stop offset="0.6" stopColor="#1d5fb8" />
+          <stop offset="1" stopColor="#0d2f66" />
+        </radialGradient>
+        <linearGradient id="earth-night" x1="1" y1="0" x2="0" y2="0">
+          <stop offset="0.35" stopColor="#020617" stopOpacity="0" />
+          <stop offset="1" stopColor="#020617" stopOpacity="0.75" />
+        </linearGradient>
+        <radialGradient id="sun-glow" cx="1" cy="0.3" r="0.8">
+          <stop offset="0" stopColor="#fff3d6" stopOpacity="0.5" />
+          <stop offset="1" stopColor="#fff3d6" stopOpacity="0" />
+        </radialGradient>
+        <clipPath id="earth-clip">
+          <circle cx="400" cy="270" r="170" />
+        </clipPath>
+      </defs>
+      <rect width={W} height={H} fill="url(#sun-glow)" />
+      <Stars count={80} seed={23} />
+      {/* Moon in the distance */}
+      <circle cx="660" cy="100" r="22" fill="#b9bcc6" />
+      <circle cx="654" cy="94" r="4" fill="#9a9da8" />
+      <circle cx="667" cy="108" r="3" fill="#9a9da8" />
+
+      <circle cx="400" cy="270" r="182" fill="#7fc4ff" opacity="0.25" filter="url(#scene-glow)" />
+      <circle cx="400" cy="270" r="170" fill="url(#earth-ocean)" />
+      <g clipPath="url(#earth-clip)">
+        <g className="earth-spin">
+          {[0, 340, 680].map(offset => (
+            <g key={offset} transform={`translate(${170 + offset} 110)`}>
+              {LAND.map(d => (
+                <path key={d} d={d} fill="#4caf6a" stroke="#8fd19e" strokeOpacity="0.4" strokeWidth="1" />
+              ))}
+            </g>
+          ))}
+        </g>
+        <g className="earth-clouds" fill="#ffffff" opacity="0.55">
+          <ellipse cx="300" cy="170" rx="60" ry="8" />
+          <ellipse cx="470" cy="210" rx="80" ry="9" />
+          <ellipse cx="360" cy="330" rx="70" ry="7" />
+          <ellipse cx="520" cy="360" rx="50" ry="6" />
+          <ellipse cx="640" cy="260" rx="60" ry="8" />
+        </g>
+        <rect x="230" y="100" width="340" height="340" fill="url(#earth-night)" />
+        <g className="earth-cities" fill="#ffd27a">
+          {[
+            [262, 230],
+            [270, 244],
+            [284, 300],
+            [300, 214],
+            [252, 320],
+            [292, 360],
+            [276, 190],
+          ].map(([x, y]) => (
+            <circle key={`${x}-${y}`} cx={x} cy={y} r="1.4" />
+          ))}
+        </g>
+      </g>
+      <circle cx="400" cy="270" r="170" fill="none" stroke="#9fd8ff" strokeOpacity="0.6" strokeWidth="2" />
+
+      {/* A cosmic whale swims past the planet */}
+      <g transform="translate(0 120)">
+        <g className="earth-whale">
+          <g className="whale-bob">
+            <g transform="scale(4)">
+              <SceneWhale flip />
+            </g>
+            {[-6, 0, 6].map(dx => (
+              <circle key={dx} className="trail-drop" cx={dx - 70} cy="-10" r="2.5" fill="#5ee7df" style={delay((dx + 6) / 20)} />
+            ))}
+          </g>
+        </g>
+      </g>
+    </>
+  );
+}
+
+/* ---------- The Moon ---------- */
+
+// The fossil's spine: one vertebra every 22 units, smaller toward the tail.
+const SPINE = Array.from({ length: 15 }, (_, i) => {
+  const x = 282 + i * 22;
+  const y = 344 + Math.sin(i / 2.4) * 5 + i * 0.6;
+  const size = 1 - i * 0.035;
+  return { x, y, size };
+});
+
+function MoonScene() {
+  return (
+    <g className="moon-pan">
+      <defs>
+        <linearGradient id="moon-ground" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#a4a7b1" />
+          <stop offset="1" stopColor="#55585f" />
+        </linearGradient>
+        <radialGradient id="earthrise" cx="0.35" cy="0.35" r="0.7">
+          <stop offset="0" stopColor="#5fb2ff" />
+          <stop offset="1" stopColor="#1a4f9c" />
+        </radialGradient>
+      </defs>
+      <Stars count={110} seed={37} maxY={330} />
+
+      {/* Earth hanging over the lunar horizon */}
+      <circle cx="620" cy="105" r="54" fill="#7fc4ff" opacity="0.25" filter="url(#scene-glow)" />
+      <circle cx="620" cy="105" r="46" fill="url(#earthrise)" />
+      <path d="M592 84 C604 74 622 78 626 92 C618 102 600 104 594 96 Z M628 118 C640 110 654 116 652 128 C644 136 632 134 628 126 Z" fill="#4caf6a" />
+      <path d="M620 59 A46 46 0 0 0 620 151 A30 46 0 0 1 620 59 Z" fill="#020617" opacity="0.55" />
+
+      {/* Ghostly outline of the whale it once was */}
+      <path
+        className="fossil-ghost"
+        d="M140 330 C150 250 260 230 380 236 C480 240 560 268 610 300 L650 262 C654 296 648 318 640 330 C650 340 660 360 664 390 L620 350 C560 380 460 392 360 388 C240 384 136 380 140 330 Z"
+        fill="none"
+        stroke="#5ee7df"
+        strokeWidth="2"
+        strokeDasharray="3 8"
+        strokeLinecap="round"
+      />
+
+      {/* Lunar ground and craters */}
+      <path d="M0 340 C180 312 600 310 800 345 L800 500 L0 500 Z" fill="url(#moon-ground)" />
+      <path d="M0 340 C180 312 600 310 800 345" fill="none" stroke="#c9ccd4" strokeOpacity="0.6" strokeWidth="1.5" />
+      {[
+        [90, 420, 46, 12],
+        [700, 410, 54, 13],
+        [470, 460, 70, 14],
+        [250, 470, 30, 8],
+        [760, 470, 26, 7],
+      ].map(([cx, cy, rx, ry]) => (
+        <g key={`${cx}-${cy}`}>
+          <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="#4b4e55" />
+          <ellipse cx={cx} cy={cy - 2} rx={rx * 0.8} ry={ry * 0.6} fill="#3e4147" />
+          <path
+            d={`M${cx - rx} ${cy} A${rx} ${ry} 0 0 0 ${cx + rx} ${cy}`}
+            fill="none"
+            stroke="#b9bcc6"
+            strokeOpacity="0.6"
+            strokeWidth="1.5"
+          />
+        </g>
+      ))}
+
+      {/* The fossil: skull, spine, ribs, flipper and tail bones, half in the dust */}
+      <g className="fossil" stroke="#a69d86" strokeWidth="1.2" strokeLinejoin="round">
+        {SPINE.slice(0, 8).map(({ x, y }, i) => (
+          <path
+            key={`rib-${x}`}
+            d={`M${x} ${y + 4} C${x - 10} ${y + 18} ${x - 6} ${y + 32} ${x + 6} ${y + 38 - i * 2}`}
+            fill="none"
+            stroke="#ece6d3"
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+        ))}
+        <path
+          d="M150 360 C148 330 192 318 244 322 C266 324 280 334 282 350 C266 366 222 374 182 374 C162 374 150 370 150 360 Z"
+          fill="#ece6d3"
+        />
+        <path d="M156 366 C190 372 240 370 278 352" fill="none" stroke="#a69d86" strokeWidth="2" />
+        <ellipse cx="200" cy="343" rx="9" ry="6" fill="#3a3c42" />
+        <ellipse cx="240" cy="334" rx="5" ry="2.5" fill="#3a3c42" />
+        {SPINE.map(({ x, y, size }) => (
+          <rect
+            key={`v-${x}`}
+            x={x - 8 * size}
+            y={y - 6 * size}
+            width={16 * size}
+            height={12 * size}
+            rx={4 * size}
+            fill="#ece6d3"
+          />
+        ))}
+        <g fill="none" stroke="#ece6d3" strokeWidth="3.5" strokeLinecap="round">
+          <path d="M300 372 L318 398 M306 372 L330 394 M312 370 L340 388" />
+          <path d="M606 352 L640 326 L660 312 M606 352 L644 360 L668 372" />
+        </g>
+        <ellipse cx="420" cy="392" rx="70" ry="10" fill="#8a8d96" stroke="none" />
+        <ellipse cx="560" cy="380" rx="40" ry="7" fill="#8a8d96" stroke="none" />
+      </g>
+
+      {/* Footprints of whoever found it */}
+      <g fill="#6c6f77">
+        {[0, 1, 2, 3, 4].map(i => (
+          <ellipse key={i} cx={700 - i * 26} cy={440 - i * 9 + (i % 2) * 8} rx="5" ry="3" />
+        ))}
+      </g>
+
+      <g className="moon-dust" fill="#d9dbe2">
+        {[
+          [200, 300],
+          [340, 290],
+          [480, 300],
+          [600, 296],
+          [260, 280],
+        ].map(([x, y], i) => (
+          <circle key={`${x}-${y}`} cx={x} cy={y} r="1.6" style={delay(i * 0.6)} />
+        ))}
+      </g>
+    </g>
+  );
+}
+
+const SCENES: Record<TripId, () => JSX.Element> = {
+  battle: BattleScene,
+  earth: EarthScene,
+  moon: MoonScene,
+};
+
+/** One Easter egg scene, filling the trip's screen. Decorative: the trip's caption says what it shows. */
+export default function SpaceScene({ trip }: { trip: TripId }) {
+  const Scene = SCENES[trip];
+  return (
+    <svg
+      className={`space-scene is-${trip}`}
+      viewBox={`0 0 ${W} ${H}`}
+      preserveAspectRatio="xMidYMid meet"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <SharedDefs />
+      <Scene />
+    </svg>
+  );
+}

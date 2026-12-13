@@ -91,6 +91,296 @@
   animation: whale-drift 7s ease-in-out infinite;
 }
 
+/* The whale is a button, for fun (WhaleButton.tsx): it glows and its stars
+   twinkle under the cursor or keyboard focus, and each click does a trick.
+   A tap shows the glow too (.is-glowing), since phones have no hover. */
+.whale-button {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  margin-top: 1rem;
+  padding: 0;
+  border: 0;
+  border-radius: 1rem;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.whale-button .cosmic-whale {
+  margin-top: 0;
+  transition: filter 0.4s ease;
+}
+
+.whale-button:focus-visible {
+  outline: 2px solid #5ee7df;
+  outline-offset: 4px;
+}
+
+.whale-button:hover .cosmic-whale,
+.whale-button:focus-visible .cosmic-whale,
+.whale-button.is-glowing .cosmic-whale {
+  filter: drop-shadow(0 0 14px rgb(94 231 223 / 0.45));
+}
+
+.whale-button:hover .whale-star,
+.whale-button:focus-visible .whale-star,
+.whale-button.is-glowing .whale-star {
+  animation: whale-star-twinkle 1.2s ease-in-out infinite;
+}
+
+.whale-burst-drop {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.whale-button[data-trick='spout'] .whale-burst-drop,
+.whale-button[data-trick='breach'] .whale-burst-drop {
+  animation: whale-burst 1.2s ease-out both;
+}
+
+.whale-button[data-trick='breach'] .whale-burst-drop {
+  animation-duration: 0.8s;
+  animation-delay: 0.9s;
+}
+
+.whale-button[data-trick='flip'] {
+  animation: whale-flip 1.4s ease-in-out;
+}
+
+.whale-button[data-trick='breach'] {
+  animation: whale-breach 1.4s ease-in-out;
+}
+
+@keyframes whale-star-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes whale-burst {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--burst-x), var(--burst-y)) scale(1);
+  }
+}
+
+@keyframes whale-flip {
+  0% {
+    transform: translateY(0) rotate(0deg);
+  }
+  30% {
+    transform: translateY(-30px) rotate(-120deg) scale(0.9);
+  }
+  70% {
+    transform: translateY(-30px) rotate(-280deg) scale(0.9);
+  }
+  100% {
+    transform: translateY(0) rotate(-360deg);
+  }
+}
+
+@keyframes whale-breach {
+  0% {
+    transform: translateY(0) rotate(0deg);
+  }
+  35% {
+    transform: translateY(-60px) rotate(-12deg);
+  }
+  60% {
+    transform: translateY(-44px) rotate(8deg);
+  }
+  80% {
+    transform: translateY(6px) rotate(3deg);
+  }
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+}
+
+/* The hidden stars in the hero's sky (HeroStars.tsx), an Easter egg. Each is
+   a 2rem button, big enough to tap, drawn as a small twinkling glint. They
+   sit in the hero's padding, clear of the text and the claim card. */
+.cosmic-hero {
+  position: relative;
+}
+
+.hero-star {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hero-star::before {
+  content: '';
+  position: absolute;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor, transparent 70%);
+  opacity: 0.45;
+}
+
+.hero-star:focus-visible {
+  outline: 2px solid #5ee7df;
+  outline-offset: 2px;
+}
+
+.hero-star-glint {
+  width: 0.7rem;
+  height: 0.7rem;
+  background: currentColor;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  animation: hero-star-twinkle 3.2s ease-in-out infinite;
+  transition: transform 0.3s ease;
+}
+
+.hero-star:hover .hero-star-glint,
+.hero-star:focus-visible .hero-star-glint {
+  transform: scale(1.7) rotate(45deg);
+}
+
+.hero-star.is-battle {
+  top: 0.75rem;
+  right: 0.75rem;
+  color: #ffd27a;
+}
+
+.hero-star.is-earth {
+  top: 42%;
+  left: 0.25rem;
+  color: #7fc4ff;
+}
+
+.hero-star.is-earth .hero-star-glint {
+  animation-delay: 1.1s;
+}
+
+.hero-star.is-moon {
+  bottom: 0.5rem;
+  left: 46%;
+  color: #e6e9f2;
+}
+
+.hero-star.is-moon .hero-star-glint {
+  animation-delay: 2.2s;
+}
+
+@keyframes hero-star-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.75);
+  }
+}
+
+/* The trip a hidden star opens (SpaceTrip.tsx): space opens out of the star
+   as a growing circle while the scene zooms up from it, and closes back
+   into it at the end. */
+.space-trip {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  color: #e8eeff;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 40%, rgb(63 114 201 / 0.25), transparent 70%),
+    #03050f;
+  cursor: pointer;
+  clip-path: circle(150vmax at var(--trip-x) var(--trip-y));
+}
+
+.space-trip.is-in {
+  animation: space-trip-open 0.8s cubic-bezier(0.6, 0, 0.4, 1) both;
+}
+
+.space-trip.is-out {
+  animation: space-trip-close 0.8s cubic-bezier(0.6, 0, 0.4, 1) both;
+}
+
+.space-trip-scene {
+  flex: 1;
+  min-height: 0;
+  transform-origin: var(--trip-x) var(--trip-y);
+}
+
+.space-trip.is-in .space-trip-scene {
+  animation: space-trip-zoom-in 0.8s cubic-bezier(0.6, 0, 0.4, 1) both;
+}
+
+.space-trip.is-out .space-trip-scene {
+  animation: space-trip-zoom-out 0.8s cubic-bezier(0.6, 0, 0.4, 1) both;
+}
+
+.space-trip-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+  padding: 1rem 1.5rem 1.5rem;
+  text-align: center;
+}
+
+.space-trip-caption {
+  max-width: 36rem;
+}
+
+.space-trip-caption strong {
+  color: #ffffff;
+}
+
+@keyframes space-trip-open {
+  from {
+    clip-path: circle(0 at var(--trip-x) var(--trip-y));
+  }
+}
+
+@keyframes space-trip-close {
+  to {
+    clip-path: circle(0 at var(--trip-x) var(--trip-y));
+  }
+}
+
+@keyframes space-trip-zoom-in {
+  from {
+    transform: scale(0.08);
+  }
+}
+
+@keyframes space-trip-zoom-out {
+  to {
+    transform: scale(0.08);
+  }
+}
+
 @keyframes whale-drift {
   0%,
   100% {
@@ -102,8 +392,24 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cosmic-whale {
+  .cosmic-whale,
+  .whale-button[data-trick],
+  .whale-button .whale-star,
+  .hero-star-glint,
+  .space-trip,
+  .space-trip-scene {
+    animation: none !important;
+  }
+
+  /* A trick still shows: the burst of drops hangs above the whale. */
+  .whale-button[data-trick] .whale-burst-drop {
     animation: none;
+    opacity: 1;
+    transform: translate(calc(var(--burst-x) / 2), calc(var(--burst-y) / 2));
+  }
+
+  .hero-star-glint {
+    transition: none;
   }
 }
 

@@ -1,0 +1,310 @@
+/* The Easter egg scenes (SpaceScenes.tsx). Each element's base style is the
+   still frame shown with reduced motion; the animations, with fill-mode
+   both, take over from there. Times count from when the trip opens; the
+   zoom in takes the first 0.8s. */
+
+.space-scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Only the animated parts turn about their own centre: the art's own
+   transform attributes (scale, rotate) must keep turning about 0,0. */
+.whale-bob,
+.gold-star,
+.ship-enter,
+.enemy-bolt,
+.whale-shield,
+.whale-volley,
+.ship-boom,
+.ship-fate,
+.whale-cheer,
+.whale-spout,
+.moon-dust circle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.scene-stars circle {
+  animation: scene-twinkle 2.4s ease-in-out infinite;
+}
+
+@keyframes scene-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.whale-bob {
+  animation: scene-bob 2.2s ease-in-out infinite;
+}
+
+@keyframes scene-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(-3deg);
+  }
+}
+
+/* Battle at the gold star */
+.gold-star {
+  animation: scene-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes scene-pulse {
+  50% {
+    transform: scale(1.4);
+  }
+}
+
+.ship-enter {
+  animation: ship-enter 1.3s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@keyframes ship-enter {
+  from {
+    transform: translateX(480px);
+  }
+}
+
+.ship-engine {
+  animation: scene-twinkle 0.3s linear infinite;
+}
+
+.enemy-bolt {
+  transform: translateX(-170px);
+  animation: enemy-bolt 0.7s linear 3 both;
+}
+
+@keyframes enemy-bolt {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-340px);
+  }
+}
+
+.whale-shield {
+  opacity: 0;
+  animation: whale-shield 0.7s ease-out 3 both;
+}
+
+@keyframes whale-shield {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+
+.whale-volley {
+  transform: translateX(200px);
+  animation: whale-volley 0.6s ease-in 2 both;
+}
+
+@keyframes whale-volley {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  20%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(400px);
+  }
+}
+
+.ship-boom {
+  opacity: 0;
+  animation: ship-boom 0.9s ease-out both;
+}
+
+@keyframes ship-boom {
+  0% {
+    opacity: 1;
+    transform: scale(0.1);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+.ship-fate.is-boom {
+  animation: ship-gone 0.3s ease-in both;
+}
+
+@keyframes ship-gone {
+  to {
+    opacity: 0;
+    transform: scale(0.4) rotate(25deg);
+  }
+}
+
+.ship-fate.is-flee {
+  animation: ship-flee 1s ease-in 4.9s both;
+}
+
+@keyframes ship-flee {
+  0% {
+    transform: translateX(0) scale(1);
+  }
+  15% {
+    transform: translateX(-20px) scale(1);
+  }
+  100% {
+    transform: translateX(520px) scale(0.3);
+    opacity: 0;
+  }
+}
+
+.whale-cheer {
+  animation: whale-cheer 0.9s ease-in-out 2 both;
+}
+
+@keyframes whale-cheer {
+  50% {
+    transform: translateY(-26px) rotate(-12deg);
+  }
+}
+
+.whale-spout {
+  opacity: 0;
+  animation: whale-spout 1.2s ease-out 2 both;
+}
+
+@keyframes whale-spout {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-40px);
+  }
+}
+
+/* Earth */
+.earth-spin {
+  transform-box: view-box;
+  animation: earth-spin 14s linear infinite;
+}
+
+@keyframes earth-spin {
+  to {
+    transform: translateX(-340px);
+  }
+}
+
+.earth-clouds {
+  transform-box: view-box;
+  animation: earth-clouds 9s ease-in-out infinite alternate;
+}
+
+@keyframes earth-clouds {
+  to {
+    transform: translateX(-40px);
+  }
+}
+
+.earth-cities circle {
+  animation: scene-twinkle 1.8s ease-in-out infinite;
+}
+
+.earth-whale {
+  transform: translateX(260px);
+  animation: earth-whale 6.4s linear both;
+}
+
+@keyframes earth-whale {
+  from {
+    transform: translateX(-160px);
+  }
+  to {
+    transform: translateX(960px);
+  }
+}
+
+.trail-drop {
+  animation: scene-twinkle 0.9s ease-in-out infinite;
+}
+
+/* The Moon */
+.moon-pan {
+  transform-box: view-box;
+  transform-origin: 50% 70%;
+  animation: moon-pan 7.3s ease-out both;
+}
+
+@keyframes moon-pan {
+  from {
+    transform: scale(1.18);
+  }
+}
+
+.fossil-ghost {
+  opacity: 0.25;
+  animation: fossil-ghost 3s ease-in-out 1.2s infinite both;
+}
+
+@keyframes fossil-ghost {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.moon-dust circle {
+  animation: moon-dust 3s ease-in-out infinite;
+}
+
+@keyframes moon-dust {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translateY(-12px);
+  }
+}
+
+/* Reduced motion: hold the still frame. */
+.space-trip.is-still .space-scene,
+.space-trip.is-still .space-scene * {
+  animation: none !important;
+}

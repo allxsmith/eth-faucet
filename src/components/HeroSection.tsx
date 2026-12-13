@@ -3,7 +3,8 @@ import { Button, Column, Columns, Container, Hero, Icon, Reveal, SubTitle, Title
 import { SITE } from '../config';
 import { arrivedAtClaim, goToClaim } from '../lib/keepInView';
 import { useRevealed } from '../lib/useRevealed';
-import { CosmicWhale } from './CosmicWhale';
+import { HeroStars } from './HeroStars';
+import { WhaleButton } from './WhaleButton';
 import { WhaleArt } from './WhaleLoader';
 
 interface HeroSectionProps {
@@ -40,7 +41,10 @@ function jumpToClaim(event: MouseEvent<HTMLAnchorElement>) {
   if (goToClaim()) event.preventDefault();
 }
 
-/** Section 2: Hero with the cosmic whale, the promise and the claim card. */
+/**
+ * Section 2: Hero with the cosmic whale (click it for a trick), the promise
+ * and the claim card, under a sky with hidden stars.
+ */
 export function HeroSection({ children }: HeroSectionProps) {
   // Opened at the card (back from GitHub or X, or a #claim link): it shows
   // from the start, with no reveal and no button. Read once, before the claim
@@ -94,7 +98,7 @@ export function HeroSection({ children }: HeroSectionProps) {
                 </span>
                 <Icon name="arrow-down" />
               </Button>
-              <CosmicWhale className="cosmic-whale" />
+              <WhaleButton />
             </Column>
             <Column size="5">
               {openAtStart ? (
@@ -115,6 +119,7 @@ export function HeroSection({ children }: HeroSectionProps) {
           </Columns>
         </Container>
       </Hero.Body>
+      <HeroStars />
     </Hero>
   );
 }
