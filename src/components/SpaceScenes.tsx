@@ -97,7 +97,8 @@ function Glint({ x, y, size = 1, className }: { x: number; y: number; size?: num
   return (
     <g transform={`translate(${x} ${y}) scale(${size})`}>
       <g className={`scene-glint ${className}`}>
-        <path d="M0 -9 L1.3 -1.3 L9 0 L1.3 1.3 L0 9 L-1.3 1.3 L-9 0 L-1.3 -1.3 Z" fill="#fffbe8" filter="url(#scene-glow)" />
+        <circle r="5" fill="#ffd27a" opacity="0.45" filter="url(#scene-glow)" />
+        <path d="M0 -9 L1.3 -1.3 L9 0 L1.3 1.3 L0 9 L-1.3 1.3 L-9 0 L-1.3 -1.3 Z" fill="#fff6d0" filter="url(#scene-glow)" />
         <circle r="1.6" fill="#ffffff" />
       </g>
     </g>
@@ -804,8 +805,8 @@ function WhaleCity() {
         <path d="M410 300 L428 300 L452 500 L404 500 Z" />
         <path d="M486 304 L500 306 L560 500 L522 500 Z" />
       </g>
-      {/* The seabed */}
-      <path d="M120 500 C200 470 300 474 400 468 C500 462 600 470 690 500 Z" fill="#06283a" />
+      {/* The seabed, running on down past the picture for tall screens */}
+      <path d="M-200 560 C100 482 260 474 400 468 C540 462 700 482 1000 560 L1000 1400 L-200 1400 Z" fill="#06283a" />
       {/* Tubes between the domes */}
       <g fill="none" stroke="#9ff7ee" strokeOpacity="0.55" strokeWidth="4">
         <path d="M262 470 Q300 446 342 452" />
@@ -854,7 +855,7 @@ function WhaleCity() {
         ))}
       </g>
       {/* The water over it all, deepening downward */}
-      <rect x={PLANET.cx - PLANET.r} y="296" width={PLANET.r * 2} height="210" fill="url(#home-depth)" />
+      <rect x={PLANET.cx - PLANET.r} y="296" width={PLANET.r * 2} height={PLANET.r * 2} fill="url(#home-depth)" />
       <g className="home-bubbles" fill="none" stroke="#d9fffb" strokeOpacity="0.7">
         {BUBBLES.map(([x, y, r], i) => (
           <circle key={`${x}-${y}`} cx={x} cy={y} r={r} style={delay(i * 0.55)} />
@@ -890,7 +891,7 @@ function HomeWorldScene() {
           <stop offset="0" stopColor="#d9fffb" stopOpacity="0.7" />
           <stop offset="1" stopColor="#3fb8c9" stopOpacity="0.35" />
         </radialGradient>
-        <linearGradient id="home-depth" gradientUnits="userSpaceOnUse" x1="0" y1="296" x2="0" y2="506">
+        <linearGradient id="home-depth" gradientUnits="userSpaceOnUse" x1="0" y1="296" x2="0" y2="560">
           <stop offset="0" stopColor="#2fd1c0" stopOpacity="0.4" />
           <stop offset="0.35" stopColor="#127a8a" stopOpacity="0.2" />
           <stop offset="1" stopColor="#08304a" stopOpacity="0.35" />
