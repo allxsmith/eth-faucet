@@ -1,22 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, screen, waitFor, within } from 'storybook/test';
 import App from './App';
-import { PITCH_STORAGE_KEY } from './lib/pitch';
 import { useFakeFaucet, returnedFromSignIn, type FakeFaucetOptions } from './stories/fakeFaucet';
 import { focusedElement, signInWithEns, submitClaim } from './stories/play';
 
 /** The whole page, with a fake faucet made fresh for each story. */
 function FaucetPage({ faucet }: { faucet: FakeFaucetOptions }) {
   return <App client={useFakeFaucet(faucet)} />;
-}
-
-/** Whether this browser has already seen the "built with bestax" pop-up. */
-function pitchSeen(seen: boolean) {
-  return () => {
-    if (seen) localStorage.setItem(PITCH_STORAGE_KEY, '1');
-    else localStorage.removeItem(PITCH_STORAGE_KEY);
-    return () => localStorage.removeItem(PITCH_STORAGE_KEY);
-  };
 }
 
 const meta = {
@@ -27,7 +17,6 @@ const meta = {
   // on the toolbar's theme remounts the page when it changes.
   parameters: { fullPage: true },
   render: (args, { globals }) => <FaucetPage key={String(globals.theme)} {...args} />,
-  beforeEach: pitchSeen(false),
 } satisfies Meta<typeof FaucetPage>;
 
 export default meta;
@@ -132,14 +121,12 @@ export const FirstClaim: Story = {
   },
 };
 
-/** Later claims get a quieter note under the card instead. */
-export const LaterClaim: Story = {
+/** Every claim gets the same pop-up, whichever way people signed in. */
+export const ClaimWithX: Story = {
   args: { faucet: { signedIn: 'x' } },
-  beforeEach: pitchSeen(true),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await submitClaim(canvas);
-    await expect(await canvas.findByText(/is on its way/i)).toBeInTheDocument();
+    await submitClaim(within(canvasElement));
+    await expect(await screen.findByRole('alertdialog')).toHaveTextContent(/is on its way/i);
   },
 };
 

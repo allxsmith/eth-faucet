@@ -4,7 +4,6 @@ import { ActivitySection } from './components/ActivitySection';
 import { BuiltWithBand } from './components/BuiltWithBand';
 import { BuiltWithModal } from './components/BuiltWithModal';
 import { ClaimCard } from './components/ClaimCard';
-import { ClaimNotification } from './components/ClaimNotification';
 import { FaqSection } from './components/FaqSection';
 import { HeroSection } from './components/HeroSection';
 import { PrivacySection } from './components/PrivacySection';
@@ -14,7 +13,6 @@ import { SiteFooter } from './components/SiteFooter';
 import { SiteNavbar } from './components/SiteNavbar';
 import { SiteTheme } from './components/SiteTheme';
 import { StatsSection } from './components/StatsSection';
-import { hasSeenPitch, markPitchSeen } from './lib/pitch';
 import { initialColorMode, saveColorMode, type ColorMode } from './lib/theme';
 import { useFaucetStats } from './lib/useFaucetStats';
 
@@ -23,10 +21,8 @@ interface AppProps {
   client?: FaucetClient;
 }
 
-type AfterClaim =
-  | { kind: 'none' }
-  | { kind: 'modal'; claim: ClaimResult }
-  | { kind: 'notification'; claim: ClaimResult };
+/** After every claim, the success pop-up (BuiltWithModal) shows until closed. */
+type AfterClaim = { kind: 'none' } | { kind: 'modal'; claim: ClaimResult };
 
 export default function App({ client = defaultFaucet }: AppProps) {
   const [mode, setMode] = useState<ColorMode>(initialColorMode);
@@ -41,12 +37,7 @@ export default function App({ client = defaultFaucet }: AppProps) {
 
   function handleClaimed(claim: ClaimResult) {
     void refresh();
-    if (hasSeenPitch()) {
-      setAfterClaim({ kind: 'notification', claim });
-    } else {
-      markPitchSeen();
-      setAfterClaim({ kind: 'modal', claim });
-    }
+    setAfterClaim({ kind: 'modal', claim });
   }
 
   const close = () => setAfterClaim({ kind: 'none' });
@@ -59,9 +50,6 @@ export default function App({ client = defaultFaucet }: AppProps) {
       <main>
         <HeroSection>
           <ClaimCard client={client} onClaimed={handleClaimed} />
-          {afterClaim.kind === 'notification' && (
-            <ClaimNotification claim={afterClaim.claim} onClose={close} faucetAddress={faucetAddress} isDemo={isDemo} />
-          )}
         </HeroSection>
         <StatsSection stats={stats} />
         <ActivitySection stats={stats} />
