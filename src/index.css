@@ -91,6 +91,286 @@
   animation: whale-drift 7s ease-in-out infinite;
 }
 
+/* The whale is a button, for fun (WhaleButton.tsx): it glows and its stars
+   twinkle under the cursor or keyboard focus, and each click does a trick.
+   A tap shows the glow too (.is-glowing), since phones have no hover. */
+.whale-button {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  margin-top: 1rem;
+  padding: 0;
+  border: 0;
+  border-radius: 1rem;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.whale-button .cosmic-whale {
+  margin-top: 0;
+  overflow: visible;
+  transition: filter 0.4s ease;
+}
+
+.whale-button:focus-visible {
+  outline: 2px solid #5ee7df;
+  outline-offset: 4px;
+}
+
+.whale-button:hover .cosmic-whale,
+.whale-button:focus-visible .cosmic-whale,
+.whale-button.is-glowing .cosmic-whale {
+  filter: drop-shadow(0 0 14px rgb(94 231 223 / 0.45));
+}
+
+.whale-button:hover .whale-star,
+.whale-button:focus-visible .whale-star,
+.whale-button.is-glowing .whale-star {
+  animation: whale-star-twinkle 1.2s ease-in-out infinite;
+}
+
+.whale-burst-drop {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.whale-button[data-trick='spout'] .whale-burst-drop {
+  animation: whale-burst 1.2s ease-out var(--burst-delay) both;
+}
+
+/* The flap sprinkles only a few, lower diamonds. */
+.whale-button[data-trick='flap'] .whale-burst-drop:nth-child(3n) {
+  animation: whale-burst-low 1s ease-out calc(var(--burst-delay) + 0.2s) both;
+}
+
+/* Both tricks flick the tail, the flap trick a little more. */
+.whale-tail {
+  transform-box: view-box;
+  transform-origin: 476px 186px;
+}
+
+.whale-button[data-trick='spout'] .whale-tail {
+  animation: whale-tail-flick 0.9s ease-in-out 0.2s;
+}
+
+.whale-button[data-trick='flap'] .whale-tail {
+  animation: whale-tail-flap 1.3s ease-in-out;
+}
+
+@keyframes whale-star-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes whale-burst {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--burst-x), var(--burst-y)) scale(1);
+  }
+}
+
+@keyframes whale-burst-low {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--burst-x) / 2), calc(var(--burst-y) / 2)) scale(0.9);
+  }
+}
+
+@keyframes whale-tail-flick {
+  40% {
+    transform: rotate(-6deg);
+  }
+  75% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes whale-tail-flap {
+  25% {
+    transform: rotate(-11deg);
+  }
+  55% {
+    transform: rotate(8deg);
+  }
+  80% {
+    transform: rotate(-4deg);
+  }
+}
+
+/* The hidden stars in the hero's sky (HeroStars.tsx), an Easter egg. Each is
+   a 2rem button, big enough to tap, drawn as a small twinkling glint. They
+   sit in the hero's padding, clear of the text and the claim card. */
+.cosmic-hero {
+  position: relative;
+}
+
+.hero-star {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hero-star::before {
+  content: '';
+  position: absolute;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor, transparent 70%);
+  opacity: 0.45;
+}
+
+/* Faint cross-shaped rays that flicker in and out, like Polaris on a
+   clear night. Pure CSS: two thin gradient bars on one pseudo-element. */
+.hero-star::after {
+  content: '';
+  position: absolute;
+  width: 1.9rem;
+  height: 1.9rem;
+  background:
+    linear-gradient(90deg, transparent, currentColor 50%, transparent) center / 100% 1px no-repeat,
+    linear-gradient(0deg, transparent, currentColor 50%, transparent) center / 1px 100% no-repeat;
+  opacity: 0.2;
+  pointer-events: none;
+  animation: hero-star-rays 4.7s ease-in-out infinite;
+}
+
+.hero-star:focus-visible {
+  outline: 2px solid #5ee7df;
+  outline-offset: 2px;
+}
+
+.hero-star-glint {
+  width: 0.7rem;
+  height: 0.7rem;
+  background: currentColor;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  animation: hero-star-twinkle 3.2s ease-in-out infinite;
+  transition: transform 0.3s ease;
+}
+
+.hero-star:hover .hero-star-glint,
+.hero-star:focus-visible .hero-star-glint {
+  transform: scale(1.7) rotate(45deg);
+}
+
+.hero-star.is-battle {
+  top: 0.75rem;
+  right: 0.75rem;
+  color: #ffd27a;
+}
+
+.hero-star.is-earth {
+  top: 42%;
+  left: 0.25rem;
+  color: #7fc4ff;
+}
+
+.hero-star.is-earth .hero-star-glint,
+.hero-star.is-earth::after {
+  animation-delay: -1.7s;
+}
+
+.hero-star.is-home {
+  bottom: 0.5rem;
+  left: 46%;
+  color: #5ee7df;
+}
+
+.hero-star.is-home .hero-star-glint,
+.hero-star.is-home::after {
+  animation-delay: -3.1s;
+}
+
+/* An uneven shimmer: small, irregular dips and flares, never a steady pulse. */
+@keyframes hero-star-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  13% {
+    opacity: 0.7;
+    transform: scale(0.88);
+  }
+  21% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  46% {
+    opacity: 0.8;
+    transform: scale(0.94);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  77% {
+    opacity: 0.62;
+    transform: scale(0.85);
+  }
+  84% {
+    opacity: 0.95;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes hero-star-rays {
+  0%,
+  100% {
+    opacity: 0.12;
+    transform: scale(0.8);
+  }
+  18% {
+    opacity: 0.4;
+    transform: scale(1);
+  }
+  27% {
+    opacity: 0.1;
+  }
+  58% {
+    opacity: 0.32;
+    transform: scale(1.05) rotate(4deg);
+  }
+  70% {
+    opacity: 0.14;
+    transform: scale(0.85);
+  }
+}
+
+
+
 @keyframes whale-drift {
   0%,
   100% {
@@ -102,8 +382,33 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cosmic-whale {
+  .cosmic-whale,
+  .whale-button[data-trick],
+  .whale-button .whale-tail,
+  .whale-button .whale-star,
+  .hero-star-glint,
+  .hero-star::after {
+    animation: none !important;
+  }
+
+  /* Still, but a touch brighter, so the stars are easy to spot. */
+  .hero-star::before {
+    opacity: 0.6;
+  }
+
+  .hero-star::after {
+    opacity: 0.3;
+  }
+
+  /* A trick still shows: the burst of drops hangs above the whale. */
+  .whale-button[data-trick] .whale-burst-drop {
     animation: none;
+    opacity: 1;
+    transform: translate(calc(var(--burst-x) / 2), calc(var(--burst-y) / 2));
+  }
+
+  .hero-star-glint {
+    transition: none;
   }
 }
 

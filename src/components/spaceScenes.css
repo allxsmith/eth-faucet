@@ -1,0 +1,608 @@
+/* The Easter egg scenes (SpaceScenes.tsx). Each element's base style is the
+   still frame shown with reduced motion; the animations, with fill-mode
+   both, take over from there. Times count from when the trip opens; the
+   zoom in takes the first 0.8s. */
+
+.space-scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Skies and ground may run past the picture to fill a tall or wide screen. */
+  overflow: visible;
+}
+
+/* Only the animated parts turn about their own centre: the art's own
+   transform attributes (scale, rotate) must keep turning about 0,0. */
+.whale-bob,
+.gold-star,
+.evade,
+.raider-sweep,
+.far-flash,
+.ship-boom,
+.ship-fate,
+.whale-cheer,
+.moon-dust circle,
+.earth-moon-ring,
+.earth-moon-glow,
+.home-docking,
+.home-coral path {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.scene-stars circle {
+  animation: scene-twinkle 2.4s ease-in-out infinite;
+}
+
+@keyframes scene-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.whale-bob {
+  animation: scene-bob 2.2s ease-in-out infinite;
+}
+
+@keyframes scene-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(-3deg);
+  }
+}
+
+/* Battle at the gold star: three depth layers drifting at their own pace,
+   evasive whales, bolts with trails, and a camera that shakes on the big
+   explosions. The scene runs 9 seconds. */
+.gold-star {
+  animation: scene-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes scene-pulse {
+  50% {
+    transform: scale(1.4);
+  }
+}
+
+.battle-camera {
+  animation: battle-shake 9s linear both;
+}
+
+@keyframes battle-shake {
+  0%,
+  45%,
+  48%,
+  58.5%,
+  61%,
+  66.2%,
+  71%,
+  100% {
+    transform: translate(0, 0);
+  }
+  45.8% {
+    transform: translate(-3px, 2px);
+  }
+  46.8% {
+    transform: translate(3px, -2px);
+  }
+  59.3% {
+    transform: translate(3px, 2px);
+  }
+  60.2% {
+    transform: translate(-3px, -1px);
+  }
+  67% {
+    transform: translate(-7px, 4px);
+  }
+  68% {
+    transform: translate(6px, -5px);
+  }
+  69% {
+    transform: translate(-4px, 3px);
+  }
+  70% {
+    transform: translate(2px, -1px);
+  }
+}
+
+/* Parallax: the nearer the layer, the further it drifts. */
+.battle-far {
+  animation: battle-drift-far 9s linear both;
+}
+
+.battle-mid {
+  animation: battle-drift-mid 9s linear both;
+}
+
+.battle-near {
+  animation: battle-drift-near 9s linear both;
+}
+
+@keyframes battle-drift-far {
+  to {
+    transform: translateX(-14px);
+  }
+}
+
+@keyframes battle-drift-mid {
+  to {
+    transform: translateX(-32px);
+  }
+}
+
+@keyframes battle-drift-near {
+  to {
+    transform: translateX(-70px);
+  }
+}
+
+.raider-enter {
+  animation: raider-enter 1.4s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@keyframes raider-enter {
+  from {
+    transform: translateX(480px);
+  }
+}
+
+.pod-enter {
+  animation: pod-enter 1.4s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@keyframes pod-enter {
+  from {
+    transform: translateX(-320px);
+  }
+}
+
+.raider-engine {
+  animation: scene-twinkle 0.3s linear infinite;
+}
+
+/* Bolts: the still frame catches them in flight. */
+.raider-bolt {
+  transform: translateX(-180px);
+  animation: raider-bolt 1.1s linear infinite both;
+}
+
+@keyframes raider-bolt {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  10%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-470px);
+  }
+}
+
+.whale-bolt {
+  transform: translateX(200px);
+  animation: whale-bolt 1s ease-in infinite both;
+}
+
+@keyframes whale-bolt {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(440px);
+  }
+}
+
+.far-beam {
+  opacity: 0;
+  animation: far-beam 2.3s linear infinite both;
+}
+
+@keyframes far-beam {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  4%,
+  14% {
+    opacity: 0.9;
+  }
+  18% {
+    opacity: 0;
+  }
+}
+
+.far-flash {
+  opacity: 0;
+  animation: far-flash 2.9s ease-out infinite both;
+}
+
+@keyframes far-flash {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.2);
+  }
+  25%,
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+/* The whales' evasive moves: a barrel roll, a dive and a swerve. */
+.evade.is-roll {
+  animation: evade-roll 2.4s ease-in-out 2 both;
+}
+
+.evade.is-dive {
+  animation: evade-dive 2.6s ease-in-out 2 both;
+}
+
+.evade.is-swerve {
+  animation: evade-swerve 2.2s ease-in-out 2 both;
+}
+
+@keyframes evade-roll {
+  0%,
+  100% {
+    transform: none;
+  }
+  35% {
+    transform: translate(6px, -16px) scaleY(0.2);
+  }
+  50% {
+    transform: translate(8px, -22px) scaleY(-1);
+  }
+  65% {
+    transform: translate(6px, -14px) scaleY(0.2);
+  }
+}
+
+@keyframes evade-dive {
+  0%,
+  100% {
+    transform: none;
+  }
+  40% {
+    transform: translate(14px, 34px) rotate(24deg);
+  }
+  70% {
+    transform: translate(8px, 14px) rotate(-8deg);
+  }
+}
+
+@keyframes evade-swerve {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translate(4px, -26px) rotate(-14deg);
+  }
+  75% {
+    transform: translate(-4px, 24px) rotate(12deg);
+  }
+}
+
+.raider-sweep {
+  transform: translateX(-200px);
+  animation: raider-sweep 3.2s cubic-bezier(0.4, 0, 0.6, 1) both;
+}
+
+@keyframes raider-sweep {
+  from {
+    transform: translateX(480px) rotate(-6deg);
+  }
+  to {
+    transform: translateX(-900px) rotate(4deg);
+  }
+}
+
+.sweep-bolt {
+  animation: raider-bolt 0.6s linear infinite both;
+}
+
+.ship-boom {
+  opacity: 0;
+  animation: ship-boom 1s ease-out both;
+}
+
+@keyframes ship-boom {
+  0% {
+    opacity: 1;
+    transform: scale(0.1);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+.ship-fate.is-boom {
+  animation: ship-gone 0.3s ease-in both;
+}
+
+@keyframes ship-gone {
+  to {
+    opacity: 0;
+    transform: scale(0.4) rotate(25deg);
+  }
+}
+
+.ship-fate.is-flee {
+  animation: ship-flee 1.2s ease-in 6.6s both;
+}
+
+@keyframes ship-flee {
+  0% {
+    transform: translateX(0) scale(1);
+  }
+  15% {
+    transform: translateX(-20px) scale(1);
+  }
+  100% {
+    transform: translateX(520px) scale(0.3);
+    opacity: 0;
+  }
+}
+
+.battle-flash {
+  opacity: 0;
+  pointer-events: none;
+  animation: battle-flash 0.6s ease-out 6s both;
+}
+
+@keyframes battle-flash {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.3;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.whale-cheer {
+  animation: whale-cheer 0.9s ease-in-out 2 both;
+}
+
+@keyframes whale-cheer {
+  50% {
+    transform: translateY(-26px) rotate(-12deg);
+  }
+}
+
+/* Earth */
+.earth-spin {
+  transform-box: view-box;
+  animation: earth-spin 14s linear infinite;
+}
+
+@keyframes earth-spin {
+  to {
+    transform: translateX(-340px);
+  }
+}
+
+.earth-clouds {
+  transform-box: view-box;
+  animation: earth-clouds 9s ease-in-out infinite alternate;
+}
+
+@keyframes earth-clouds {
+  to {
+    transform: translateX(-40px);
+  }
+}
+
+.earth-cities circle {
+  animation: scene-twinkle 1.8s ease-in-out infinite;
+}
+
+.earth-whale {
+  transform: translateX(260px);
+  animation: earth-whale 6.4s linear both;
+}
+
+@keyframes earth-whale {
+  from {
+    transform: translateX(-160px);
+  }
+  to {
+    transform: translateX(960px);
+  }
+}
+
+.trail-drop {
+  animation: scene-twinkle 0.9s ease-in-out infinite;
+}
+
+/* Earth's Moon is the way on to the Moon scene: a soft halo and a faint
+   ring shimmer gently around it, a quiet hint that it can be tapped. */
+.scene-next {
+  cursor: pointer;
+}
+
+.earth-moon-glow {
+  opacity: 0.14;
+  animation: moon-shimmer 3.2s ease-in-out infinite alternate;
+}
+
+.earth-moon-ring {
+  opacity: 0.3;
+  animation: moon-shimmer-ring 3.2s ease-in-out 0.8s infinite alternate;
+}
+
+@keyframes moon-shimmer {
+  to {
+    opacity: 0.26;
+  }
+}
+
+@keyframes moon-shimmer-ring {
+  0% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.4;
+  }
+  100% {
+    opacity: 0.2;
+  }
+}
+
+/* The Moon */
+.moon-pan {
+  transform-box: view-box;
+  transform-origin: 50% 70%;
+  animation: moon-pan 7.3s ease-out both;
+}
+
+@keyframes moon-pan {
+  from {
+    transform: scale(1.18);
+  }
+}
+
+.fossil-ghost {
+  opacity: 0.25;
+  animation: fossil-ghost 3s ease-in-out 1.2s infinite both;
+}
+
+@keyframes fossil-ghost {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.moon-dust circle {
+  animation: moon-dust 3s ease-in-out infinite;
+}
+
+@keyframes moon-dust {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translateY(-12px);
+  }
+}
+
+/* Cetus Prime, the whales' home world */
+.home-whale {
+  transform: translateX(var(--still-x));
+  animation-name: home-whale-right;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.home-whale.is-left {
+  animation-name: home-whale-left;
+}
+
+@keyframes home-whale-right {
+  from {
+    transform: translateX(-140px);
+  }
+  to {
+    transform: translateX(940px);
+  }
+}
+
+@keyframes home-whale-left {
+  from {
+    transform: translateX(940px);
+  }
+  to {
+    transform: translateX(-140px);
+  }
+}
+
+.home-docking {
+  animation: home-docking 4s ease-in-out infinite;
+}
+
+@keyframes home-docking {
+  0% {
+    opacity: 0;
+    transform: translate(-120px, 40px) scale(1);
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: translate(100px, -20px) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(130px, -26px) scale(0.4);
+  }
+}
+
+.home-blink {
+  animation: scene-twinkle 1s steps(2, jump-none) infinite;
+}
+
+.home-chase {
+  animation: scene-twinkle 1.2s ease-in-out infinite;
+}
+
+.home-light {
+  animation: scene-twinkle 2s ease-in-out infinite;
+}
+
+.home-beam {
+  animation: home-beam 3s ease-in-out infinite;
+}
+
+@keyframes home-beam {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.home-coral path {
+  transform-origin: bottom;
+  animation: home-coral 3s ease-in-out infinite;
+}
+
+@keyframes home-coral {
+  50% {
+    transform: scaleY(1.12);
+    opacity: 1;
+  }
+}
+
+/* Reduced motion: hold the still frame. */
+.space-trip.is-still .space-scene,
+.space-trip.is-still .space-scene * {
+  animation: none !important;
+}

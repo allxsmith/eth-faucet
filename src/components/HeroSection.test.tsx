@@ -228,3 +228,14 @@ describe('HeroSection', () => {
     });
   });
 });
+
+describe('HeroSection fun', () => {
+  it('makes the whale a trick button and keeps the claim card ahead of the hidden stars', () => {
+    render(<HeroSection><button type="button">Claim</button></HeroSection>);
+    expect(screen.getByRole('button', { name: /make the whale do a trick/i })).toBeInTheDocument();
+    const claim = screen.getByRole('button', { name: 'Claim' });
+    const star = screen.getByRole('button', { name: /gold star/i });
+    // Keyboard users reach the claim form before any star.
+    expect(claim.compareDocumentPosition(star) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
