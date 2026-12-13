@@ -54,7 +54,7 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   // card is its full height before the page scrolls to it.
   const [statusLoaded, setStatusLoaded] = useState(false);
   const noticeRef = useRef<HTMLDivElement>(null);
-  const errorRef = useRef<HTMLParagraphElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   // Back from GitHub or X, or opened at #claim. Read once, before the
   // sign-in status is cleared from the address.
   const landing = useRef(typeof window !== 'undefined' && arrivedAtClaim(window.location));
@@ -106,7 +106,7 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   // it into view when it's off screen; focus stays where the person left it,
   // and role="alert" reads it out.
   useEffect(() => {
-    if (errorCount) keepInView(errorRef.current, { block: 'center' });
+    if (errorCount) keepInView(formRef.current?.querySelector('[role="alert"]') ?? null, { block: 'center' });
   }, [errorCount]);
 
   const signedIn = status.signedIn?.provider ?? null;
@@ -199,7 +199,7 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
           }}
           onError={message => fail(message || null)}
         />
-        <form onSubmit={handleSubmit} noValidate>
+        <form ref={formRef} onSubmit={handleSubmit} noValidate>
           <Input
             label="Your Sepolia address or ENS name"
             placeholder="0x… or name.eth"
@@ -229,7 +229,7 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
             />
           )}
           {error && (
-            <p ref={errorRef} className="has-text-danger mb-3" role="alert">
+            <p className="has-text-danger mb-3" role="alert">
               {error}
             </p>
           )}
