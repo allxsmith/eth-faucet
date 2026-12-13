@@ -27,5 +27,5 @@ export const Earth: Story = { args: { scene: 'earth' } };
 /** The fossil of a cosmic whale on the Moon. */
 export const Moon: Story = { args: { scene: 'moon' } };
 
-/** Cetus Prime, the whales' home world, with its space port. */
+/** Cetus Prime, the whales' home world, with its starbase and the whale city under the waves. */
 export const HomeWorld: Story = { args: { scene: 'home' } };

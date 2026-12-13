@@ -25,7 +25,8 @@
 .earth-moon-ring,
 .earth-moon-glow,
 .home-docking,
-.home-coral path {
+.scene-glint,
+.home-bubbles circle {
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -471,6 +472,36 @@
   }
 }
 
+/* Sunlight off the XRP wreck's bare metal: a small sparkle on the Moon's
+   lit side that flares as the halo brightens, so the Moon reads as a place
+   worth a tap. The same flare shows on the wreck once you land. Still
+   frame: a small steady sparkle. */
+.scene-glint {
+  opacity: 0.75;
+  transform: scale(0.7);
+}
+
+.moon-glint {
+  animation: scene-glint 3.2s ease-in-out infinite;
+}
+
+.wreck-flare {
+  animation: scene-glint 3.2s ease-in-out 1.5s infinite both;
+}
+
+@keyframes scene-glint {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(45deg);
+  }
+  14%,
+  86% {
+    opacity: 0.3;
+    transform: scale(0.4) rotate(0deg);
+  }
+}
+
 /* The Moon */
 .moon-pan {
   transform-box: view-box;
@@ -571,11 +602,11 @@
   }
   80% {
     opacity: 1;
-    transform: translate(100px, -20px) scale(0.6);
+    transform: translate(82px, -44px) scale(0.6);
   }
   100% {
     opacity: 0;
-    transform: translate(130px, -26px) scale(0.4);
+    transform: translate(92px, -47px) scale(0.4);
   }
 }
 
@@ -601,15 +632,49 @@
   }
 }
 
-.home-coral path {
-  transform-origin: bottom;
-  animation: home-coral 3s ease-in-out infinite;
+.home-tree-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: home-tree-sway 4s ease-in-out infinite;
 }
 
-@keyframes home-coral {
+@keyframes home-tree-sway {
+  0%,
+  100% {
+    transform: rotate(-2.5deg);
+  }
   50% {
-    transform: scaleY(1.12);
-    opacity: 1;
+    transform: rotate(2.5deg);
+  }
+}
+
+/* Under the waves: light rays shift, bubbles rise from the city. */
+.home-rays {
+  opacity: 0.07;
+  animation: home-rays 5s ease-in-out infinite alternate;
+}
+
+@keyframes home-rays {
+  to {
+    opacity: 0.14;
+  }
+}
+
+.home-bubbles circle {
+  animation: home-bubble 3.4s ease-in infinite both;
+}
+
+@keyframes home-bubble {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  20% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-70px);
   }
 }
 

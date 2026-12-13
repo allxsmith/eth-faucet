@@ -9,7 +9,7 @@ export const SCENES = [
   {
     id: 'earth',
     title: 'Earth.',
-    caption: 'A cosmic whale swims past the pale blue dot. Tap the Moon to fly there.',
+    caption: 'A cosmic whale swims past the pale blue dot. Something on the Moon glints in the sunlight. Tap the Moon to fly there.',
     ms: 10000,
   },
   {
@@ -21,7 +21,7 @@ export const SCENES = [
   {
     id: 'home',
     title: 'Cetus Prime, the whales’ home world.',
-    caption: 'Pods come and go from the space port above the coral spires.',
+    caption: 'Pods come and go from a starbase marked with the Ether diamond, high above an ocean world. Coral trees line the horizon, and a whale city glows under the waves.',
     ms: 8000,
   },
 ] as const;

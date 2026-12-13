@@ -45,6 +45,25 @@ export const Light: Story = { globals: { theme: 'light' } };
 export const Mobile: Story = { globals: { viewport: { value: 'iphonex', isRotated: false } } };
 
 /**
+ * The smallest phones, 320px wide. Below laptop width the three hidden stars
+ * (gold, blue and teal) sit in the open sky above the headline as 44px tap
+ * targets, so they show as soon as the page opens and are easy to tap.
+ */
+export const SmallPhone: Story = { globals: { viewport: { value: 'iphone5', isRotated: false } } };
+
+/** A large phone, 430px wide: the same three stars in the sky above the headline. */
+export const LargePhone: Story = { globals: { viewport: { value: 'iphone14promax', isRotated: false } } };
+
+/** A phone on its side (932 by 430): the tablet layout, with the stars spread through the sky above the headline. */
+export const PhoneLandscape: Story = { globals: { viewport: { value: 'iphone14promax', isRotated: true } } };
+
+/** An iPad in portrait (768px): still the phone layout, stars above the headline. */
+export const TabletPortrait: Story = { globals: { viewport: { value: 'ipad', isRotated: false } } };
+
+/** An 11-inch iPad in portrait (834px): card beside the headline, stars in the tall sky above it. */
+export const TabletWide: Story = { globals: { viewport: { value: 'ipad11p', isRotated: false } } };
+
+/**
  * On a phone, tapping the hero's button glides down to the claim card, which
  * fades up into view, focuses its heading, and the button goes.
  */

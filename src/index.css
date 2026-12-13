@@ -220,8 +220,9 @@
 }
 
 /* The hidden stars in the hero's sky (HeroStars.tsx), an Easter egg. Each is
-   a 2rem button, big enough to tap, drawn as a small twinkling glint. They
-   sit in the hero's padding, clear of the text and the claim card. */
+   a 2rem button drawn as a small twinkling glint. On a laptop or wider they
+   sit in the hero's padding, clear of the text and the claim card; phones and
+   tablets move them to the sky above the headline (below). */
 .cosmic-hero {
   position: relative;
 }
@@ -313,6 +314,138 @@
   animation-delay: -3.1s;
 }
 
+/* Phones and tablets (anything narrower than a laptop): the desktop spots
+   (the left edge halfway down, the very bottom of the hero) land beside the
+   whale or under the claim card, at the screen's edge, where they are hard to
+   spot and harder to tap. So here they spread through the open sky: the gold
+   one top right, above the headline, and the other two either side, at
+   different heights (below). Each is a 2.75rem (44px) button, a comfortable
+   tap, and glows a little brighter so it reads as more than a background
+   star. */
+@media screen and (max-width: 1023px) {
+  .hero-star {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .hero-star::before {
+    width: 1.5rem;
+    height: 1.5rem;
+    opacity: 0.6;
+  }
+
+  .hero-star::after {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .hero-star-glint {
+    width: 0.9rem;
+    height: 0.9rem;
+  }
+
+  .hero-star.is-battle {
+    top: 0.25rem;
+    right: 0.75rem;
+  }
+
+  .hero-star.is-home {
+    bottom: auto;
+  }
+}
+
+/* Phones: the text runs almost to the screen's edges, so the side stars go
+   in the empty sky round the whale, which sits in the middle of the screen:
+   the blue one by its head, up on the left, and the teal one under its tail,
+   lower on the right. They find the whale with CSS anchor positioning. A
+   browser without it keeps them in the sky above the headline instead, top
+   left and top middle, where they can't cover the text. */
+.whale-button {
+  anchor-name: --hero-whale;
+}
+
+@media screen and (max-width: 768px) {
+  .hero-star.is-earth {
+    top: 0.35rem;
+    left: 0.75rem;
+  }
+
+  .hero-star.is-home {
+    top: 0.1rem;
+    left: 50%;
+  }
+
+  @supports (anchor-name: --hero-whale) {
+    .hero-star.is-earth {
+      position-anchor: --hero-whale;
+      top: calc(anchor(top) + 0.25rem);
+      left: 0.75rem;
+    }
+
+    .hero-star.is-home {
+      position-anchor: --hero-whale;
+      top: calc(anchor(bottom) - 3.25rem);
+      left: auto;
+      right: 0.75rem;
+    }
+  }
+}
+
+/* Tablets have far more sky above the headline (the hero's top padding is
+   9rem there) and a 4.5rem margin either side, so the side stars sit in those
+   margins, clear of the headline and the claim card: blue on the left a
+   little above the middle, teal on the right below it. */
+@media screen and (min-width: 769px) and (max-width: 1023px) {
+  .hero-star.is-battle {
+    top: 2rem;
+    right: 1.5rem;
+  }
+
+  .hero-star.is-earth {
+    top: calc(40% - 1.375rem);
+    left: 1rem;
+  }
+
+  .hero-star.is-home {
+    top: calc(64% - 1.375rem);
+    left: auto;
+    right: 1rem;
+  }
+}
+
+/* A few plain stars clustered beside the gold one, for company. They are
+   only drawn: taps pass straight through them. */
+.hero-star-cluster {
+  position: absolute;
+  top: 5%;
+  right: 85%;
+  width: 3.25rem;
+  height: 2rem;
+  background:
+    radial-gradient(1.6px 1.6px at 18% 30%, #fff4d6 90%, transparent),
+    radial-gradient(1.2px 1.2px at 52% 12%, #ffe6a8 90%, transparent),
+    radial-gradient(1px 1px at 38% 70%, #f4f7ff 90%, transparent),
+    radial-gradient(1.4px 1.4px at 74% 58%, #ffd27a 90%, transparent),
+    radial-gradient(1px 1px at 8% 88%, #ffe6a8 90%, transparent);
+  pointer-events: none;
+  animation: hero-cluster-shimmer 6.3s ease-in-out infinite;
+}
+
+@keyframes hero-cluster-shimmer {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+
+  40% {
+    opacity: 0.55;
+  }
+
+  70% {
+    opacity: 1;
+  }
+}
+
 /* An uneven shimmer: small, irregular dips and flares, never a steady pulse. */
 @keyframes hero-star-twinkle {
   0%,
@@ -387,6 +520,7 @@
   .whale-button .whale-tail,
   .whale-button .whale-star,
   .hero-star-glint,
+  .hero-star-cluster,
   .hero-star::after {
     animation: none !important;
   }
