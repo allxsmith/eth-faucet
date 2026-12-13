@@ -52,6 +52,42 @@ function nextTarget(root: HTMLElement | null): Point {
  * tap anywhere else, or Back to the faucet warps home early. With reduced
  * motion a quick fade stands in for the warp and each scene holds still.
  */
+/** Faint stars scattered over the whole screen, so the sky carries on past
+ * each scene's picture. Seeded, so every trip shows the same uneven sky. */
+const DUST = (() => {
+  // mulberry32: small, and even enough that no two stars share a spot.
+  let value = 7;
+  const next = () => {
+    value = (value + 0x6d2b79f5) | 0;
+    let t = Math.imul(value ^ (value >>> 15), 1 | value);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return Array.from({ length: 160 }, () => {
+    const x = next() * 100;
+    const y = next() * 100;
+    const size = next();
+    const tint = next();
+    return {
+      x: `${x.toFixed(2)}%`,
+      y: `${y.toFixed(2)}%`,
+      r: size > 0.92 ? 1.5 : size > 0.6 ? 1.1 : 0.7,
+      fill: tint > 0.9 ? '#5ee7df' : tint > 0.82 ? '#ffd27a' : '#e6eeff',
+      opacity: 0.35 + size * 0.5,
+    };
+  });
+})();
+
+function SkyDust() {
+  return (
+    <svg className="space-trip-dust" aria-hidden="true" focusable="false">
+      {DUST.map(star => (
+        <circle key={`${star.x}-${star.y}`} cx={star.x} cy={star.y} r={star.r} fill={star.fill} opacity={star.opacity} />
+      ))}
+    </svg>
+  );
+}
+
 export function SpaceTrip({ scene: first, onDone }: SpaceTripProps) {
   const [still] = useState(prefersReducedMotion);
   const [state, setState] = useState<State>({ scene: first, phase: 'in' });
@@ -150,6 +186,7 @@ export function SpaceTrip({ scene: first, onDone }: SpaceTripProps) {
       onClick={onClick}
       onKeyDown={keepFocus}
     >
+      <SkyDust />
       {warping && <WarpField key={state.phase} ms={WARP_MS} />}
       <div className="space-trip-stage">
         {/* The scene starts once the warp lands, so its story plays from the top. */}

@@ -34,4 +34,25 @@ describe('SpaceScene extras', () => {
     expect(container.querySelectorAll('.home-whale').length).toBeGreaterThanOrEqual(4);
     expect(container.querySelector('.home-beam')).not.toBeNull();
   });
+
+  it('draws Earth as Pangea, one supercontinent', () => {
+    const { container } = render(<SpaceScene trip="earth" />);
+    // One landmass in each of the three copies that scroll past as it turns.
+    const land = container.querySelectorAll('.pangea');
+    expect(land).toHaveLength(3);
+    land.forEach(path => expect(path.getAttribute('d')?.match(/Z/g)).toHaveLength(1));
+  });
+
+  it('shows Pangea on the Earth seen from the Moon too', () => {
+    const { container } = render(<SpaceScene trip="moon" />);
+    expect(container.querySelectorAll('.pangea')).toHaveLength(1);
+  });
+
+  it("runs the Moon's ground on past both sides of the picture", () => {
+    const { container } = render(<SpaceScene trip="moon" />);
+    const d = container.querySelector('.moon-ground')?.getAttribute('d') ?? '';
+    const xs = [...d.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map(m => Number(m[1]));
+    expect(Math.min(...xs)).toBeLessThan(0);
+    expect(Math.max(...xs)).toBeGreaterThan(800);
+  });
 });

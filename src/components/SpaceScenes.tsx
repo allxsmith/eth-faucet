@@ -235,13 +235,17 @@ function BattleScene() {
 /* ---------- Earth ---------- */
 
 // Stylised landmasses on one 340-wide strip, drawn twice so the spin loops.
-const LAND = [
-  'M20 70 C40 40 90 40 110 60 C130 80 120 110 96 120 C80 150 60 160 50 140 C30 120 10 100 20 70 Z',
-  'M70 170 C90 160 110 180 104 210 C100 250 80 290 66 300 C60 270 50 240 56 210 C58 190 60 178 70 170 Z',
-  'M170 60 C200 40 250 44 280 60 C310 80 300 110 270 116 C250 120 236 140 220 150 C200 130 180 120 170 100 C160 86 160 70 170 60 Z',
-  'M200 170 C226 160 250 176 248 210 C246 240 228 270 210 276 C196 250 190 220 192 196 C194 182 196 176 200 170 Z',
-  'M280 220 C300 212 330 220 334 240 C320 256 296 258 284 248 C276 240 276 228 280 220 Z',
-];
+/** Pangea, the one supercontinent: Laurasia to the north, Gondwana to the
+ * south, and the Tethys Sea biting in from the east between them. */
+const PANGEA =
+  'M60 60 C90 30 160 20 220 30 C260 36 290 50 300 70 C306 90 290 110 270 118 ' +
+  'C240 126 200 128 175 140 C160 148 158 162 172 170 C200 178 240 180 268 196 ' +
+  'C292 210 296 238 280 260 C258 290 210 312 160 310 C120 308 86 290 78 262 ' +
+  'C70 232 76 200 68 176 C58 150 42 120 46 92 C48 76 52 66 60 60 Z';
+
+/** The Moon's horizon, curving down smoothly beyond the picture's edges. */
+const MOON_HORIZON =
+  'M-800 420 C-500 400 -180 368 0 340 C180 312 600 310 800 345 C1000 380 1300 410 1600 420';
 
 function EarthScene() {
   return (
@@ -286,9 +290,7 @@ function EarthScene() {
         <g className="earth-spin">
           {[0, 340, 680].map(offset => (
             <g key={offset} transform={`translate(${170 + offset} 110)`}>
-              {LAND.map(d => (
-                <path key={d} d={d} fill="#4caf6a" stroke="#8fd19e" strokeOpacity="0.4" strokeWidth="1" />
-              ))}
+              <path className="pangea" d={PANGEA} fill="#4caf6a" stroke="#8fd19e" strokeOpacity="0.4" strokeWidth="1" />
             </g>
           ))}
         </g>
@@ -347,7 +349,7 @@ function MoonScene() {
   return (
     <g className="moon-pan">
       <defs>
-        <linearGradient id="moon-ground" gradientUnits="userSpaceOnUse" x1="0" y1="310" x2="0" y2={H}>
+        <linearGradient id="moon-ground" gradientUnits="userSpaceOnUse" x1="0" y1="310" x2="0" y2={H + 400}>
           <stop offset="0" stopColor="#a4a7b1" />
           <stop offset="1" stopColor="#55585f" />
         </linearGradient>
@@ -361,7 +363,7 @@ function MoonScene() {
       {/* Earth hanging over the lunar horizon */}
       <circle cx="620" cy="105" r="54" fill="#7fc4ff" opacity="0.25" filter="url(#scene-glow)" />
       <circle cx="620" cy="105" r="46" fill="url(#earthrise)" />
-      <path d="M592 84 C604 74 622 78 626 92 C618 102 600 104 594 96 Z M628 118 C640 110 654 116 652 128 C644 136 632 134 628 126 Z" fill="#4caf6a" />
+      <path className="pangea" d={PANGEA} transform="translate(578 65.4) scale(0.24)" fill="#4caf6a" />
       <path d="M620 59 A46 46 0 0 0 620 151 A30 46 0 0 1 620 59 Z" fill="#020617" opacity="0.55" />
 
       {/* Ghostly outline of the whale it once was */}
@@ -377,9 +379,10 @@ function MoonScene() {
 
       {/* Lunar ground and craters */}
       {/* The ground runs on past the picture's edges, so tall or wide screens see no seam. */}
-      <rect x={-W} y="342" width={W * 3} height={H * 2} fill="url(#moon-ground)" />
-      <path d="M0 340 C180 312 600 310 800 345 L800 500 L0 500 Z" fill="url(#moon-ground)" />
-      <path d="M0 340 C180 312 600 310 800 345" fill="none" stroke="#c9ccd4" strokeOpacity="0.6" strokeWidth="1.5" />
+      {/* One smooth horizon that runs on past both sides of the picture, so
+          wide and tall screens show no corner where the ground meets the edge */}
+      <path className="moon-ground" d={`${MOON_HORIZON} L${W * 2} ${H * 3} L${-W} ${H * 3} Z`} fill="url(#moon-ground)" />
+      <path d={MOON_HORIZON} fill="none" stroke="#c9ccd4" strokeOpacity="0.6" strokeWidth="1.5" />
       {[
         [90, 420, 46, 12],
         [700, 410, 54, 13],
