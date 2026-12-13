@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { fn } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import type { ClaimResult } from '../api/faucet';
 import { useFakeFaucet, type FakeFaucetOptions } from '../stories/fakeFaucet';
 import { ClaimCard } from './ClaimCard';
@@ -35,5 +35,26 @@ export const SignedIn: Story = { args: { faucet: { signedIn: 'github' } } };
 
 export const Light: Story = { globals: { theme: 'light' } };
 
-/** About 375px wide: the whale stacks above the claim card. */
+/**
+ * About 375px wide: the whale stacks above the claim card, which stays hidden
+ * (a bestax Reveal) until it comes into view. A "Claim 1 Sepolia ETH" button
+ * under the blurb takes people down to it; scrolling there reveals it too.
+ * Once revealed it stays, and the button fades out. From the tablet width up
+ * there's no button and the card shows beside the headline as before.
+ */
 export const Mobile: Story = { globals: { viewport: { value: 'iphonex', isRotated: false } } };
+
+/**
+ * On a phone, tapping the hero's button glides down to the claim card, which
+ * fades up into view, focuses its heading, and the button goes.
+ */
+export const MobileJumpToClaim: Story = {
+  globals: { viewport: { value: 'iphonex', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('link', { name: /claim 1 sepolia eth/i }));
+    await waitFor(() => expect(canvas.getByRole('heading', { name: /claim 1 sepolia eth/i })).toHaveFocus());
+    await waitFor(() => expect(canvasElement.querySelector('#claim-reveal')).toHaveClass('is-revealed'));
+    await waitFor(() => expect(canvas.getByRole('link', { name: /claim 1 sepolia eth/i })).toHaveClass('is-spent'));
+  },
+};

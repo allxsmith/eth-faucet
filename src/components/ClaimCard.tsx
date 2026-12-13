@@ -164,7 +164,9 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   return (
     <Card id="claim">
       <Card.Header>
-        <Card.Header.Title as="h2">
+        {/* Focused by the hero's phone button (goToClaim), so it's out of the
+            tab order and draws no ring. */}
+        <Card.Header.Title as="h2" id="claim-title" tabIndex={-1}>
           Claim {SITE.dropEth} {SITE.network} ETH
         </Card.Header.Title>
       </Card.Header>
