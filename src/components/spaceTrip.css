@@ -34,7 +34,7 @@
   pointer-events: none;
 }
 
-/* The scene fills what the caption and buttons leave. */
+/* The scene fills the whole screen; the round X floats over it. */
 .space-trip-stage {
   position: relative;
   overflow: hidden;
@@ -79,7 +79,10 @@
 }
 
 .space-trip-footer {
-  position: relative;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 3;
   display: flex;
   flex-wrap: wrap;
