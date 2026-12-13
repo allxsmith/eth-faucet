@@ -10,16 +10,17 @@ export const SITE = {
   /** ETH per claim. Keep in step with DROP_ETH in wrangler.toml. */
   dropEth: 1,
   /**
-   * Placeholder: ETH the faucet may send in any 24 hours, everyone together
-   * (250 claims at 1 ETH). Keep in step with DAILY_CAP_ETH in wrangler.toml.
+   * ETH the faucet may send in any 24 hours, everyone together (72 claims at
+   * 1 ETH), so the wallet's 39,697 Sepolia ETH lasts about 18 months. Keep in
+   * step with DAILY_CAP_ETH in wrangler.toml.
    */
-  dailyCapEth: 250,
+  dailyCapEth: 72,
   /**
    * The part of the daily cap that ENS sign-ins may claim, per UTC day. ENS
    * names are the cheapest way in. Keep in step with ENS_DAILY_CAP_ETH in
    * wrangler.toml.
    */
-  ensDailyCapEth: 25,
+  ensDailyCapEth: 7,
   /** Hours between claims for one GitHub, X or ENS account. */
   cooldownHours: 24,
   /**

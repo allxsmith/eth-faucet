@@ -37,11 +37,11 @@ export interface Env {
   SITE_URL: string;
   /** ETH per claim. Default 1. */
   DROP_ETH?: string;
-  /** ETH the faucet may send in any 24 hours, everyone together. Default 250. */
+  /** ETH the faucet may send in any 24 hours, everyone together. Default 72. */
   DAILY_CAP_ETH?: string;
   /**
    * ETH that ENS sign-ins may claim per UTC day, inside DAILY_CAP_ETH. ENS is
-   * the cheapest way in, so it gets a smaller share. Default 25.
+   * the cheapest way in, so it gets a smaller share. Default 7.
    */
   ENS_DAILY_CAP_ETH?: string;
   /** Billed X account lookups allowed per UTC day (about $0.01 each). Default 500. */

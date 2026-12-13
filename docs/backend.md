@@ -256,7 +256,7 @@ name ties them together on-chain. The page suggests a different address.
 | Setting | Where | Value now |
 | --- | --- | --- |
 | ETH per claim | `DROP_ETH` (wrangler.toml) and `SITE.dropEth` | 1 |
-| ETH per 24 hours, everyone | `DAILY_CAP_ETH` and `SITE.dailyCapEth` | 250 (250 claims) |
+| ETH per 24 hours, everyone | `DAILY_CAP_ETH` and `SITE.dailyCapEth` | 72 (72 claims, about 18 months of the wallet) |
 | Claims per account | fixed | 1 per rolling 24 hours |
 | Payouts per receiving wallet | fixed | 1 per UTC day |
 | Claims per browser | `__Host-cwf_claimed` cookie and localStorage | 1 per 24 hours (a hint only) |
@@ -269,7 +269,7 @@ name ties them together on-chain. The page suggests a different address.
 | Emergency stop | `FAUCET_PAUSED` | "false" |
 | Mainnet wallet checks per UTC day | `WALLET_DAILY_CHECKS` | 3000 (one read each) |
 | Wallet checks per visitor per UTC day | `WALLET_CHECKS_PER_VISITOR` | 10 |
-| ETH per UTC day through ENS sign-in | `ENS_DAILY_CAP_ETH` and `SITE.ensDailyCapEth` | 25 (25 claims) |
+| ETH per UTC day through ENS sign-in | `ENS_DAILY_CAP_ETH` and `SITE.ensDailyCapEth` | 7 (7 claims) |
 | Billed X lookups per UTC day | `X_DAILY_LOOKUPS` | 500 (about $5) |
 | ENS mainnet checks per UTC day | `ENS_DAILY_CHECKS` | 3000 (each runs up to 3 reads) |
 | X lookups per visitor per UTC day | `X_LOOKUPS_PER_VISITOR` | 5 |
