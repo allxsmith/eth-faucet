@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { HeroSection } from './HeroSection';
 
 /** Stand-in for the claim card: its anchor and its focusable heading. */
@@ -25,7 +25,52 @@ beforeEach(() => {
 
 afterEach(() => {
   Element.prototype.scrollIntoView = originalScrollIntoView;
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, '', '/');
 });
+
+/**
+ * A stand-in IntersectionObserver (jsdom has none, and bestax's Reveal shows
+ * its content at once without one). `showAll` reports every observed element
+ * as fully in view, as when the card scrolls onto the screen.
+ */
+function stubIntersectionObserver() {
+  const observers: { callback: IntersectionObserverCallback; nodes: Element[] }[] = [];
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      private entry: { callback: IntersectionObserverCallback; nodes: Element[] };
+      constructor(callback: IntersectionObserverCallback) {
+        this.entry = { callback, nodes: [] };
+        observers.push(this.entry);
+      }
+      observe(node: Element) {
+        this.entry.nodes.push(node);
+      }
+      unobserve(node: Element) {
+        this.entry.nodes = this.entry.nodes.filter(each => each !== node);
+      }
+      disconnect() {
+        this.entry.nodes = [];
+      }
+    }
+  );
+  return {
+    showAll() {
+      for (const { callback, nodes } of observers) {
+        for (const target of nodes) {
+          const rect = target.getBoundingClientRect();
+          callback(
+            [{ target, isIntersecting: true, intersectionRatio: 1, boundingClientRect: rect, intersectionRect: rect, rootBounds: null, time: 0 }],
+            {} as IntersectionObserver
+          );
+        }
+      }
+    },
+  };
+}
+
+const claimButton = () => screen.getByRole('link', { name: /claim 1 sepolia eth/i });
 
 describe('HeroSection', () => {
   it('keeps a gap between the title and the subtitle when the title wraps', () => {
@@ -73,5 +118,65 @@ describe('HeroSection', () => {
     const followed = fireEvent.click(screen.getByRole('link', { name: /claim 1 sepolia eth/i }));
     expect(followed).toBe(true);
     expect(scrolled).toHaveLength(0);
+  });
+
+  describe('the hidden claim card on phones', () => {
+    it('keeps the card in a Reveal, hidden until it comes into view, and the button until then', async () => {
+      const view = stubIntersectionObserver();
+      render(
+        <HeroSection>
+          <FakeCard />
+        </HeroSection>
+      );
+      const reveal = document.getElementById('claim-reveal');
+      expect(reveal).toContainElement(document.getElementById('claim'));
+      expect(reveal).toHaveClass('reveal-fade-up');
+      expect(reveal).not.toHaveClass('is-revealed');
+      expect(claimButton()).not.toHaveClass('is-spent');
+
+      act(() => view.showAll());
+      expect(reveal).toHaveClass('is-revealed');
+      // Revealed once for good: the button fades out (index.css hides it).
+      await waitFor(() => expect(claimButton()).toHaveClass('is-spent'));
+    });
+
+    it('reveals the card when the button takes the page down to it', async () => {
+      const view = stubIntersectionObserver();
+      render(
+        <HeroSection>
+          <FakeCard />
+        </HeroSection>
+      );
+      fireEvent.click(claimButton());
+      expect(scrolled[0]).toHaveAttribute('id', 'claim');
+      // The scroll brings the card into view, which reveals it.
+      act(() => view.showAll());
+      expect(document.getElementById('claim-reveal')).toHaveClass('is-revealed');
+      await waitFor(() => expect(claimButton()).toHaveClass('is-spent'));
+    });
+
+    it('shows the card from the start, with no button, when the page opens at it', () => {
+      // Back from GitHub or X sign-in, or a #claim link.
+      window.history.replaceState(null, '', '/?auth=signed_in#claim');
+      stubIntersectionObserver();
+      render(
+        <HeroSection>
+          <FakeCard />
+        </HeroSection>
+      );
+      expect(document.getElementById('claim-reveal')).toBeNull();
+      expect(document.getElementById('claim')).toBeInTheDocument();
+      expect(claimButton()).toHaveClass('is-spent');
+    });
+
+    it('shows the card at once where the browser has no IntersectionObserver', async () => {
+      render(
+        <HeroSection>
+          <FakeCard />
+        </HeroSection>
+      );
+      expect(document.getElementById('claim-reveal')).toHaveClass('is-revealed');
+      await waitFor(() => expect(claimButton()).toHaveClass('is-spent'));
+    });
   });
 });

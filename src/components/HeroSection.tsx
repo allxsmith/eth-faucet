@@ -1,7 +1,8 @@
-import type { MouseEvent, ReactNode } from 'react';
-import { Button, Column, Columns, Container, Hero, Icon, SubTitle, Title } from '@allxsmith/bestax-bulma';
+import { useState, type MouseEvent, type ReactNode } from 'react';
+import { Button, Column, Columns, Container, Hero, Icon, Reveal, SubTitle, Title } from '@allxsmith/bestax-bulma';
 import { SITE } from '../config';
-import { goToClaim } from '../lib/keepInView';
+import { arrivedAtClaim, goToClaim } from '../lib/keepInView';
+import { useRevealed } from '../lib/useRevealed';
 import { CosmicWhale } from './CosmicWhale';
 import { WhaleArt } from './WhaleLoader';
 
@@ -10,12 +11,17 @@ interface HeroSectionProps {
   children: ReactNode;
 }
 
+/** The bestax Reveal that holds the claim card. */
+const CLAIM_REVEAL_ID = 'claim-reveal';
+
 /**
  * On a phone the card sits below the headline and the whale, so a new
- * visitor sees only the top of its steps. This button takes them straight
- * there. It's a link to #claim, so the browser's own jump is the fallback
- * when the card isn't found, and a modified or middle click still opens it
- * the browser's way (a new tab or window).
+ * visitor would see only the top of its steps. Instead the card stays hidden
+ * until it's wanted: this button takes them down to it, and the card fades up
+ * as it comes into view (scrolling there does the same). It's a link to
+ * #claim, so the browser's own jump is the fallback when the card isn't
+ * found, and a modified or middle click still opens it the browser's way (a
+ * new tab or window).
  */
 function jumpToClaim(event: MouseEvent<HTMLAnchorElement>) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -24,6 +30,14 @@ function jumpToClaim(event: MouseEvent<HTMLAnchorElement>) {
 
 /** Section 2: Hero with the cosmic whale, the promise and the claim card. */
 export function HeroSection({ children }: HeroSectionProps) {
+  // Opened at the card (back from GitHub or X, or a #claim link): it shows
+  // from the start, with no reveal and no button. Read once, before the claim
+  // card clears the sign-in result from the address.
+  const [openAtStart] = useState(() => typeof window !== 'undefined' && arrivedAtClaim(window.location));
+  // Once the card has been revealed it stays, and the button goes. The
+  // button keeps its place as it fades, so the page doesn't jump.
+  const revealed = useRevealed(CLAIM_REVEAL_ID, !openAtStart) || openAtStart;
+
   return (
     <Hero size="medium" id="top" className="cosmic-hero">
       <Hero.Body>
@@ -47,7 +61,7 @@ export function HeroSection({ children }: HeroSectionProps) {
                 isFullwidth
                 visibility="hidden"
                 viewport="tablet"
-                className="claim-jump"
+                className={revealed ? 'claim-jump is-spent' : 'claim-jump'}
               >
                 <span className="icon">
                   <WhaleArt />
@@ -59,7 +73,17 @@ export function HeroSection({ children }: HeroSectionProps) {
               </Button>
               <CosmicWhale className="cosmic-whale" />
             </Column>
-            <Column size="5">{children}</Column>
+            <Column size="5">
+              {openAtStart ? (
+                children
+              ) : (
+                // Hidden on phones until it comes into view; tablets and
+                // desktops show it beside the headline as before (index.css).
+                <Reveal id={CLAIM_REVEAL_ID} className="claim-reveal" animation="fade-up">
+                  {children}
+                </Reveal>
+              )}
+            </Column>
           </Columns>
         </Container>
       </Hero.Body>

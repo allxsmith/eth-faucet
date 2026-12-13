@@ -107,23 +107,37 @@
   }
 }
 
-/* Phones (below Bulma's tablet breakpoint): the headline and blurb take
-   less room, so the whale keeps its full size and the claim card's steps sit
-   nearer the first screen, under the "Claim" button that jumps there.
-   Tablets and desktops keep the full-size text beside the card. */
-@media screen and (max-width: 768px) {
-  .cosmic-hero .title {
-    font-size: 2.25rem;
-  }
-  .cosmic-hero .subtitle {
-    font-size: 1.05rem;
-    line-height: 1.4;
-  }
-}
-
-/* The phone-only button that takes people down to the claim card. */
+/* The phone-only button that takes people down to the claim card. Once the
+   card has been revealed the button fades out but keeps its place, so the
+   page doesn't jump under someone reading the card. */
 .claim-jump {
   margin-top: 0.5rem;
+  transition: opacity 0.3s ease;
+}
+.claim-jump.is-spent {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+}
+
+/* The claim card sits in a bestax Reveal: hidden on phones until it comes
+   into view, then it fades up once. Reveal's first render, before it has
+   mounted, shows the card, so on phones keep it hidden until Reveal takes
+   over and it doesn't flash. With reduced motion bestax shows it at once. */
+@media screen and (max-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .cosmic-hero .claim-reveal:not(.reveal-fade-up) {
+    opacity: 0;
+  }
+}
+/* Tablets and desktops: the card is beside the headline, so it shows from the
+   start with no reveal, as before. */
+@media screen and (min-width: 769px) {
+  .cosmic-hero .claim-reveal.reveal-fade-up {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }
 
 /* The sign-in buttons (GitHub Pro, X Premium, ENS name). Bulma's .buttons
