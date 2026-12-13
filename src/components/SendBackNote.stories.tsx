@@ -16,7 +16,7 @@ type Story = StoryObj<typeof meta>;
 export const OnThePage: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(STORY_FAUCET_ADDRESS)).toBeInTheDocument();
+    await expect(canvas.getByLabelText(`Faucet address ${STORY_FAUCET_ADDRESS}`)).toHaveTextContent('0xFa0C…ffee');
     await expect(canvas.getByRole('button', { name: /copy the faucet address/i })).toBeInTheDocument();
   },
 };

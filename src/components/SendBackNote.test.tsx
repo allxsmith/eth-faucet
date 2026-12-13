@@ -14,7 +14,9 @@ describe('SendBackNote', () => {
     render(<SendBackNote address={ADDRESS} />);
     expect(screen.getByText(/done testing\? send the rest back/i)).toBeInTheDocument();
     expect(screen.getByText(/whatever sepolia eth you don.t use/i)).toBeInTheDocument();
-    expect(screen.getByText(ADDRESS)).toBeInTheDocument();
+    expect(screen.getByText('0x3333…3333')).toBeInTheDocument();
+    expect(screen.queryByText(ADDRESS)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(`Faucet address ${ADDRESS}`)).toHaveAttribute('title', ADDRESS);
     expect(screen.getByRole('button', { name: /copy the faucet address/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /view on etherscan/i })).toHaveAttribute(
       'href',

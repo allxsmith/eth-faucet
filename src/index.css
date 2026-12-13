@@ -638,9 +638,8 @@ html[data-theme='dark'] body {
   outline: none;
 }
 
-/* The faucet's address in the send-back note and footer: 42 characters with
-   no spaces, so let it wrap on phones instead of pushing the page wide. */
+/* The faucet's address in the send-back note, pop-up and footer, shortened
+   like Etherscan's (0x1234…abcd): keep it on one line. */
 .send-back-address {
-  overflow-wrap: anywhere;
-  word-break: break-all;
+  white-space: nowrap;
 }

@@ -135,7 +135,9 @@ describe('App', () => {
       expect(document.getElementById('send-back')).toHaveTextContent(/done testing\? send the rest back/i)
     );
     // Page note and footer both show the whole address, each with a copy button.
-    expect(await screen.findAllByText(DEMO_FAUCET_ADDRESS)).toHaveLength(2);
+    // Page note and footer show it shortened, with the full address as the label.
+    expect(await screen.findAllByLabelText(`Faucet address ${DEMO_FAUCET_ADDRESS}`)).toHaveLength(2);
+    expect(screen.queryByText(DEMO_FAUCET_ADDRESS)).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /copy the faucet address/i })).toHaveLength(2);
     // Demo mode marks the address as made up, on the page and in the footer.
     expect(screen.getAllByText('Example address')).toHaveLength(2);
