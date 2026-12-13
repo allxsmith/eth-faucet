@@ -8,4 +8,4 @@ export const WHALE_TRICKS = [
 export type WhaleTrick = (typeof WHALE_TRICKS)[number]['id'];
 
 /** How long a trick runs, matching the animations in src/index.css. */
-export const TRICK_MS = 1400;
+export const TRICK_MS = 1800;

@@ -11,7 +11,7 @@ function Looping(props: Omit<Parameters<typeof SpaceTrip>[0], 'onDone'>) {
 const meta = {
   title: 'Easter eggs/SpaceTrip',
   component: Looping,
-  args: { scene: 'battle', origin: { x: 120, y: 80 } },
+  args: { scene: 'battle' },
   argTypes: { scene: { control: 'inline-radio', options: ['battle', 'earth', 'moon', 'home'] } },
 } satisfies Meta<typeof Looping>;
 

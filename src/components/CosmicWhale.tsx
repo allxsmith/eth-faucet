@@ -157,8 +157,8 @@ export function CosmicWhale({ className }: { className?: string }) {
             style={
               {
                 '--burst-x': `${(x - 196) * 4}px`,
-                '--burst-y': `${-150 - (index % 3) * 30}px`,
-                animationDelay: `${index * 0.04}s`,
+                '--burst-y': `${-90 - (index % 3) * 20}px`,
+                '--burst-delay': `${index * 0.04}s`,
               } as CSSProperties
             }
             cx={x}

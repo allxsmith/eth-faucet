@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ZOOM_MS, sceneInfo } from '../lib/spaceTrips';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FADE_MS, HOP_MS, WARP_MS, loadTrip, sceneInfo } from '../lib/spaceTrips';
 import { HeroStars } from './HeroStars';
 
 function reducedMotion(on: boolean) {
@@ -15,10 +15,31 @@ function reducedMotion(on: boolean) {
   );
 }
 
+/** Clicks a star and waits for the lazy trip to arrive (promises only, so fake timers are fine). */
+async function openStar(colour: string) {
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`${colour} star`, 'i') }));
+  for (let tries = 0; tries < 10 && !screen.queryByRole('dialog'); tries += 1) {
+    await act(async () => {});
+  }
+  return screen.getByRole('dialog');
+}
+
+function wait(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
 const battle = sceneInfo('battle');
+const earth = sceneInfo('earth');
 const moon = sceneInfo('moon');
 
 describe('HeroStars', () => {
+  beforeAll(async () => {
+    // Fetch the trip's chunk once, as hovering a star would.
+    await loadTrip();
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
@@ -38,11 +59,10 @@ describe('HeroStars', () => {
     ['teal', /home world/i],
   ])('the %s star opens its scene', async (colour, title) => {
     render(<HeroStars />);
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(`${colour} star`, 'i') }));
-    const trip = screen.getByRole('dialog', { name: title });
+    const trip = await openStar(colour);
+    expect(trip).toHaveAccessibleName(title);
     expect(trip).toHaveAttribute('aria-modal', 'true');
-    // The lazy scene arrives in its own chunk.
-    await waitFor(() => expect(trip.querySelector('svg.space-scene')).not.toBeNull());
+    expect(trip.querySelector('svg.space-scene')).not.toBeNull();
   });
 
   describe('with motion', () => {
@@ -51,95 +71,111 @@ describe('HeroStars', () => {
       vi.useFakeTimers();
     });
 
-    it('zooms in, plays, zooms out and returns focus to its star by itself', () => {
+    it('warps out, plays, warps home and returns focus to its star by itself', async () => {
       render(<HeroStars />);
       const star = screen.getByRole('button', { name: /gold star/i });
-      fireEvent.click(star);
-      const trip = screen.getByRole('dialog', { name: /battle/i });
+      const trip = await openStar('gold');
+      expect(trip).toHaveAccessibleName(/battle/i);
       expect(trip).toHaveClass('is-in');
+      expect(trip.querySelector('canvas.warp-field')).not.toBeNull();
       expect(screen.getByRole('button', { name: /back to the faucet/i })).toHaveFocus();
 
-      act(() => {
-        vi.advanceTimersByTime(ZOOM_MS);
-      });
+      wait(WARP_MS);
       expect(trip).toHaveClass('is-play');
-      act(() => {
-        vi.advanceTimersByTime(battle.ms);
-      });
+      expect(trip.querySelector('canvas.warp-field')).toBeNull();
+      wait(battle.ms);
       expect(trip).toHaveClass('is-out');
-      act(() => {
-        vi.advanceTimersByTime(ZOOM_MS);
-      });
+      expect(trip.querySelector('canvas.warp-field')).not.toBeNull();
+      wait(WARP_MS);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(star).toHaveFocus();
     });
 
-    it('Escape skips to the zoom out', () => {
+    it('Escape skips to the warp home', async () => {
       render(<HeroStars />);
-      fireEvent.click(screen.getByRole('button', { name: /blue star/i }));
+      const trip = await openStar('blue');
       fireEvent.keyDown(document, { key: 'Escape' });
-      expect(screen.getByRole('dialog')).toHaveClass('is-out');
-      act(() => {
-        vi.advanceTimersByTime(ZOOM_MS);
-      });
+      expect(trip).toHaveClass('is-out');
+      wait(WARP_MS);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('a click or tap anywhere skips it too', () => {
+    it('a click or tap anywhere skips it too', async () => {
       render(<HeroStars />);
-      fireEvent.click(screen.getByRole('button', { name: /teal star/i }));
-      fireEvent.click(screen.getByRole('dialog'));
-      expect(screen.getByRole('dialog')).toHaveClass('is-out');
+      const trip = await openStar('teal');
+      fireEvent.click(trip);
+      expect(trip).toHaveClass('is-out');
     });
 
-    it('Earth goes on to the Moon with Fly to the Moon, then home by itself', () => {
+    it('Earth zooms on to the Moon with Fly to the Moon, then warps home by itself', async () => {
       render(<HeroStars />);
       const star = screen.getByRole('button', { name: /blue star/i });
-      fireEvent.click(star);
-      expect(screen.getByRole('dialog', { name: /earth/i })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /fly to the moon/i })).toBeInTheDocument();
+      const trip = await openStar('blue');
+      expect(trip).toHaveAccessibleName(/earth/i);
+      // Not mid-jump: the way on shows once the scene does.
+      expect(screen.queryByRole('button', { name: /fly to the moon/i })).not.toBeInTheDocument();
+      wait(WARP_MS);
       fireEvent.click(screen.getByRole('button', { name: /fly to the moon/i }));
-      const trip = screen.getByRole('dialog', { name: /the moon/i });
+      expect(trip).toHaveAccessibleName(/the moon/i);
       expect(trip).toHaveClass('is-play');
-      expect(trip).not.toHaveClass('is-out');
+      // A zoom, not a warp: Earth swells away while the Moon grows in.
+      expect(trip.querySelector('canvas.warp-field')).toBeNull();
+      expect(trip.querySelector('.space-trip-scene.is-leaving')).not.toBeNull();
+      expect(trip.querySelector('.space-trip-scene.is-arriving')).not.toBeNull();
+      // Focus moves from the gone Fly button to Back.
+      expect(screen.getByRole('button', { name: /back to the faucet/i })).toHaveFocus();
+      wait(HOP_MS);
+      expect(trip.querySelector('.space-trip-scene.is-leaving')).toBeNull();
       // The Moon has nowhere further to go.
       expect(screen.queryByRole('button', { name: /fly to the moon/i })).not.toBeInTheDocument();
-      act(() => {
-        vi.advanceTimersByTime(moon.ms);
-      });
+      wait(moon.ms - HOP_MS);
       expect(trip).toHaveClass('is-out');
-      act(() => {
-        vi.advanceTimersByTime(ZOOM_MS);
-      });
+      wait(WARP_MS);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(star).toHaveFocus();
+    });
+
+    it('Earth warps home by itself if nobody goes on', async () => {
+      render(<HeroStars />);
+      const trip = await openStar('blue');
+      wait(WARP_MS);
+      wait(earth.ms);
+      expect(trip).toHaveClass('is-out');
     });
 
     it('a tap on the Moon in the Earth scene flies there too', async () => {
-      vi.useRealTimers();
       render(<HeroStars />);
-      fireEvent.click(screen.getByRole('button', { name: /blue star/i }));
-      const trip = screen.getByRole('dialog', { name: /earth/i });
-      await waitFor(() => expect(trip.querySelector('.scene-next')).not.toBeNull());
+      const trip = await openStar('blue');
+      wait(WARP_MS);
       fireEvent.click(trip.querySelector('.scene-next circle')!);
-      expect(screen.getByRole('dialog', { name: /the moon/i })).toHaveClass('is-play');
+      expect(trip).toHaveAccessibleName(/the moon/i);
+      expect(trip).toHaveClass('is-play');
     });
 
-    it('Tab moves between the trip’s own buttons only', () => {
+    it('a tap on the Moon mid-warp does nothing yet', async () => {
       render(<HeroStars />);
-      fireEvent.click(screen.getByRole('button', { name: /blue star/i }));
+      const trip = await openStar('blue');
+      fireEvent.click(trip.querySelector('.scene-next circle')!);
+      expect(trip).toHaveAccessibleName(/earth/i);
+      expect(trip).toHaveClass('is-in');
+    });
+
+    it('Tab moves between the trip’s own buttons only', async () => {
+      render(<HeroStars />);
+      await openStar('blue');
+      wait(WARP_MS);
       const back = screen.getByRole('button', { name: /back to the faucet/i });
       const fly = screen.getByRole('button', { name: /fly to the moon/i });
-      expect(back).toHaveFocus();
+      back.focus();
       fireEvent.keyDown(back, { key: 'Tab' });
       expect(fly).toHaveFocus();
       fireEvent.keyDown(fly, { key: 'Tab' });
       expect(back).toHaveFocus();
     });
 
-    it('keeps Tab on the Back button while the scene shows', () => {
+    it('keeps Tab on the Back button while the scene shows', async () => {
       render(<HeroStars />);
-      fireEvent.click(screen.getByRole('button', { name: /gold star/i }));
+      await openStar('gold');
       const back = screen.getByRole('button', { name: /back to the faucet/i });
       fireEvent.keyDown(back, { key: 'Tab' });
       expect(back).toHaveFocus();
@@ -152,25 +188,43 @@ describe('HeroStars', () => {
       vi.useFakeTimers();
     });
 
-    it('shows a still scene with no zoom, and Back closes it at once', () => {
+    it('fades in a still scene with no warp, and Back fades it out', async () => {
       render(<HeroStars />);
       const star = screen.getByRole('button', { name: /gold star/i });
-      fireEvent.click(star);
-      const trip = screen.getByRole('dialog', { name: /battle/i });
+      const trip = await openStar('gold');
       expect(trip).toHaveClass('is-still');
+      expect(trip.querySelector('canvas.warp-field')).toBeNull();
+      wait(FADE_MS);
       expect(trip).toHaveClass('is-play');
       fireEvent.click(screen.getByRole('button', { name: /back to the faucet/i }));
+      expect(trip.querySelector('canvas.warp-field')).toBeNull();
+      wait(FADE_MS);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(star).toHaveFocus();
     });
 
-    it('still returns by itself', () => {
+    it('still returns by itself', async () => {
       render(<HeroStars />);
-      fireEvent.click(screen.getByRole('button', { name: /gold star/i }));
-      act(() => {
-        vi.advanceTimersByTime(battle.ms);
-      });
+      await openStar('gold');
+      wait(FADE_MS);
+      wait(battle.ms);
+      wait(FADE_MS);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
+  });
+
+  it('a failed download closes the trip and leaves the page as it was', async () => {
+    vi.resetModules();
+    vi.doMock('../lib/spaceTrips', async importOriginal => ({
+      ...(await importOriginal<typeof import('../lib/spaceTrips')>()),
+      loadTrip: () => Promise.reject(new Error('offline')),
+    }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { HeroStars: Fresh } = await import('./HeroStars');
+    render(<Fresh />);
+    fireEvent.click(screen.getByRole('button', { name: /gold star/i }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /gold star/i })).toBeInTheDocument();
+    vi.doUnmock('../lib/spaceTrips');
   });
 });

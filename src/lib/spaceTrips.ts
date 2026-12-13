@@ -44,13 +44,27 @@ export function sceneInfo(id: SceneId) {
   return SCENES.find(scene => scene.id === id) ?? SCENES[0];
 }
 
-/** How long each zoom in and out takes (see .space-trip in src/index.css). */
-export const ZOOM_MS = 800;
+/** How long the warp jump takes, out to a scene and back home. */
+export const WARP_MS = 1200;
 
-let scenes: Promise<typeof import('../components/SpaceScenes')> | undefined;
+/** With reduced motion, a quick fade in and out stands in for the warp. */
+export const FADE_MS = 250;
 
-/** Loads the scene art once. It's its own chunk, off the first page load. */
-export function loadScenes() {
-  scenes ??= import('../components/SpaceScenes');
-  return scenes;
+/** How long the zoom from Earth to the Moon takes (see .space-trip-scene). */
+export const HOP_MS = 900;
+
+let trip: Promise<typeof import('../components/SpaceTrip')> | undefined;
+
+/**
+ * Loads the trip (the warp, the scenes and their CSS) once. It's its own
+ * chunk, off the first page load, fetched when a star is pointed at, focused
+ * or clicked. A failed load (a flaky network, or a deploy that replaced the
+ * chunk) is not kept, so the next star tries again.
+ */
+export function loadTrip() {
+  trip ??= import('../components/SpaceTrip').catch((error: unknown) => {
+    trip = undefined;
+    throw error;
+  });
+  return trip;
 }

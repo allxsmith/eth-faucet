@@ -1,7 +1,5 @@
 import { Button } from '@allxsmith/bestax-bulma';
 import {
-  Suspense,
-  lazy,
   useEffect,
   useId,
   useRef,
@@ -12,9 +10,10 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { prefersReducedMotion } from '../lib/motion';
-import { NEXT_SCENE, ZOOM_MS, loadScenes, sceneInfo, type SceneId } from '../lib/spaceTrips';
-
-const SpaceScene = lazy(loadScenes);
+import { FADE_MS, HOP_MS, NEXT_SCENE, WARP_MS, sceneInfo, type SceneId } from '../lib/spaceTrips';
+import SpaceScene from './SpaceScenes';
+import { WarpField } from './WarpField';
+import './spaceTrip.css';
 
 type Phase = 'in' | 'play' | 'out';
 
@@ -23,11 +22,9 @@ interface Point {
   y: number;
 }
 
-interface SpaceTripProps {
+export interface SpaceTripProps {
   /** The scene the star opens. */
   scene: SceneId;
-  /** The star's centre on screen, where the zoom starts and ends. */
-  origin: Point;
   /** Called once the trip is over and the page is back. */
   onDone: () => void;
 }
@@ -37,7 +34,7 @@ interface State {
   phase: Phase;
   /** The scene being left for the next one, zooming away under it. */
   leaving?: SceneId;
-  /** Where the next scene opens from (the Moon, say). */
+  /** Where the next scene grows from (the Moon, say). */
   hop?: Point;
 }
 
@@ -49,76 +46,74 @@ function nextTarget(root: HTMLElement | null): Point {
 }
 
 /**
- * The Easter egg's trip: space zooms in from the star, a short scene plays,
- * and it zooms back to the page by itself. Earth's scene goes on to the Moon
+ * The Easter egg's trip: a warp jump out to a short scene, which plays and
+ * then warps back to the page by itself. Earth's scene zooms on to the Moon
  * when someone taps the Moon or presses Fly to the Moon. Escape, a click or
- * tap anywhere else, or Back to the faucet ends it early. With reduced
- * motion there's no zoom and each scene holds still.
+ * tap anywhere else, or Back to the faucet warps home early. With reduced
+ * motion a quick fade stands in for the warp and each scene holds still.
  */
-export function SpaceTrip({ scene: first, origin, onDone }: SpaceTripProps) {
+export function SpaceTrip({ scene: first, onDone }: SpaceTripProps) {
   const [still] = useState(prefersReducedMotion);
-  const [state, setState] = useState<State>({ scene: first, phase: still ? 'play' : 'in' });
+  const [state, setState] = useState<State>({ scene: first, phase: 'in' });
   const root = useRef<HTMLDivElement>(null);
   const finished = useRef(false);
   const done = useRef(onDone);
   const captionId = useId();
   const info = sceneInfo(state.scene);
   const next = NEXT_SCENE[state.scene];
+  const jumpMs = still ? FADE_MS : WARP_MS;
 
   useEffect(() => {
     done.current = onDone;
   }, [onDone]);
 
-  function finish() {
-    if (finished.current) return;
-    finished.current = true;
-    done.current();
-  }
-
   function leave() {
-    if (still) finish();
-    else setState(current => (current.phase === 'out' ? current : { ...current, phase: 'out' }));
+    setState(current => (current.phase === 'out' ? current : { ...current, phase: 'out', leaving: undefined }));
   }
 
   function goOn(hop: Point) {
-    if (!next || state.phase === 'out') return;
+    // Not mid-jump: the warp in finishes first, and the warp home is final.
+    if (!next || state.phase !== 'play') return;
     setState(current => ({ scene: next.scene, phase: 'play', leaving: current.scene, hop }));
   }
 
   // Each phase hands on to the next after its time.
   useEffect(() => {
-    const wait = state.phase === 'play' ? sceneInfo(state.scene).ms : ZOOM_MS;
+    const wait = state.phase === 'play' ? sceneInfo(state.scene).ms : jumpMs;
     const timer = setTimeout(() => {
       if (state.phase === 'in') setState(current => ({ ...current, phase: 'play' }));
-      else if (state.phase === 'play' && !still) setState(current => ({ ...current, phase: 'out' }));
-      else finish();
+      else if (state.phase === 'play') setState(current => ({ ...current, phase: 'out', leaving: undefined }));
+      else if (!finished.current) {
+        finished.current = true;
+        done.current();
+      }
     }, wait);
     return () => clearTimeout(timer);
-  }, [state.phase, state.scene, still]);
+  }, [state.phase, state.scene, jumpMs]);
 
-  // The scene being left goes once the next has opened over it.
+  // The scene being left goes once the next has grown over it.
   useEffect(() => {
     if (!state.leaving) return undefined;
-    const timer = setTimeout(() => setState(current => ({ ...current, leaving: undefined })), ZOOM_MS);
+    const timer = setTimeout(() => setState(current => ({ ...current, leaving: undefined })), HOP_MS);
     return () => clearTimeout(timer);
   }, [state.leaving]);
 
-  // Escape ends the trip from anywhere.
+  // Escape warps home from anywhere.
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent) {
       if (event.key !== 'Escape') return;
       event.preventDefault();
-      if (still) finish();
-      else setState(current => ({ ...current, phase: 'out' }));
+      setState(current => (current.phase === 'out' ? current : { ...current, phase: 'out', leaving: undefined }));
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [still]);
+  }, []);
 
-  // Back takes focus, so Enter or Space ends the trip too.
+  // Back takes focus when the trip opens, and again on the Moon, where the
+  // Fly button it may have been on is gone.
   useEffect(() => {
     root.current?.querySelector<HTMLElement>('.space-trip-back')?.focus({ preventScroll: true });
-  }, []);
+  }, [state.scene]);
 
   function onClick(event: MouseEvent<HTMLDivElement>) {
     const target = event.target as Element;
@@ -139,10 +134,10 @@ export function SpaceTrip({ scene: first, origin, onDone }: SpaceTripProps) {
     controls[(at + step + controls.length) % controls.length].focus();
   }
 
-  const style = { '--trip-x': `${origin.x}px`, '--trip-y': `${origin.y}px` } as CSSProperties;
   const hopStyle = state.hop
     ? ({ '--hop-x': `${state.hop.x}px`, '--hop-y': `${state.hop.y}px` } as CSSProperties)
     : undefined;
+  const warping = !still && state.phase !== 'play';
 
   return createPortal(
     <div
@@ -152,16 +147,14 @@ export function SpaceTrip({ scene: first, origin, onDone }: SpaceTripProps) {
       aria-modal="true"
       aria-label={info.title}
       aria-describedby={captionId}
-      style={style}
       onClick={onClick}
       onKeyDown={keepFocus}
     >
+      {warping && <WarpField key={state.phase} ms={WARP_MS} />}
       <div className="space-trip-stage">
         {state.leaving && (
           <div key={state.leaving} className="space-trip-scene is-leaving" style={hopStyle}>
-            <Suspense fallback={null}>
-              <SpaceScene trip={state.leaving} />
-            </Suspense>
+            <SpaceScene trip={state.leaving} />
           </div>
         )}
         <div
@@ -169,9 +162,7 @@ export function SpaceTrip({ scene: first, origin, onDone }: SpaceTripProps) {
           className={['space-trip-scene', state.leaving && 'is-arriving'].filter(Boolean).join(' ')}
           style={hopStyle}
         >
-          <Suspense fallback={null}>
-            <SpaceScene trip={state.scene} />
-          </Suspense>
+          <SpaceScene trip={state.scene} />
         </div>
       </div>
       <div className="space-trip-footer">
@@ -179,7 +170,7 @@ export function SpaceTrip({ scene: first, origin, onDone }: SpaceTripProps) {
           <strong>{info.title}</strong> {info.caption}
         </p>
         <div className="buttons is-centered">
-          {next && state.phase !== 'out' && (
+          {next && state.phase === 'play' && (
             <Button className="space-trip-next" color="info" isRounded size="small">
               {next.label}
             </Button>

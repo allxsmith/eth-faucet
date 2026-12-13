@@ -110,6 +110,7 @@
 
 .whale-button .cosmic-whale {
   margin-top: 0;
+  overflow: visible;
   transition: filter 0.4s ease;
 }
 
@@ -136,14 +137,13 @@
   transform-origin: center;
 }
 
-.whale-button[data-trick='spout'] .whale-burst-drop,
-.whale-button[data-trick='breach'] .whale-burst-drop {
-  animation: whale-burst 1.2s ease-out both;
+.whale-button[data-trick='spout'] .whale-burst-drop {
+  animation: whale-burst 1.2s ease-out var(--burst-delay) both;
 }
 
+/* The breach splashes as the whale lands. */
 .whale-button[data-trick='breach'] .whale-burst-drop {
-  animation-duration: 0.8s;
-  animation-delay: 0.9s;
+  animation: whale-burst 0.6s ease-out calc(var(--burst-delay) + 0.9s) both;
 }
 
 .whale-button[data-trick='flip'] {
@@ -278,13 +278,13 @@
   animation-delay: 1.1s;
 }
 
-.hero-star.is-moon {
+.hero-star.is-home {
   bottom: 0.5rem;
   left: 46%;
-  color: #e6e9f2;
+  color: #5ee7df;
 }
 
-.hero-star.is-moon .hero-star-glint {
+.hero-star.is-home .hero-star-glint {
   animation-delay: 2.2s;
 }
 
@@ -300,86 +300,7 @@
   }
 }
 
-/* The trip a hidden star opens (SpaceTrip.tsx): space opens out of the star
-   as a growing circle while the scene zooms up from it, and closes back
-   into it at the end. */
-.space-trip {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-  color: #e8eeff;
-  background:
-    radial-gradient(ellipse 70% 60% at 50% 40%, rgb(63 114 201 / 0.25), transparent 70%),
-    #03050f;
-  cursor: pointer;
-  clip-path: circle(150vmax at var(--trip-x) var(--trip-y));
-}
 
-.space-trip.is-in {
-  animation: space-trip-open 0.8s cubic-bezier(0.6, 0, 0.4, 1) both;
-}
-
-.space-trip.is-out {
-  animation: space-trip-close 0.8s cubic-bezier(0.6, 0, 0.4, 1) both;
-}
-
-.space-trip-scene {
-  flex: 1;
-  min-height: 0;
-  transform-origin: var(--trip-x) var(--trip-y);
-}
-
-.space-trip.is-in .space-trip-scene {
-  animation: space-trip-zoom-in 0.8s cubic-bezier(0.6, 0, 0.4, 1) both;
-}
-
-.space-trip.is-out .space-trip-scene {
-  animation: space-trip-zoom-out 0.8s cubic-bezier(0.6, 0, 0.4, 1) both;
-}
-
-.space-trip-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem 1rem;
-  padding: 1rem 1.5rem 1.5rem;
-  text-align: center;
-}
-
-.space-trip-caption {
-  max-width: 36rem;
-}
-
-.space-trip-caption strong {
-  color: #ffffff;
-}
-
-@keyframes space-trip-open {
-  from {
-    clip-path: circle(0 at var(--trip-x) var(--trip-y));
-  }
-}
-
-@keyframes space-trip-close {
-  to {
-    clip-path: circle(0 at var(--trip-x) var(--trip-y));
-  }
-}
-
-@keyframes space-trip-zoom-in {
-  from {
-    transform: scale(0.08);
-  }
-}
-
-@keyframes space-trip-zoom-out {
-  to {
-    transform: scale(0.08);
-  }
-}
 
 @keyframes whale-drift {
   0%,
@@ -395,9 +316,7 @@
   .cosmic-whale,
   .whale-button[data-trick],
   .whale-button .whale-star,
-  .hero-star-glint,
-  .space-trip,
-  .space-trip-scene {
+  .hero-star-glint {
     animation: none !important;
   }
 
