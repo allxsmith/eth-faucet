@@ -1,0 +1,10 @@
+# Cosmic Whale Faucet: every crawler, search and AI alike, is welcome on the
+# pages so people can find the faucet. The API is for the page itself, so
+# crawlers stay off it: each /api/ request runs the Worker, and some reach
+# paid lookups (X, ENS) or the RPC. Static pages and files are served as
+# Workers static assets and don't use the Worker's free-tier request quota.
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://cosmicwhale.dev/sitemap.xml
