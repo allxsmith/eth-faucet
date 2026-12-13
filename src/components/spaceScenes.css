@@ -7,6 +7,8 @@
   display: block;
   width: 100%;
   height: 100%;
+  /* Skies and ground may run past the picture to fill a tall or wide screen. */
+  overflow: visible;
 }
 
 /* Only the animated parts turn about their own centre: the art's own

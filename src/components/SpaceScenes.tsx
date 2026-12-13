@@ -256,7 +256,7 @@ function EarthScene() {
           <stop offset="0.35" stopColor="#020617" stopOpacity="0" />
           <stop offset="1" stopColor="#020617" stopOpacity="0.75" />
         </linearGradient>
-        <radialGradient id="sun-glow" cx="1" cy="0.3" r="0.8">
+        <radialGradient id="sun-glow">
           <stop offset="0" stopColor="#fff3d6" stopOpacity="0.5" />
           <stop offset="1" stopColor="#fff3d6" stopOpacity="0" />
         </radialGradient>
@@ -264,7 +264,7 @@ function EarthScene() {
           <circle cx="400" cy="270" r="170" />
         </clipPath>
       </defs>
-      <rect width={W} height={H} fill="url(#sun-glow)" />
+      <circle cx={W} cy="150" r="460" fill="url(#sun-glow)" />
       <Stars count={80} seed={23} />
       {/* The Moon: tap it to fly there (SpaceTrip handles the tap). */}
       <g className="scene-next">
@@ -347,7 +347,7 @@ function MoonScene() {
   return (
     <g className="moon-pan">
       <defs>
-        <linearGradient id="moon-ground" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="moon-ground" gradientUnits="userSpaceOnUse" x1="0" y1="310" x2="0" y2={H}>
           <stop offset="0" stopColor="#a4a7b1" />
           <stop offset="1" stopColor="#55585f" />
         </linearGradient>
@@ -376,6 +376,8 @@ function MoonScene() {
       />
 
       {/* Lunar ground and craters */}
+      {/* The ground runs on past the picture's edges, so tall or wide screens see no seam. */}
+      <rect x={-W} y="342" width={W * 3} height={H * 2} fill="url(#moon-ground)" />
       <path d="M0 340 C180 312 600 310 800 345 L800 500 L0 500 Z" fill="url(#moon-ground)" />
       <path d="M0 340 C180 312 600 310 800 345" fill="none" stroke="#c9ccd4" strokeOpacity="0.6" strokeWidth="1.5" />
       {[
@@ -475,7 +477,7 @@ function HomeWorldScene() {
   return (
     <>
       <defs>
-        <linearGradient id="home-sky" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="home-sky" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={H}>
           <stop offset="0" stopColor="#060b24" />
           <stop offset="1" stopColor="#123a5c" />
         </linearGradient>
@@ -493,7 +495,8 @@ function HomeWorldScene() {
           <stop offset="1" stopColor="#3fb8c9" />
         </radialGradient>
       </defs>
-      <rect width={W} height={H} fill="url(#home-sky)" />
+      {/* The sky runs on past the picture's edges, so tall or wide screens see no seam. */}
+      <rect x={-W} y={-H * 2} width={W * 3} height={H * 5} fill="url(#home-sky)" />
       <Stars count={80} seed={53} maxY={330} />
       {/* Twin suns */}
       <circle cx="120" cy="80" r="16" fill="#ffd27a" filter="url(#scene-glow)" />

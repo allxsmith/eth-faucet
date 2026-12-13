@@ -9,8 +9,8 @@ interface WarpStar {
 const STAR_COUNT = 320;
 
 /** A fresh star somewhere ahead, scattered round the line of flight. */
-function spawn(z = Math.random()): WarpStar {
-  return { x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 2, z: Math.max(z, 0.05) };
+function spawn(spreadX: number, spreadY: number, z = Math.random()): WarpStar {
+  return { x: (Math.random() - 0.5) * 2 * spreadX, y: (Math.random() - 0.5) * 2 * spreadY, z: Math.max(z, 0.05) };
 }
 
 interface WarpFieldProps {
@@ -46,10 +46,13 @@ export function WarpField({ ms }: WarpFieldProps) {
     element.height = Math.round(height * ratio);
     draw.scale(ratio, ratio);
 
-    const stars = Array.from({ length: STAR_COUNT }, () => spawn());
+    // Stars fill the whole screen, tall or wide.
+    const reach = Math.min(width, height) * 0.5;
+    const spreadX = width / 2 / reach;
+    const spreadY = height / 2 / reach;
+    const stars = Array.from({ length: STAR_COUNT }, () => spawn(spreadX, spreadY));
     const cx = width / 2;
     const cy = height / 2;
-    const reach = Math.max(width, height) * 0.6;
     const start = performance.now();
     let last = start;
     let frame = 0;
@@ -60,29 +63,32 @@ export function WarpField({ ms }: WarpFieldProps) {
       const t = Math.min((now - start) / ms, 1);
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
-      // Speed builds slowly, then rushes: depth per second.
-      const speed = 0.15 + 3.2 * t * t;
+      // Speed builds, then rushes: depth per second.
+      const speed = 0.5 + 5.5 * t * t;
+      // Each streak runs from where the star was a moment ago, so it
+      // stretches as the speed builds, whatever the frame rate.
+      const trail = 0.04 + 0.12 * t;
 
-      draw.fillStyle = 'rgb(3 5 15 / 0.55)';
+      draw.fillStyle = 'rgb(3 5 15 / 0.45)';
       draw.fillRect(0, 0, width, height);
       draw.lineCap = 'round';
 
       for (let i = 0; i < stars.length; i++) {
         const star = stars[i];
-        const [fromX, fromY] = project(star);
         star.z -= speed * dt;
         if (star.z <= 0.02) {
-          stars[i] = spawn(1);
+          stars[i] = spawn(spreadX, spreadY, 1);
           continue;
         }
         const [toX, toY] = project(star);
+        const [fromX, fromY] = project({ ...star, z: star.z + trail * speed });
         if (toX < -50 || toX > width + 50 || toY < -50 || toY > height + 50) {
-          stars[i] = spawn(1);
+          stars[i] = spawn(spreadX, spreadY, 1);
           continue;
         }
         const near = 1 - star.z;
-        draw.strokeStyle = i % 7 === 0 ? `rgb(94 231 223 / ${0.4 + near * 0.6})` : `rgb(230 238 255 / ${0.3 + near * 0.7})`;
-        draw.lineWidth = 0.6 + near * 2.2;
+        draw.strokeStyle = i % 7 === 0 ? `rgb(94 231 223 / ${0.4 + near * 0.6})` : `rgb(230 238 255 / ${0.45 + near * 0.55})`;
+        draw.lineWidth = 0.8 + near * 2.4;
         draw.beginPath();
         draw.moveTo(fromX, fromY);
         draw.lineTo(toX, toY);
