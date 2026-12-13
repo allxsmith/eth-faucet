@@ -60,7 +60,7 @@ export default function App({ client = defaultFaucet }: AppProps) {
         <HeroSection>
           <ClaimCard client={client} onClaimed={handleClaimed} />
           {afterClaim.kind === 'notification' && (
-            <ClaimNotification claim={afterClaim.claim} onClose={close} faucetAddress={faucetAddress} />
+            <ClaimNotification claim={afterClaim.claim} onClose={close} faucetAddress={faucetAddress} isDemo={isDemo} />
           )}
         </HeroSection>
         <StatsSection stats={stats} />
@@ -71,7 +71,7 @@ export default function App({ client = defaultFaucet }: AppProps) {
         <PrivacySection />
         <BuiltWithBand />
       </main>
-      <SiteFooter donateAddress={faucetAddress ?? ''} />
+      <SiteFooter donateAddress={faucetAddress ?? ''} isDemo={isDemo} />
       {afterClaim.kind === 'modal' && (
         <BuiltWithModal claim={afterClaim.claim} onClose={close} faucetAddress={faucetAddress} isDemo={isDemo} />
       )}

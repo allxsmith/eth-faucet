@@ -30,4 +30,9 @@ describe('SiteFooter', () => {
       'bestax on npm',
     ]);
   });
+
+  it('marks a demo address as an example', () => {
+    render(<SiteFooter donateAddress={ADDRESS} isDemo />);
+    expect(screen.getByText('Example address')).toBeInTheDocument();
+  });
 });

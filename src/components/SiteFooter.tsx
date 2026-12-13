@@ -8,6 +8,7 @@ import {
   Group,
   Link,
   Paragraph,
+  Tag,
   UnorderedList,
 } from '@allxsmith/bestax-bulma';
 import { LINKS, SITE } from '../config';
@@ -19,10 +20,12 @@ interface SiteFooterProps {
    * from /api/stats. Empty (before the numbers load) hides it.
    */
   donateAddress?: string;
+  /** Demo mode: the address is made up, and the footer says so. */
+  isDemo?: boolean;
 }
 
 /** Section 10: footer with the faucet's send-back address and links. */
-export function SiteFooter({ donateAddress = '' }: SiteFooterProps) {
+export function SiteFooter({ donateAddress = '', isDemo = false }: SiteFooterProps) {
   return (
     <Footer>
       <Container>
@@ -33,6 +36,11 @@ export function SiteFooter({ donateAddress = '' }: SiteFooterProps) {
               <Group gap="2">
                 <Code className="send-back-address">{donateAddress}</Code>
                 <CopyButton value={donateAddress} size="small" labels={{ copy: 'Copy the faucet address' }} />
+                {isDemo && (
+                  <Tag color="warning" isLight>
+                    Example address
+                  </Tag>
+                )}
               </Group>
             ) : (
               <Paragraph textColor="grey">The faucet's address shows here once the page's numbers load.</Paragraph>

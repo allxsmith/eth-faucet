@@ -1,4 +1,4 @@
-import { CopyButton, Link, Notification } from '@allxsmith/bestax-bulma';
+import { CopyButton, Link, Notification, Tag } from '@allxsmith/bestax-bulma';
 import type { ClaimResult } from '../api/faucet';
 import { LINKS, SITE } from '../config';
 import { shortAddress } from '../lib/address';
@@ -9,13 +9,15 @@ interface ClaimNotificationProps {
   onClose: () => void;
   /** The faucet wallet's public address, for the send-back ask. None hides it. */
   faucetAddress?: string | null;
+  /** Demo mode: the faucet address is made up, and the note says so. */
+  isDemo?: boolean;
 }
 
 /**
  * The quieter note after later claims, once a browser has seen the modal,
  * with the same ask to send unused ETH back to the faucet.
  */
-export function ClaimNotification({ claim, onClose, faucetAddress = null }: ClaimNotificationProps) {
+export function ClaimNotification({ claim, onClose, faucetAddress = null, isDemo = false }: ClaimNotificationProps) {
   return (
     <Notification color="success" isLight hasDelete onDelete={onClose} mt="4">
       {claim.amountEth} {SITE.network} ETH is on its way.{' '}
@@ -42,6 +44,14 @@ export function ClaimNotification({ claim, onClose, faucetAddress = null }: Clai
             labels={{ copy: 'Copy the faucet address' }}
           />{' '}
           so the faucet lasts longer.
+          {isDemo && (
+            <>
+              {' '}
+              <Tag color="warning" isLight>
+                Example address
+              </Tag>
+            </>
+          )}
         </>
       )}
     </Notification>

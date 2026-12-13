@@ -137,8 +137,8 @@ describe('App', () => {
     // Page note and footer both show the whole address, each with a copy button.
     expect(await screen.findAllByText(DEMO_FAUCET_ADDRESS)).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: /copy the faucet address/i })).toHaveLength(2);
-    // Demo mode marks the address as made up.
-    expect(screen.getByText('Example address')).toBeInTheDocument();
+    // Demo mode marks the address as made up, on the page and in the footer.
+    expect(screen.getAllByText('Example address')).toHaveLength(2);
     // The FAQ answer is folded shut, so its link is hidden until opened.
     expect(screen.getByRole('link', { name: /done testing\? send the rest back/i, hidden: true })).toHaveAttribute(
       'href',
@@ -159,5 +159,7 @@ describe('App', () => {
     await signInWithGithub(user);
     await claim(user);
     expect(await screen.findByText(/send what.s left back to/i)).toBeInTheDocument();
+    // Page, footer and the later-claim note all mark the demo address.
+    expect(screen.getAllByText('Example address')).toHaveLength(3);
   });
 });
