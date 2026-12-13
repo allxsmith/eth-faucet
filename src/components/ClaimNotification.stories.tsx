@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { STORY_FAUCET_ADDRESS } from '../stories/fakeFaucet';
 import { ClaimNotification } from './ClaimNotification';
 
 const meta = {
@@ -13,4 +14,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const AfterLaterClaim: Story = {};
+/** A later claim: a quiet note, with the ask to send unused ETH back. */
+export const AfterLaterClaim: Story = { args: { faucetAddress: STORY_FAUCET_ADDRESS } };
+
+/** Before the faucet's address has loaded. */
+export const WithoutFaucetAddress: Story = {};

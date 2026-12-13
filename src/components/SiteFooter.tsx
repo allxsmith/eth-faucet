@@ -14,12 +14,15 @@ import { LINKS, SITE } from '../config';
 import { withUtm } from '../lib/utm';
 
 interface SiteFooterProps {
-  /** Where people can send leftover ETH. Empty hides the address. */
+  /**
+   * Where people can send leftover ETH: the faucet wallet's public address
+   * from /api/stats. Empty (before the numbers load) hides it.
+   */
   donateAddress?: string;
 }
 
-/** Section 10: footer with donate-back address and links. */
-export function SiteFooter({ donateAddress = SITE.donateAddress }: SiteFooterProps) {
+/** Section 10: footer with the faucet's send-back address and links. */
+export function SiteFooter({ donateAddress = '' }: SiteFooterProps) {
   return (
     <Footer>
       <Container>
@@ -28,11 +31,11 @@ export function SiteFooter({ donateAddress = SITE.donateAddress }: SiteFooterPro
             <Paragraph textWeight="semibold">Send leftover ETH back</Paragraph>
             {donateAddress ? (
               <Group gap="2">
-                <Code>{donateAddress}</Code>
-                <CopyButton value={donateAddress} size="small" />
+                <Code className="send-back-address">{donateAddress}</Code>
+                <CopyButton value={donateAddress} size="small" labels={{ copy: 'Copy the faucet address' }} />
               </Group>
             ) : (
-              <Paragraph textColor="grey">Address coming when the faucet goes live.</Paragraph>
+              <Paragraph textColor="grey">The faucet's address shows here once the page's numbers load.</Paragraph>
             )}
           </Column>
           <Column>

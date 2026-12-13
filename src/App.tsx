@@ -50,6 +50,8 @@ export default function App({ client = defaultFaucet }: AppProps) {
   }
 
   const close = () => setAfterClaim({ kind: 'none' });
+  const faucetAddress = stats.status === 'ready' ? stats.data.faucetAddress : null;
+  const isDemo = stats.status === 'ready' && stats.isDemo;
 
   return (
     <SiteTheme mode={mode}>
@@ -58,7 +60,7 @@ export default function App({ client = defaultFaucet }: AppProps) {
         <HeroSection>
           <ClaimCard client={client} onClaimed={handleClaimed} />
           {afterClaim.kind === 'notification' && (
-            <ClaimNotification claim={afterClaim.claim} onClose={close} />
+            <ClaimNotification claim={afterClaim.claim} onClose={close} faucetAddress={faucetAddress} />
           )}
         </HeroSection>
         <StatsSection stats={stats} />
@@ -69,9 +71,9 @@ export default function App({ client = defaultFaucet }: AppProps) {
         <PrivacySection />
         <BuiltWithBand />
       </main>
-      <SiteFooter />
+      <SiteFooter donateAddress={faucetAddress ?? ''} />
       {afterClaim.kind === 'modal' && (
-        <BuiltWithModal claim={afterClaim.claim} onClose={close} />
+        <BuiltWithModal claim={afterClaim.claim} onClose={close} faucetAddress={faucetAddress} isDemo={isDemo} />
       )}
     </SiteTheme>
   );

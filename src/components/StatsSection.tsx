@@ -2,6 +2,7 @@ import { Container, Link, Paragraph, Section, Stats } from '@allxsmith/bestax-bu
 import { LINKS } from '../config';
 import type { StatsState } from '../lib/useFaucetStats';
 import { SectionHeading, StatsUnavailable } from './LiveDataNote';
+import { SendBackNote } from './SendBackNote';
 
 const eth = { maximumFractionDigits: 2 } satisfies Intl.NumberFormatOptions;
 
@@ -9,7 +10,10 @@ interface StatsSectionProps {
   stats: StatsState;
 }
 
-/** Section 4: the faucet's live numbers, from the worker's /api/stats. */
+/**
+ * Section 4: the faucet's live numbers, from the worker's /api/stats, and the
+ * ask to send unused ETH back to the faucet wallet.
+ */
 export function StatsSection({ stats }: StatsSectionProps) {
   const ready = stats.status === 'ready' ? stats.data : null;
   const loading = stats.status === 'loading';
@@ -67,6 +71,7 @@ export function StatsSection({ stats }: StatsSectionProps) {
                 every minute.
               </Paragraph>
             )}
+            <SendBackNote address={ready?.faucetAddress} isDemo={stats.status === 'ready' && stats.isDemo} />
           </>
         )}
       </Container>

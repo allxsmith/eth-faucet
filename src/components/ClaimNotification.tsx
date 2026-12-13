@@ -1,15 +1,21 @@
-import { Link, Notification } from '@allxsmith/bestax-bulma';
+import { CopyButton, Link, Notification } from '@allxsmith/bestax-bulma';
 import type { ClaimResult } from '../api/faucet';
 import { LINKS, SITE } from '../config';
+import { shortAddress } from '../lib/address';
 import { withUtm } from '../lib/utm';
 
 interface ClaimNotificationProps {
   claim: ClaimResult;
   onClose: () => void;
+  /** The faucet wallet's public address, for the send-back ask. None hides it. */
+  faucetAddress?: string | null;
 }
 
-/** The quieter note after later claims, once a browser has seen the modal. */
-export function ClaimNotification({ claim, onClose }: ClaimNotificationProps) {
+/**
+ * The quieter note after later claims, once a browser has seen the modal,
+ * with the same ask to send unused ETH back to the faucet.
+ */
+export function ClaimNotification({ claim, onClose, faucetAddress = null }: ClaimNotificationProps) {
   return (
     <Notification color="success" isLight hasDelete onDelete={onClose} mt="4">
       {claim.amountEth} {SITE.network} ETH is on its way.{' '}
@@ -21,6 +27,23 @@ export function ClaimNotification({ claim, onClose }: ClaimNotificationProps) {
         bestax
       </Link>
       .
+      {faucetAddress && (
+        <>
+          {' '}
+          Done with it? Send what's left back to{' '}
+          <Link href={LINKS.etherscanAddress(faucetAddress)} target="_blank" rel="noopener" title={faucetAddress}>
+            <code>{shortAddress(faucetAddress)}</code>
+          </Link>{' '}
+          <CopyButton
+            value={faucetAddress}
+            size="small"
+            color="text"
+            showLabel={false}
+            labels={{ copy: 'Copy the faucet address' }}
+          />{' '}
+          so the faucet lasts longer.
+        </>
+      )}
     </Notification>
   );
 }

@@ -5,7 +5,7 @@
 import { errorFor, type ClaimResult, type FaucetClient, type FaucetStats, type Provider } from '../api/faucet';
 import { createElement, useMemo, type ComponentType } from 'react';
 import { SITE } from '../config';
-import { demoStats } from '../data/demoStats';
+import { DEMO_FAUCET_ADDRESS, demoStats } from '../data/demoStats';
 import type { StatsState } from '../lib/useFaucetStats';
 
 /** A made-up but well-formed transaction hash. */
@@ -21,7 +21,7 @@ export const STORY_NEXT_CLAIM_AT = Date.UTC(2026, 11, 12, 18) / 1000;
 export const STORY_NOW = Date.UTC(2026, 11, 12, 4) / 1000;
 
 /** A made-up faucet wallet, for the Etherscan link on the balance. */
-export const STORY_FAUCET_ADDRESS = '0xFa0CE00000000000000000000000000000c0ffee';
+export const STORY_FAUCET_ADDRESS = DEMO_FAUCET_ADDRESS;
 
 /** What the fake server's /api/stats answers. */
 export type StatsOutcome =

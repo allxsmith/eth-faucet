@@ -637,3 +637,10 @@ html[data-theme='dark'] body {
 #claim-title:focus {
   outline: none;
 }
+
+/* The faucet's address in the send-back note and footer: 42 characters with
+   no spaces, so let it wrap on phones instead of pushing the page wide. */
+.send-back-address {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}

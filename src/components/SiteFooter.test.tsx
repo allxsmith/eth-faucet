@@ -5,15 +5,16 @@ import { SiteFooter } from './SiteFooter';
 const ADDRESS = '0x' + '2'.repeat(40);
 
 describe('SiteFooter', () => {
-  it('says the donate address is coming while there is none', () => {
+  it('says the address shows once the numbers load while there is none', () => {
     render(<SiteFooter />);
-    expect(screen.getByText(/address coming when the faucet goes live/i)).toBeInTheDocument();
+    expect(screen.getByText(/address shows here once the page.s numbers load/i)).toBeInTheDocument();
   });
 
   it('shows the donate address when one is given', () => {
     render(<SiteFooter donateAddress={ADDRESS} />);
     expect(screen.getByText(ADDRESS)).toBeInTheDocument();
-    expect(screen.queryByText(/address coming/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /copy the faucet address/i })).toBeInTheDocument();
+    expect(screen.queryByText(/once the page.s numbers load/i)).not.toBeInTheDocument();
   });
 
   it('lists the project links as a list screen readers announce', () => {

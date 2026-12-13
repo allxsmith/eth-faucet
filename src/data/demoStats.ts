@@ -17,6 +17,9 @@ function hex(rand: () => number, length: number) {
   return Array.from({ length }, () => Math.floor(rand() * 16).toString(16)).join('');
 }
 
+/** A made-up faucet wallet for demo mode, so previews show the send-back ask. */
+export const DEMO_FAUCET_ADDRESS = '0xFa0CE00000000000000000000000000000c0ffee';
+
 /** Example stats as they would read at `now` (Unix seconds). */
 export function demoStats(now: number): FaucetStats {
   const rand = seeded(20261211);
@@ -39,7 +42,8 @@ export function demoStats(now: number): FaucetStats {
   }));
   return {
     updatedAt: now,
-    faucetAddress: null,
+    // Made up, and marked "Example address" wherever the send-back ask shows it.
+    faucetAddress: DEMO_FAUCET_ADDRESS,
     balanceEth: 1_250,
     dropEth: 1,
     last24h: { claims: 182, claimedEth: 182, capEth: 250, leftEth: 68 },

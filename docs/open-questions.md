@@ -10,4 +10,4 @@ From the faucet plan. The scaffold uses a placeholder for each, all set in
 | Launch with X sign-in? It costs per sign-in on X's pay-per-use API | Built; hidden until `X_CLIENT_ID` and `X_CLIENT_SECRET` are set |
 | Where the worker runs | Cloudflare Workers + D1 (`wrangler.toml`); nothing deployed |
 | Add the finished page to bestax-templates as a faucet starter? | Not done |
-| Donate-back address | Empty (`SITE.donateAddress`); the footer says it is coming |
+| Donate-back address | Settled Dec 13, 2026: the faucet wallet's own public address from `/api/stats`, shown in the send-back note, the success pop-up and the footer |
