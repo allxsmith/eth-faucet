@@ -133,8 +133,8 @@ export interface Env {
    * "true" to ask X for the account's confirmed email (users.email scope,
    * confirmed_email field), so GitHub and X sign-ins with the same email
    * share one claim a day. Turn it on only after the X app's "Request email
-   * from users" setting is on: without it X refuses the sign-in. Default off,
-   * which leaves X sign-ins out of the email check.
+   * from users" setting is on: without it X refuses the sign-in. Unset or
+   * "false" leaves X sign-ins out of the email check. wrangler.toml sets it.
    */
   X_REQUEST_EMAIL?: string;
 }

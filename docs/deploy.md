@@ -144,11 +144,14 @@ between them (docs/backend.md, "One claim a day per email").
 
 - **GitHub** needs nothing: the OAuth App asks for the `user:email` scope at
   sign-in. People who signed in before see GitHub's consent screen once more.
-- **X** stays out of the check until its app may share emails. Without the
-  setting below, X refuses any sign-in that asks for `users.email`, so the
-  worker asks only when `X_REQUEST_EMAIL` is `"true"`:
-  1. In the X developer portal, open the app (Cosmic Whale Faucet) > User
-     authentication settings > Edit.
+- **X** is in the check: its app's privacy and terms URLs and "Request email
+  from users" were set on Dec 13, 2026, and `X_REQUEST_EMAIL` is `"true"`.
+  If you ever switch that setting off, set `X_REQUEST_EMAIL = "false"` and
+  `SITE.xRequestsEmail = false` first, or X sign-in breaks. X refuses any
+  sign-in that asks for `users.email` without that setting. Setup for a new
+  app:
+  1. In the X developer console (console.x.com), open the app > Settings
+     (Authentication settings).
   2. Add a **Privacy policy URL** (for example
      `https://cosmicwhale.dev/#privacy`) and a **Terms of service URL** (for
      example `https://cosmicwhale.dev/#rules`). X needs both before it shares
@@ -156,7 +159,7 @@ between them (docs/backend.md, "One claim a day per email").
   3. Switch on **Request email from users** and save.
   4. Set `X_REQUEST_EMAIL = "true"` in `wrangler.toml` and
      `SITE.xRequestsEmail = true` in `src/config.ts` (the Privacy section
-     follows it) in one PR, and merge it.
+     follows it) in one PR, and merge it. Both are `true` now.
   5. Sign in with X once on the live site and check it says "Verified".
 
 ## Pause switch

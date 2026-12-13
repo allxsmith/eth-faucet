@@ -39,7 +39,7 @@ export const SITE = {
    * one-claim-per-email check (GitHub always does). The Privacy section
    * follows it. Keep in step with X_REQUEST_EMAIL in wrangler.toml.
    */
-  xRequestsEmail: false as boolean,
+  xRequestsEmail: true as boolean,
   /**
    * Placeholder: address people can send leftover Sepolia ETH back to.
    * Empty until the vault exists; the footer hides the copy button while empty.

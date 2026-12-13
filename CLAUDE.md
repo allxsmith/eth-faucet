@@ -208,7 +208,7 @@ every backend change against this list.
   fingerprint is held in `email_claims` with its own atomic statement right
   after the account's, and given back with it. X joins only with
   `X_REQUEST_EMAIL="true"` (X refuses the sign-in if its app's email setting
-  is off). A GitHub email read that fails must fail the sign-in, not skip the
+  is off); keep `SITE.xRequestsEmail` the same, a test checks it. A GitHub email read that fails must fail the sign-in, not skip the
   check.
 - Known gaps, don't make them worse: one person with GitHub and X under
   different emails, plus a .eth name, can claim three times a day, and viem's nonce manager is per worker

@@ -124,7 +124,8 @@ between them in any 24 hours.
 - X: `confirmed_email` from the same `GET /2/users/me` read (scope
   `users.email`), only with `X_REQUEST_EMAIL="true"`. X refuses the whole
   sign-in when the app asks for that scope without its "Request email from
-  users" setting on, so it stays off until that's done (docs/deploy.md). If X
+  users" setting on; that setting has been on since Dec 13, 2026, and
+  `X_REQUEST_EMAIL` is `"true"` (docs/deploy.md). If X
   gives no email, the sign-in goes on without the email check.
 - ENS: no email, so ENS claims are unchanged.
 - The email is normalized first so one inbox counts once: trimmed, lower
@@ -308,7 +309,7 @@ name ties them together on-chain. The page suggests a different address.
 | ETH per claim | `DROP_ETH` (wrangler.toml) and `SITE.dropEth` | 1 |
 | ETH per 24 hours, everyone | `DAILY_CAP_ETH` and `SITE.dailyCapEth` | 250 (250 claims) |
 | Claims per account | fixed | 1 per rolling 24 hours |
-| Claims per verified email, GitHub and X together | `X_REQUEST_EMAIL` brings X in | 1 per rolling 24 hours (GitHub now; X once the setting is on) |
+| Claims per verified email, GitHub and X together | `X_REQUEST_EMAIL` brings X in | 1 per rolling 24 hours |
 | Payouts per receiving wallet | fixed | 1 per UTC day |
 | Claims per browser | `__Host-cwf_claimed` cookie and localStorage | 1 per 24 hours (a hint only) |
 | Mainnet balance of the receiving wallet | `MIN_MAINNET_BALANCE_ETH` and `SITE.minMainnetBalanceEth` | off ("0"); "0.001" turns it back on |

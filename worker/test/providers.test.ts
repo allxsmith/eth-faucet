@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { Env } from '../src/env';
 import {
   authorizeUrl,
@@ -124,5 +126,17 @@ describe('parseCreatedAt', () => {
     expect(parseCreatedAt(undefined)).toBeNull();
     expect(parseCreatedAt('not a date')).toBeNull();
     expect(parseCreatedAt(1_420_070_400)).toBeNull();
+  });
+});
+
+describe('X email switch', () => {
+  it('is the same in wrangler.toml and the site config, so the Privacy section matches what X is asked', () => {
+    const root = fileURLToPath(new URL('../../', import.meta.url));
+    const toml = readFileSync(`${root}wrangler.toml`, 'utf8');
+    const worker = /^X_REQUEST_EMAIL = "([^"]+)"/m.exec(toml)?.[1];
+    // src/config.ts is read as text: it uses Vite's import.meta.env, which the worker build doesn't have.
+    const site = /^\s*xRequestsEmail: (true|false)\b/m.exec(readFileSync(`${root}src/config.ts`, 'utf8'))?.[1];
+    expect(worker).toMatch(/^(true|false)$/);
+    expect(site).toBe(worker);
   });
 });
