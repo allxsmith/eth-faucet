@@ -637,3 +637,9 @@ html[data-theme='dark'] body {
 #claim-title:focus {
   outline: none;
 }
+
+/* The faucet's address in the send-back note, pop-up and footer, shortened
+   like Etherscan's (0x1234…abcd): keep it on one line. */
+.send-back-address {
+  white-space: nowrap;
+}

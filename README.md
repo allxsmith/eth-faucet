@@ -2,8 +2,8 @@
 
 A Sepolia ETH faucet whose every screen is built with
 [bestax](https://bestax.io), the open-source React component library for Bulma.
-After a claim, a one-time "built with bestax" modal points people at the
-library; later claims get a quieter notification.
+After every claim, a success pop-up asks people to send back what they
+don't use and points them at the library.
 
 People claim 1 Sepolia ETH a day after proving GitHub Pro or X Premium,
 or ownership of a .eth name. The faucet never stores a link between
@@ -76,9 +76,8 @@ are in [CLAUDE.md](CLAUDE.md).
 | 9 | Built-with band | `src/components/BuiltWithBand.tsx` | Box, Columns, IconText, LinkButton |
 | 10 | Footer | `src/components/SiteFooter.tsx` | Footer, Columns, CopyButton |
 
-After a claim: `BuiltWithModal.tsx` (Dialog, EmptyState, CopyButton, Tag, Divider) on a
-browser's first claim, then `ClaimNotification.tsx` (Notification). The
-once-per-browser rule lives in `src/lib/pitch.ts`, and every bestax link gets
+After every claim: `BuiltWithModal.tsx` (Dialog, EmptyState, CopyButton, Tag,
+Divider), with the send-back ask from `SendBackNote.tsx`. Every bestax link gets
 UTM tags from `src/lib/utm.ts`.
 
 While the page waits (a payout going out, a sign-in, the human check),

@@ -41,11 +41,6 @@ export const SITE = {
    */
   xRequestsEmail: true as boolean,
   /**
-   * Placeholder: address people can send leftover Sepolia ETH back to.
-   * Empty until the vault exists; the footer hides the copy button while empty.
-   */
-  donateAddress: '',
-  /**
    * Where the faucet API lives, normally "/api" on the same site (the worker
    * serves both). Empty means demo mode: sign-in is pretend and no ETH is sent.
    */

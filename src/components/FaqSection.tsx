@@ -41,8 +41,11 @@ export function FaqSection() {
           </Collapses.Collapse>
           <Collapses.Collapse trigger="Can I send ETH back?">
             <Content>
-              Yes, please. The donate-back address is in the footer once the
-              faucet is live.
+              Yes, please. Whatever you don't use can go straight back to the
+              faucet's wallet, and every drop returned is another claim for
+              someone else. The address is under{' '}
+              <a href="#send-back">Done testing? Send the rest back</a> and in
+              the footer.
             </Content>
           </Collapses.Collapse>
           <Collapses.Collapse trigger="What is this page built with?">

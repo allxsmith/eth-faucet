@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import { createDemoFaucet, type FaucetClient } from './api/faucet';
+import { DEMO_FAUCET_ADDRESS } from './data/demoStats';
 
 const TX = '0x' + 'ab'.repeat(32);
 const ADDRESS = '0x' + '1'.repeat(40);
@@ -99,7 +100,7 @@ describe('App', () => {
     expect(called).toBe(false);
   });
 
-  it('shows the built-with modal after the first claim, then a notification', async () => {
+  it('shows the success pop-up after every claim', async () => {
     const user = userEvent.setup();
     render(<App client={instantFaucet()} />);
 
@@ -121,7 +122,44 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: /github pro/i })).toBeInTheDocument();
     await signInWithGithub(user);
     await claim(user);
-    expect(await screen.findByText(/is on its way/i)).toBeInTheDocument();
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(/is on its way/i);
+  });
+
+  it("asks people to send unused ETH back to the faucet wallet: on the page, after a claim and in the footer", async () => {
+    const user = userEvent.setup();
+    render(<App client={instantFaucet()} />);
+
+    // The note under "Faucet at a glance", which the FAQ links to by its id.
+    await waitFor(() =>
+      expect(document.getElementById('send-back')).toHaveTextContent(/done testing\? send the rest back/i)
+    );
+    // Page note and footer show it shortened, with the full address as the label.
+    expect(await screen.findAllByText(`Faucet address ${DEMO_FAUCET_ADDRESS}`)).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /copy the faucet address/i })).toHaveLength(2);
+    // Demo mode marks the address as made up, on the page and in the footer.
+    expect(screen.getAllByText('Example address')).toHaveLength(2);
+    // The FAQ answer is folded shut, so its link is hidden until opened.
+    expect(screen.getByRole('link', { name: /done testing\? send the rest back/i, hidden: true })).toHaveAttribute(
+      'href',
+      '#send-back'
+    );
+
+    await signInWithGithub(user);
+    await claim(user);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(/send any sepolia eth you don.t need back to the faucet/i)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /copy the faucet address/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: /view on etherscan/i })).toHaveAttribute(
+      'href',
+      `https://sepolia.etherscan.io/address/${DEMO_FAUCET_ADDRESS}`
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+
+    await signInWithGithub(user);
+    await claim(user);
+    const again = await screen.findByRole('alertdialog');
+    expect(within(again).getByText(/send any sepolia eth you don.t need back to the faucet/i)).toBeInTheDocument();
+    // Page, footer and the pop-up all mark the demo address.
+    expect(screen.getAllByText('Example address')).toHaveLength(3);
   });
 });

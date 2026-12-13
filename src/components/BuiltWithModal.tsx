@@ -4,11 +4,16 @@ import type { ClaimResult } from '../api/faucet';
 import { LINKS, SITE } from '../config';
 import { shortAddress } from '../lib/address';
 import { withUtm } from '../lib/utm';
+import { SendBackNote } from './SendBackNote';
 import { WhaleLoader } from './WhaleLoader';
 
 interface BuiltWithModalProps {
   claim: ClaimResult;
   onClose: () => void;
+  /** The faucet wallet's public address, for the send-back ask. None hides it. */
+  faucetAddress?: string | null;
+  /** Demo mode: the faucet address is made up. */
+  isDemo?: boolean;
   /** How long until the demo marks the transaction confirmed. */
   confirmAfterMs?: number;
 }
@@ -17,10 +22,16 @@ interface BuiltWithModalProps {
  * Shown after a browser's first successful claim. It's built from bestax
  * parts: a Dialog for the shell and its one Done button, an EmptyState for
  * the centred check (the swimming whale while it sends), amount and status, a CopyButton beside the Etherscan
- * link, and a quiet one-line bestax credit under a Divider, with UTM-tagged
+ * link, the ask to send unused ETH back (with the faucet's address), and a quiet one-line bestax credit under a Divider, with UTM-tagged
  * links to bestax.io and the bestax GitHub repo.
  */
-export function BuiltWithModal({ claim, onClose, confirmAfterMs = 4000 }: BuiltWithModalProps) {
+export function BuiltWithModal({
+  claim,
+  onClose,
+  faucetAddress = null,
+  isDemo = false,
+  confirmAfterMs = 4000,
+}: BuiltWithModalProps) {
   const [confirmed, setConfirmed] = useState(false);
   const id = useId();
   const titleId = `${id}-title`;
@@ -93,6 +104,12 @@ export function BuiltWithModal({ claim, onClose, confirmAfterMs = 4000 }: BuiltW
               labels={{ copy: 'Copy transaction hash' }}
             />
           </p>
+          {faucetAddress && (
+            <>
+              <Divider className="my-4" />
+              <SendBackNote address={faucetAddress} isDemo={isDemo} compact />
+            </>
+          )}
           <Divider className="my-4" />
           <p className="is-size-7 has-text-grey has-text-centered mb-0">
             Built with bestax, an open-source React library for Bulma.{' '}
