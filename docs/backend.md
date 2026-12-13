@@ -291,6 +291,16 @@ last balance and when it was read. Nothing about a person or another wallet.
   the address.
 - Wallet addresses only ever travel in POST bodies, never in URLs, so they
   don't show up in request logs.
+- Visitor analytics are cookieless (see `docs/analytics.md`). Cloudflare
+  Web Analytics counts page views and visits from a script Cloudflare adds to
+  the page, with no cookie and no IP kept. The worker adds one Analytics
+  Engine data point per sign-in or claim request (`worker/src/events.ts`,
+  dataset `cosmic_whale_funnel`): the step, the method (GitHub, X or ENS),
+  `ok` or the fixed error word, and, for sign-in steps only, the country
+  Cloudflare reports. A claim's point has no method and no country, so its
+  time can't be lined up with a transfer to say how or from where that wallet
+  signed in. The privacy test checks that no id, email, wallet, ENS name, IP
+  or hash reaches it.
 
 What the site discloses it can't promise (see `src/components/PrivacySection.tsx`):
 the on-chain transfer is public; for the length of one request the worker

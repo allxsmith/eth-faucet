@@ -22,7 +22,8 @@ export function PrivacySection() {
           of it, also for {SITE.cooldownHours} hours, never the email itself.
           Separately, and only for the rest of the day, we keep a one-way hash
           of the wallet that got ETH, with no time and nothing that ties it to
-          the account.
+          the account. Our analytics are cookieless and count visits and
+          sign-in steps, never who.
         </Message>
         <Columns>
           <Column>
@@ -78,6 +79,19 @@ export function PrivacySection() {
                   claim, a signed cookie and a localStorage entry that say only
                   when that time runs out, so the same browser can't claim
                   again straight away. They hold no account, wallet or IP.
+                </li>
+                <li>
+                  Visit counts from Cloudflare Web Analytics: page views,
+                  pages, referrers, country, device type and page speed. It
+                  sets no cookie, doesn't keep your IP and doesn't follow you
+                  to other sites.
+                </li>
+                <li>
+                  A count of each sign-in and claim step: the step, GitHub, X
+                  or ENS, whether it worked or why not, and for sign-in the
+                  country Cloudflare reports. Claims are counted with no
+                  method or country, so a count can't be matched to a
+                  transfer. Kept about three months.
                 </li>
                 <li>The IP address itself isn't kept.</li>
               </ul>

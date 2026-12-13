@@ -226,6 +226,13 @@ every backend change against this list.
   else, and `faucet_balance`, the faucet wallet's own last balance. Never add a column, log line, KV entry or analytics event that
   holds a wallet address, ENS name, username, email, signer or tx hash, or
   anything that links an account to a wallet.
+- Analytics stay cookieless, with no consent banner (the owner's rule):
+  Cloudflare Web Analytics for page views, and the `FUNNEL` Analytics Engine
+  dataset (`worker/src/events.ts`) for sign-in and claim steps, holding only
+  the step, method, `ok` or fixed error word, and the country for sign-in
+  steps. A claim's data point never gets a method or country. Don't add
+  GA4, Zaraz tags or any analytics that sets a cookie. See
+  `docs/analytics.md`.
 - Logs are the fixed words in `LogEvent` only. RPC errors can quote the
   address, so they are never logged.
 - Claimants' wallet addresses travel only in POST bodies, never in URLs or

@@ -2,6 +2,7 @@ import { getAddress, isAddress, isAddressEqual, isHex, zeroAddress, type Address
 import { accountFingerprint, pkceChallenge, randomToken, signToken, verifyToken } from './crypto';
 import { ensSignInMessage, secondLevelEthName, type EnsVerifier } from './ens';
 import type { Env } from './env';
+import { recordFunnel } from './events';
 import { ethToWei, type Payout, type SendResult } from './payout';
 import {
   authorizeUrl,
@@ -275,6 +276,13 @@ async function overRateLimit(request: Request, env: Env): Promise<boolean> {
 }
 
 export async function handle(request: Request, env: Env, deps: Deps): Promise<Response> {
+  const response = await route(request, env, deps);
+  // Anonymous funnel counts (sign-in and claim steps only); see events.ts.
+  if (new URL(request.url).pathname.startsWith('/api/')) await recordFunnel(request, response, env);
+  return response;
+}
+
+async function route(request: Request, env: Env, deps: Deps): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
 

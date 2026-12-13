@@ -47,4 +47,15 @@ describe('PrivacySection', () => {
       "X: your subscription type, with the users.read and tweet.read permissions. We can't post for you."
     );
   });
+
+  it('says the analytics are cookieless and count steps, never who', () => {
+    render(<PrivacySection />);
+    expect(screen.getByText(/Our analytics are cookieless/)).toBeInTheDocument();
+    expect(screen.getByText(/Visit counts from Cloudflare Web Analytics/)).toHaveTextContent(
+      /sets no cookie, doesn't keep your IP/
+    );
+    expect(screen.getByText(/A count of each sign-in and claim step/)).toHaveTextContent(
+      /Claims are counted with no method or country/
+    );
+  });
 });

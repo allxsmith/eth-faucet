@@ -50,7 +50,10 @@ function setup(options: {
   cache?: CacheLike;
 } = {}) {
   const { db, raw } = createTestDb();
+  /** What the worker wrote to the FUNNEL Analytics Engine dataset. */
+  const points: { blobs?: string[]; doubles?: number[]; indexes?: string[] }[] = [];
   const env: Env = {
+    FUNNEL: { writeDataPoint: point => points.push(point) },
     DB: db,
     SITE_URL: SITE,
     FINGERPRINT_SECRET: 'fingerprint-secret',
@@ -211,7 +214,7 @@ function setup(options: {
     ).length;
 
   return {
-    env, raw, deps, logs, sent, resolved, siteverifyBodies, mainnetReads, jar, state, request, signIn, claim, postJson, xLookups,
+    env, raw, deps, logs, points, sent, resolved, siteverifyBodies, mainnetReads, jar, state, request, signIn, claim, postJson, xLookups,
     advance: (seconds: number) => (clock += seconds * 1000),
   };
 }
@@ -1285,6 +1288,70 @@ describe('public stats', () => {
   });
 });
 
+describe('funnel counts', () => {
+  const blobs = (app: ReturnType<typeof setup>) => app.points.map(point => point.blobs);
+
+  it('counts each GitHub sign-in step and a claim, with no method or country on the claim', async () => {
+    const app = setup();
+    app.state.cf = { country: 'IE' };
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    expect(blobs(app)).toEqual([
+      ['signin_start', 'github', 'ok', 'IE'],
+      ['signin_finish', 'github', 'ok', 'IE'],
+      ['claim', '-', 'ok', '-'],
+    ]);
+    expect(app.points.map(point => point.indexes)).toEqual([['signin_start'], ['signin_finish'], ['claim']]);
+  });
+
+  it('counts a refused sign-in with the word the page gets', async () => {
+    const app = setup({ githubPlan: 'free' });
+    await app.signIn('github');
+    expect(blobs(app)).toEqual([
+      ['signin_start', 'github', 'ok', 'XX'],
+      ['signin_finish', 'github', 'not-paid', 'XX'],
+    ]);
+  });
+
+  it('counts a refused claim with its error word, and still sends the page the body', async () => {
+    const app = setup();
+    const response = await app.claim(WALLET);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'not_signed_in' });
+    expect(blobs(app)).toEqual([['claim', '-', 'not_signed_in', '-']]);
+  });
+
+  it('counts ENS sign-in steps', async () => {
+    const app = setup({ ensOwner: owner.address });
+    const challenge = await app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address });
+    const { message } = await challenge.json();
+    await app.postJson('/api/auth/ens/verify', { signature: await owner.signMessage({ message }) });
+    await app.postJson('/api/auth/ens/challenge', { name: 'sub.whale.eth', address: owner.address });
+    expect(blobs(app)).toEqual([
+      ['ens_challenge', 'ens', 'ok', 'XX'],
+      ['ens_verify', 'ens', 'ok', 'XX'],
+      ['ens_challenge', 'ens', 'not_second_level_eth', 'XX'],
+    ]);
+  });
+
+  it("doesn't count pages, status or stats", async () => {
+    const app = setup();
+    await app.request('/');
+    await app.request('/api/status');
+    await app.request('/api/stats');
+    expect(app.points).toEqual([]);
+  });
+
+  it('keeps working when Analytics Engine throws or is missing', async () => {
+    const throwing = setup({ env: { FUNNEL: { writeDataPoint: () => { throw new Error('over limit'); } } } });
+    await throwing.signIn('github');
+    expect((await throwing.claim(WALLET)).status).toBe(200);
+    const missing = setup({ env: { FUNNEL: undefined } });
+    await missing.signIn('github');
+    expect((await missing.claim(WALLET)).status).toBe(200);
+  });
+});
+
 describe('privacy', () => {
   it('never stores or logs an account id, username, email, ENS name, signer, wallet or tx hash', async () => {
     const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(level =>
@@ -1342,7 +1409,13 @@ describe('privacy', () => {
     const emailRows = app.raw.prepare('SELECT * FROM email_claims').all();
     expect(emailRows).toHaveLength(1);
     for (const row of emailRows) expect(Object.keys(row).sort()).toEqual(['claimed_at', 'fingerprint']);
-    const stored = JSON.stringify([rows, counts, hourly, balance, visitors, marks, emailRows]).toLowerCase();
+    // Funnel counts: only fixed words and a country code, never who.
+    expect(app.points.length).toBeGreaterThan(0);
+    for (const point of app.points) {
+      expect(point.doubles).toEqual([1]);
+      for (const blob of point.blobs ?? []) expect(blob).toMatch(/^([a-z][a-z0-9_-]*|[A-Z0-9]{2}|-)$/);
+    }
+    const stored = JSON.stringify([rows, counts, hourly, balance, visitors, marks, emailRows, app.points]).toLowerCase();
     const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]).toLowerCase();
     for (const secret of [
       String(GITHUB_ID), X_ID, 'whalefan', 'whale.eth', owner.address, WALLET, WALLET_2, NAME_WALLET, TX,
