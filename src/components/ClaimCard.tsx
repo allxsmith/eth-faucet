@@ -41,6 +41,8 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   const [touched, setTouched] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Goes up with every error shown, so the same message twice still scrolls.
+  const [errorCount, setErrorCount] = useState(0);
   const [status, setStatus] = useState<FaucetStatus>({ providers: [], signedIn: null });
   const [humanToken, setHumanToken] = useState<string | null>(null);
   const [humanReset, setHumanReset] = useState(0);
@@ -57,6 +59,11 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   // Back from GitHub or X, or opened at #claim. Read once, before the
   // sign-in status is cleared from the address.
   const landing = useRef(typeof window !== 'undefined' && arrivedAtClaim(window.location));
+
+  function fail(message: string | null) {
+    setError(message);
+    if (message) setErrorCount(count => count + 1);
+  }
 
   const refresh = useCallback(() => {
     client.status().then(
@@ -84,8 +91,11 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
     if (!statusLoaded || !landing.current) return;
     const frame = requestAnimationFrame(() => {
       landing.current = false;
-      // A jump, not a glide: this is the page opening at its anchor.
-      keepInView(cardRef.current, { block: 'start', smooth: false }, noticeRef.current ?? cardRef.current);
+      // A jump, not a glide: this is the page opening at its anchor. It
+      // moves only when the message (or, with none, the card's title) is
+      // off screen; on a phone the whole card is taller than the window.
+      const check = noticeRef.current ?? cardRef.current?.querySelector('.card-header') ?? cardRef.current;
+      keepInView(cardRef.current, { block: 'start', smooth: false }, check ?? null);
       noticeRef.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
@@ -95,8 +105,8 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   // it into view when it's off screen; focus stays where the person left it,
   // and role="alert" reads it out.
   useEffect(() => {
-    if (error) keepInView(errorRef.current, { block: 'center' });
-  }, [error]);
+    if (errorCount) keepInView(errorRef.current, { block: 'center' });
+  }, [errorCount]);
 
   const signedIn = status.signedIn?.provider ?? null;
   const siteKey = status.turnstileSiteKey ?? null;
@@ -121,7 +131,7 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
     // Demo mode sends nothing, so it neither reads nor sets the mark.
     const until = client.isDemo ? null : claimedUntil();
     if (until) {
-      setError(errorFor('browser_cooldown', { nextClaimAt: until }).message);
+      fail(errorFor('browser_cooldown', { nextClaimAt: until }).message);
       return;
     }
     setSending(true);
@@ -140,7 +150,7 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
         if (err.code === 'payout_unconfirmed') markClaimed(now + CLAIMED_SECONDS);
         if (err.code === 'browser_cooldown' && err.nextClaimAt) markClaimed(err.nextClaimAt);
       }
-      setError(err instanceof Error ? err.message : 'The claim failed.');
+      fail(err instanceof Error ? err.message : 'The claim failed.');
     } finally {
       setSending(false);
       // A Turnstile token works once, so every try gets a fresh check.
@@ -187,7 +197,7 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
               setNotice(null);
               refresh();
             }}
-            onError={message => setError(message || null)}
+            onError={message => fail(message || null)}
           />
           <form onSubmit={handleSubmit} noValidate>
             <Input

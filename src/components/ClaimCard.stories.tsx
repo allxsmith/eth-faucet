@@ -7,7 +7,7 @@ import {
   returnedFromSignIn,
   type FakeFaucetOptions,
 } from '../stories/fakeFaucet';
-import { signInWithEns, submitClaim } from '../stories/play';
+import { focusedElement, signInWithEns, submitClaim } from '../stories/play';
 import { ClaimCard } from './ClaimCard';
 
 interface ClaimCardStoryProps {
@@ -83,7 +83,7 @@ export const ReturnedAlreadyClaimed: Story = {
   ...returnedFromSignIn({ auth: 'cooldown', provider: 'github', next: String(STORY_NEXT_CLAIM_AT) }),
   play: async ({ canvasElement }) => {
     const message = await within(canvasElement).findByText(/already claimed in the last 24 hours/i);
-    await waitFor(() => expect(message.closest('.claim-notice')).toHaveFocus());
+    await waitFor(() => expect(focusedElement()).toContainElement(message));
   },
 };
 

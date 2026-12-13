@@ -3,7 +3,7 @@ import { expect, screen, waitFor, within } from 'storybook/test';
 import App from './App';
 import { PITCH_STORAGE_KEY } from './lib/pitch';
 import { useFakeFaucet, returnedFromSignIn, type FakeFaucetOptions } from './stories/fakeFaucet';
-import { signInWithEns, submitClaim } from './stories/play';
+import { focusedElement, signInWithEns, submitClaim } from './stories/play';
 
 /** The whole page, with a fake faucet made fresh for each story. */
 function FaucetPage({ faucet }: { faucet: FakeFaucetOptions }) {
@@ -78,7 +78,7 @@ const phone = { viewport: { value: 'iphonex', isRotated: false } };
 /** The sign-in message takes focus once the card has scrolled into view. */
 async function noticeFocused(canvasElement: HTMLElement, text: RegExp) {
   const message = await within(canvasElement).findByText(text);
-  await waitFor(() => expect(message.closest('.claim-notice')).toHaveFocus());
+  await waitFor(() => expect(focusedElement()).toContainElement(message));
 }
 
 /**

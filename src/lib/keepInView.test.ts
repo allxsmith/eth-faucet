@@ -26,6 +26,12 @@ describe('arrivedAtClaim', () => {
     expect(arrivedAtClaim({ search: '', hash: '#claim' })).toBe(true);
   });
 
+  it('is false on a reload or Back, where the browser restores the scroll', () => {
+    expect(arrivedAtClaim({ search: '', hash: '#claim' }, 'reload')).toBe(false);
+    expect(arrivedAtClaim({ search: '', hash: '#claim' }, 'back_forward')).toBe(false);
+    expect(arrivedAtClaim({ search: '?auth=ok', hash: '#claim' }, 'navigate')).toBe(true);
+  });
+
   it('is false on a plain visit or another anchor', () => {
     expect(arrivedAtClaim({ search: '', hash: '' })).toBe(false);
     expect(arrivedAtClaim({ search: '?utm_source=x', hash: '#privacy' })).toBe(false);

@@ -19,3 +19,8 @@ export async function signInWithEns(canvas: Canvas, name: string) {
   await userEvent.type(canvas.getByLabelText(/your \.eth name/i), name);
   await userEvent.click(canvas.getByRole('button', { name: /sign with my wallet/i }));
 }
+
+/** The element with focus, or null when nothing has it (focus on the page body). */
+export function focusedElement(): Element | null {
+  return document.activeElement === document.body ? null : document.activeElement;
+}

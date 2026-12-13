@@ -294,8 +294,7 @@ html[data-theme='dark'] body {
   scroll-margin-top: 0.75rem;
 }
 /* The sign-in message takes focus when someone comes back from GitHub or X,
-   for screen readers. It isn't a control, so no ring unless the keyboard is
-   in use. */
-.claim-notice:focus:not(:focus-visible) {
+   for screen readers. It isn't a control or in the tab order, so no ring. */
+.claim-notice:focus {
   outline: none;
 }

@@ -20,11 +20,23 @@ export function isInView(element: Element): boolean {
   return rect.top >= 0 && rect.bottom <= height;
 }
 
+/** How this page load began: 'navigate', 'reload' or 'back_forward'. */
+export function navigationType(): string {
+  const entry = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+  return entry?.type ?? 'navigate';
+}
+
 /**
  * Whether the page was opened at the claim card: back from GitHub or X
  * sign-in (the worker adds `?auth=…` and `#claim`), or a `#claim` link.
+ * A reload or Back keeps `#claim` in the address but the browser puts the
+ * page back where the person left it, so those don't count.
  */
-export function arrivedAtClaim(location: Pick<Location, 'search' | 'hash'>): boolean {
+export function arrivedAtClaim(
+  location: Pick<Location, 'search' | 'hash'>,
+  howLoaded: string = navigationType()
+): boolean {
+  if (howLoaded === 'reload' || howLoaded === 'back_forward') return false;
   return location.hash === '#claim' || new URLSearchParams(location.search).has('auth');
 }
 

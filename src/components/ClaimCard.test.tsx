@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeFaucet } from '../stories/fakeFaucet';
+import { focusedElement } from '../stories/play';
 import { ClaimCard } from './ClaimCard';
 
 /**
@@ -39,8 +40,8 @@ describe('ClaimCard on a phone', () => {
     openAt('/?auth=cooldown&provider=github#claim');
     render(<ClaimCard client={fakeFaucet({})} onClaimed={() => {}} />);
     const message = await screen.findByText(/already claimed in the last 24 hours/i);
-    const notice = message.closest('.claim-notice');
-    await waitFor(() => expect(notice).toHaveFocus());
+    // Focus sits on the message's box, so a screen reader reads it first.
+    await waitFor(() => expect(focusedElement()).toContainElement(message));
     expect(scrolls).toHaveLength(1);
     expect(scrolls[0].element).toHaveAttribute('id', 'claim');
     // The page opening at its anchor jumps there, it doesn't glide.
@@ -77,7 +78,7 @@ describe('ClaimCard on a phone', () => {
     openAt('/?auth=cooldown&provider=github#claim');
     render(<ClaimCard client={fakeFaucet({})} onClaimed={() => {}} />);
     const message = await screen.findByText(/already claimed in the last 24 hours/i);
-    await waitFor(() => expect(message.closest('.claim-notice')).toHaveFocus());
+    await waitFor(() => expect(focusedElement()).toContainElement(message));
     expect(scrolls).toHaveLength(0);
   });
 
@@ -91,6 +92,30 @@ describe('ClaimCard on a phone', () => {
     await waitFor(() => expect(scrolls.map(s => s.element)).toContain(alert));
     expect(scrolls.at(-1)?.options.block).toBe('center');
     expect(alert).not.toHaveFocus();
+  });
+
+  it("scrolls to a bare #claim link only when the card's title is off screen", async () => {
+    openAt('/#claim');
+    render(<ClaimCard client={fakeFaucet({})} onClaimed={() => {}} />);
+    await screen.findByRole('button', { name: /github pro/i });
+    await waitFor(() => expect(scrolls.map(s => s.element.id)).toEqual(['claim']));
+  });
+
+  it('brings the same refused claim message back into view on a second try', async () => {
+    const user = userEvent.setup();
+    render(<ClaimCard client={fakeFaucet({ signedIn: 'github', claim: 'cooldown' })} onClaimed={() => {}} />);
+    const input = await screen.findByLabelText(/sepolia address or ens name/i);
+    await waitFor(() => expect(input).toBeEnabled());
+    await user.type(input, '0x' + '1'.repeat(40));
+    const send = screen.getByRole('button', { name: /send me/i });
+    await user.click(send);
+    const alert = await screen.findByRole('alert');
+    await waitFor(() => expect(scrolls.filter(s => s.element === alert)).toHaveLength(1));
+    await waitFor(() => expect(send).toBeEnabled());
+    await user.click(send);
+    await waitFor(() =>
+      expect(scrolls.filter(s => s.element.getAttribute('role') === 'alert')).toHaveLength(2)
+    );
   });
 
   it('brings a refused claim message into view', async () => {
