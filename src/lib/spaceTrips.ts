@@ -15,7 +15,7 @@ export const SCENES = [
   {
     id: 'moon',
     title: 'The Moon.',
-    caption: 'An ancient cosmic whale rests in the lunar dust.',
+    caption: 'An ancient cosmic whale rests in the lunar dust. Far off lies the burnt-out wreck of an alien raider marked XRP, both left from a battle eons before people.',
     ms: 7000,
   },
   {

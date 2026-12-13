@@ -499,6 +499,18 @@
   }
 }
 
+/* The bare metal of the wreck's XRP catches the earthlight now and then. */
+.moon-wreck-glint {
+  opacity: 0.6;
+  animation: wreck-glint 3.2s ease-in-out 1.5s infinite alternate;
+}
+
+@keyframes wreck-glint {
+  to {
+    opacity: 0.9;
+  }
+}
+
 .moon-dust circle {
   animation: moon-dust 3s ease-in-out infinite;
 }
