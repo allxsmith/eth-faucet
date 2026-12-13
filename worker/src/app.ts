@@ -2,6 +2,7 @@ import { getAddress, isAddress, isAddressEqual, isHex, zeroAddress, type Address
 import { accountFingerprint, pkceChallenge, randomToken, signToken, verifyToken } from './crypto';
 import { ensSignInMessage, secondLevelEthName, type EnsVerifier } from './ens';
 import type { Env } from './env';
+import { recordFunnel } from './events';
 import { ethToWei, type Payout, type SendResult } from './payout';
 import {
   authorizeUrl,
@@ -90,6 +91,8 @@ export interface Deps {
   now?: () => number;
   fetch?: typeof fetch;
   log?: (event: LogEvent) => void;
+  /** The Worker's ctx.waitUntil, so counting runs after the response is sent. Unset: awaited. */
+  waitUntil?: (promise: Promise<unknown>) => void;
 }
 
 /** The Cache API methods the stats route uses. */
@@ -275,6 +278,17 @@ async function overRateLimit(request: Request, env: Env): Promise<boolean> {
 }
 
 export async function handle(request: Request, env: Env, deps: Deps): Promise<Response> {
+  const response = await route(request, env, deps);
+  // Anonymous funnel counts (sign-in and claim steps only); see events.ts.
+  if (new URL(request.url).pathname.startsWith('/api/')) {
+    const counted = recordFunnel(request, response, env);
+    if (deps.waitUntil) deps.waitUntil(counted);
+    else await counted;
+  }
+  return response;
+}
+
+async function route(request: Request, env: Env, deps: Deps): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
 

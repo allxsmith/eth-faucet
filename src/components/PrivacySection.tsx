@@ -22,7 +22,8 @@ export function PrivacySection() {
           of it, also for {SITE.cooldownHours} hours, never the email itself.
           Separately, and only for the rest of the day, we keep a one-way hash
           of the wallet that got ETH, with no time and nothing that ties it to
-          the account.
+          the account. Our analytics are cookieless and count visits and
+          sign-in steps, never who.
         </Message>
         <Columns>
           <Column>
@@ -78,6 +79,18 @@ export function PrivacySection() {
                   claim, a signed cookie and a localStorage entry that say only
                   when that time runs out, so the same browser can't claim
                   again straight away. They hold no account, wallet or IP.
+                </li>
+                <li>
+                  Visit counts from Cloudflare Web Analytics: page views,
+                  pages, referrers, country, device type and page speed. It
+                  sets no cookie, doesn't keep your IP and doesn't follow you
+                  to other sites.
+                </li>
+                <li>
+                  A count of each sign-in and claim step: the step, GitHub, X
+                  or ENS, and whether it worked or why not. Claims are counted
+                  without GitHub, X or ENS. No country, IP or anything about
+                  who. Kept about three months.
                 </li>
                 <li>The IP address itself isn't kept.</li>
               </ul>
@@ -185,6 +198,12 @@ export function PrivacySection() {
                 <li>
                   GitHub, X and your wallet see that you signed in to this
                   site, under their own privacy policies.
+                </li>
+                <li>
+                  Each sign-in and claim count has a time. On a quiet day,
+                  the time of a sign-in count could be lined up with a
+                  transfer on-chain to show whether that wallet signed in with
+                  GitHub, X or ENS, though never which account.
                 </li>
               </ul>
             </Content>

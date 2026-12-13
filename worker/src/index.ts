@@ -6,8 +6,9 @@ import { createChainReader } from './stats';
 import { createD1Store } from './store';
 
 export default {
-  fetch(request: Request, env: Env): Promise<Response> {
+  fetch(request: Request, env: Env, ctx?: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
     return handle(request, env, {
+      waitUntil: ctx ? promise => ctx.waitUntil(promise) : undefined,
       store: createD1Store(env.DB),
       payout: createViemPayout(env),
       ens: env.MAINNET_RPC_URL ? createViemEnsVerifier(env) : undefined,

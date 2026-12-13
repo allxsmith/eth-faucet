@@ -15,6 +15,11 @@ export interface RateLimitLike {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
+/** The Workers Analytics Engine method the worker uses ([[analytics_engine_datasets]]). */
+export interface AnalyticsLike {
+  writeDataPoint(point: { blobs?: string[]; doubles?: number[]; indexes?: string[] }): void;
+}
+
 export interface AssetsLike {
   fetch(request: Request): Promise<Response>;
 }
@@ -32,6 +37,11 @@ export interface Env {
    * (tests, or a local run without the binding).
    */
   AUTH_RATE_LIMITER?: RateLimitLike;
+  /**
+   * Workers Analytics Engine dataset for anonymous funnel counts (see
+   * events.ts and wrangler.toml). Unset means nothing is counted.
+   */
+  FUNNEL?: AnalyticsLike;
 
   /** Public origin of the site, like https://faucet.example.com. */
   SITE_URL: string;
