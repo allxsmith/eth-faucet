@@ -56,6 +56,32 @@ function stubIntersectionObserver() {
     }
   );
   return {
+    /**
+     * Reports the top fifth of the card in view on a tall phone (390 by 844),
+     * as when it peeks in under the whale before the visitor scrolls.
+     */
+    peek() {
+      const box = { x: 0, y: 724, top: 724, left: 0, right: 390, bottom: 1324, width: 390, height: 600 };
+      const seen = { ...box, bottom: 844, height: 120 };
+      for (const { callback, nodes } of observers) {
+        for (const target of nodes) {
+          callback(
+            [
+              {
+                target,
+                isIntersecting: true,
+                intersectionRatio: 0.2,
+                boundingClientRect: box as DOMRectReadOnly,
+                intersectionRect: seen as DOMRectReadOnly,
+                rootBounds: { width: 390, height: 844 } as DOMRectReadOnly,
+                time: 0,
+              },
+            ],
+            {} as IntersectionObserver
+          );
+        }
+      }
+    },
     showAll() {
       for (const { callback, nodes } of observers) {
         for (const target of nodes) {
@@ -152,6 +178,28 @@ describe('HeroSection', () => {
       // The scroll brings the card into view, which reveals it.
       act(() => view.showAll());
       expect(document.getElementById('claim-reveal')).toHaveClass('is-revealed');
+      await waitFor(() => expect(claimButton()).toHaveClass('is-spent'));
+    });
+
+    it('keeps the card hidden while it only peeks in, until the visitor scrolls', async () => {
+      const view = stubIntersectionObserver();
+      render(
+        <HeroSection>
+          <FakeCard />
+        </HeroSection>
+      );
+      const reveal = document.getElementById('claim-reveal');
+      // On a tall phone the top of the card shows under the whale at first.
+      act(() => view.peek());
+      expect(reveal).not.toHaveClass('is-revealed');
+      expect(claimButton()).not.toHaveClass('is-spent');
+
+      // Any scroll counts, and then that much of it is enough.
+      act(() => {
+        window.dispatchEvent(new Event('scroll'));
+      });
+      act(() => view.peek());
+      expect(reveal).toHaveClass('is-revealed');
       await waitFor(() => expect(claimButton()).toHaveClass('is-spent'));
     });
 
