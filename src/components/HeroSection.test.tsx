@@ -56,6 +56,18 @@ describe('HeroSection', () => {
     expect(screen.getByRole('heading', { name: 'Claim card' })).toHaveFocus();
   });
 
+  it('leaves a Cmd or Ctrl click to the browser, for a new tab', () => {
+    render(
+      <HeroSection>
+        <FakeCard />
+      </HeroSection>
+    );
+    const link = screen.getByRole('link', { name: /claim 1 sepolia eth/i });
+    expect(fireEvent.click(link, { metaKey: true })).toBe(true);
+    expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+    expect(scrolled).toHaveLength(0);
+  });
+
   it('leaves the link to the browser when the card is missing', () => {
     render(<HeroSection>card</HeroSection>);
     const followed = fireEvent.click(screen.getByRole('link', { name: /claim 1 sepolia eth/i }));

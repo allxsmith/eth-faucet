@@ -36,8 +36,9 @@ export const SignedIn: Story = { args: { faucet: { signedIn: 'github' } } };
 export const Light: Story = { globals: { theme: 'light' } };
 
 /**
- * About 375px wide: a smaller whale stacks above the claim card, and a
- * "Claim 1 Sepolia ETH" button under the blurb takes people down to it.
+ * About 375px wide: the whale stacks above the claim card, the headline and
+ * blurb are set smaller, and a "Claim 1 Sepolia ETH" button under the blurb
+ * takes people down to the card.
  * The button is hidden from the tablet width up.
  */
 export const Mobile: Story = { globals: { viewport: { value: 'iphonex', isRotated: false } } };

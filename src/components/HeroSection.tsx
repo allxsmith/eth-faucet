@@ -13,9 +13,12 @@ interface HeroSectionProps {
 /**
  * On a phone the card sits below the headline and the whale, so a new
  * visitor sees only the top of its steps. This button takes them straight
- * there. It's a link to #claim, so it still works before the script loads.
+ * there. It's a link to #claim, so the browser's own jump is the fallback
+ * when the card isn't found, and a modified or middle click still opens it
+ * the browser's way (a new tab or window).
  */
 function jumpToClaim(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   if (goToClaim()) event.preventDefault();
 }
 
