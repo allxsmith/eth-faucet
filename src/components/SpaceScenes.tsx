@@ -609,6 +609,37 @@ function onPlanet(x: number, lift = 0) {
   };
 }
 
+/**
+ * The planet's rings circle its middle, far below the horizon, tilted toward
+ * us: the far half rises past the planet's flanks and passes behind it, the
+ * near half sweeps across its face at the bottom of the picture. Each ring is
+ * drawn as two arcs, so the planet can sit between them.
+ */
+const RINGS = [
+  { rx: 650, ry: 50, width: 14, color: '#8fd1ff', opacity: 0.3 },
+  { rx: 610, ry: 44, width: 6, color: '#ffd27a', opacity: 0.2 },
+] as const;
+const RING_CENTER = { x: 400, y: 436 } as const;
+
+function PlanetRings({ half }: { half: 'back' | 'front' }) {
+  // From the left end to the right end: clockwise over the top for the far
+  // half, back under the bottom for the near half.
+  const sweep = half === 'back' ? 1 : 0;
+  return (
+    <g className={`home-rings is-${half}`} fill="none" transform={`rotate(-2 ${RING_CENTER.x} ${RING_CENTER.y})`}>
+      {RINGS.map(ring => (
+        <path
+          key={ring.rx}
+          d={`M${RING_CENTER.x - ring.rx} ${RING_CENTER.y} A${ring.rx} ${ring.ry} 0 0 ${sweep} ${RING_CENTER.x + ring.rx} ${RING_CENTER.y}`}
+          stroke={ring.color}
+          strokeOpacity={ring.opacity}
+          strokeWidth={ring.width}
+        />
+      ))}
+    </g>
+  );
+}
+
 /** Coral trees along the rim: x, size, and whether they glow pink or teal. */
 const CORAL_TREES = [
   [62, 0.9, 1],
@@ -908,9 +939,8 @@ function HomeWorldScene() {
       <circle cx="120" cy="80" r="16" fill="#ffd27a" filter="url(#scene-glow)" />
       <circle cx="150" cy="96" r="9" fill="#ffb3c7" filter="url(#scene-glow)" />
 
-      {/* The planet's rings, behind the planet */}
-      <ellipse cx="400" cy="330" rx="560" ry="70" fill="none" stroke="#8fd1ff" strokeOpacity="0.25" strokeWidth="14" />
-      <ellipse cx="400" cy="330" rx="520" ry="60" fill="none" stroke="#ffd27a" strokeOpacity="0.15" strokeWidth="6" />
+      {/* The far side of the planet's rings: it shows past the planet's flanks and goes behind it */}
+      <PlanetRings half="back" />
 
       {/* The ocean planet, coral trees standing on its curve, and the whale city under the waves */}
       <circle cx={PLANET.cx} cy={PLANET.cy} r={PLANET.r} fill="url(#home-ocean)" />
@@ -919,6 +949,8 @@ function HomeWorldScene() {
         <CoralTree key={x} x={x} size={size} pink={pink === 1} />
       ))}
       <circle cx={PLANET.cx} cy={PLANET.cy} r={PLANET.r + 4} fill="none" stroke="#9ff7ee" strokeOpacity="0.6" strokeWidth="3" />
+      {/* The near side of the rings, crossing in front of the planet below the city */}
+      <PlanetRings half="front" />
 
       {/* The landing beam from the starbase's keel down to the sea */}
       <path className="home-beam" d="M392 262 L408 262 L452 312 L348 312 Z" fill="url(#home-beam)" />

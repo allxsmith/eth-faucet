@@ -317,10 +317,13 @@
 /* Phones and tablets (anything narrower than a laptop): the desktop spots
    (the left edge halfway down, the very bottom of the hero) land beside the
    whale or under the claim card, at the screen's edge, where they are hard to
-   spot and harder to tap. So here all three sit in the open sky at the top of
-   the hero, above the headline, where they show as soon as the page opens.
-   Each is a 2.75rem (44px) button, a comfortable tap, and glows a little
-   brighter so it reads as more than a background star. */
+   spot and harder to tap. So here they spread through the open sky: the gold
+   one top right, above the headline, and the other two in the margins either
+   side of the text and the whale, the blue one on the left a little above the
+   middle of the screen and the teal one on the right a little below it. Each
+   is a 2.75rem (44px) button, a comfortable tap, and glows a little brighter
+   so it reads as more than a background star. The heights count from the top
+   of the hero, which starts under the 3.25rem navbar. */
 @media screen and (max-width: 1023px) {
   .hero-star {
     width: 2.75rem;
@@ -343,39 +346,76 @@
     height: 0.9rem;
   }
 
-  .hero-star.is-earth {
-    top: 0.35rem;
-    left: 0.75rem;
-  }
-
-  .hero-star.is-home {
-    top: 0.1rem;
-    bottom: auto;
-    left: 52%;
-  }
-
   .hero-star.is-battle {
     top: 0.25rem;
     right: 0.75rem;
   }
-}
 
-/* Tablets have far more sky above the headline (the hero's top padding is
-   9rem there), so the stars spread out through it. */
-@media screen and (min-width: 769px) and (max-width: 1023px) {
   .hero-star.is-earth {
-    top: 3.5rem;
-    left: 1.5rem;
+    top: calc(40vh - 4.5rem);
+    top: calc(40svh - 4.5rem);
+    left: 0.1rem;
   }
 
   .hero-star.is-home {
-    top: 1.25rem;
-    left: 48%;
+    top: calc(62vh - 4.5rem);
+    top: calc(62svh - 4.5rem);
+    bottom: auto;
+    left: auto;
+    right: 0.1rem;
+  }
+}
+
+/* Tablets have far more sky above the headline (the hero's top padding is
+   9rem there) and a 4.5rem margin either side, so the stars sit in those
+   margins, clear of the headline and the claim card. */
+@media screen and (min-width: 769px) and (max-width: 1023px) {
+  .hero-star.is-battle {
+    top: 2rem;
+    right: 1.5rem;
   }
 
-  .hero-star.is-battle {
-    top: 2.25rem;
-    right: 1.5rem;
+  .hero-star.is-earth {
+    top: calc(40% - 1.375rem);
+    left: 1rem;
+  }
+
+  .hero-star.is-home {
+    top: calc(64% - 1.375rem);
+    right: 1rem;
+  }
+}
+
+/* A few plain stars clustered beside the gold one, for company. They are
+   only drawn: taps pass straight through them. */
+.hero-star-cluster {
+  position: absolute;
+  top: 5%;
+  right: 85%;
+  width: 3.25rem;
+  height: 2rem;
+  background:
+    radial-gradient(1.6px 1.6px at 18% 30%, #fff4d6 90%, transparent),
+    radial-gradient(1.2px 1.2px at 52% 12%, #ffe6a8 90%, transparent),
+    radial-gradient(1px 1px at 38% 70%, #f4f7ff 90%, transparent),
+    radial-gradient(1.4px 1.4px at 74% 58%, #ffd27a 90%, transparent),
+    radial-gradient(1px 1px at 8% 88%, #ffe6a8 90%, transparent);
+  pointer-events: none;
+  animation: hero-cluster-shimmer 6.3s ease-in-out infinite;
+}
+
+@keyframes hero-cluster-shimmer {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+
+  40% {
+    opacity: 0.55;
+  }
+
+  70% {
+    opacity: 1;
   }
 }
 
@@ -453,6 +493,7 @@
   .whale-button .whale-tail,
   .whale-button .whale-star,
   .hero-star-glint,
+  .hero-star-cluster,
   .hero-star::after {
     animation: none !important;
   }

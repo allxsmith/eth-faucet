@@ -59,6 +59,7 @@ export function HeroStars() {
           onClick={() => setOpened(star.scene)}
         >
           <span className="hero-star-glint" aria-hidden="true" />
+          {star.scene === 'battle' && <span className="hero-star-cluster" aria-hidden="true" />}
         </button>
       ))}
       {opened && (

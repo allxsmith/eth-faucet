@@ -42,15 +42,39 @@ describe('hero stars on phones and tablets', () => {
     expect(rem(star.height)).toBeGreaterThanOrEqual(2.75);
   });
 
-  it('puts all three in the open sky above the headline, inside the 3rem top padding', () => {
-    for (const scene of ['battle', 'earth', 'home']) {
-      const star = rule(narrow, `.hero-star.is-${scene}`);
-      expect(star.top, scene).toBeDefined();
-      // Top offset plus the 2.75rem button stays within about the 3rem of sky.
-      expect(rem(star.top) + 2.75, scene).toBeLessThanOrEqual(3.2);
-    }
+  it('puts the gold star top right, in the sky above the headline', () => {
+    const battle = rule(narrow, '.hero-star.is-battle');
+    // Top offset plus the 2.75rem button stays within about the 3rem of sky.
+    expect(rem(battle.top) + 2.75).toBeLessThanOrEqual(3.2);
+    expect(battle.right).toBeDefined();
+  });
+
+  it('puts blue on the left and teal on the right, in the margins, at different heights', () => {
+    const earth = rule(narrow, '.hero-star.is-earth');
+    const home = rule(narrow, '.hero-star.is-home');
+    expect(rem(earth.left)).toBeLessThanOrEqual(0.25);
+    expect(rem(home.right)).toBeLessThanOrEqual(0.25);
     // The teal star no longer hangs from the bottom, under the claim card.
-    expect(rule(narrow, '.hero-star.is-home').bottom).toBe('auto');
+    expect(home.bottom).toBe('auto');
+    expect(home.left).toBe('auto');
+    const share = (top: string) => Number(/calc\((\d+)s?vh - /.exec(top)?.[1]);
+    expect(share(earth.top)).toBeGreaterThan(25);
+    expect(share(home.top)).toBeLessThan(75);
+    expect(Math.abs(share(home.top) - share(earth.top))).toBeGreaterThanOrEqual(15);
+  });
+
+  it('on tablets keeps the side stars in the 4.5rem margins, at different heights', () => {
+    const tablet = mediaBlock('screen and (min-width: 769px) and (max-width: 1023px)');
+    const earth = rule(tablet, '.hero-star.is-earth');
+    const home = rule(tablet, '.hero-star.is-home');
+    expect(rem(earth.left) + 2.75).toBeLessThanOrEqual(4.5);
+    expect(rem(home.right) + 2.75).toBeLessThanOrEqual(4.5);
+    expect(earth.top).not.toBe(home.top);
+  });
+
+  it('lets taps pass through the plain star cluster', () => {
+    const cluster = rule(css, '.hero-star-cluster');
+    expect(cluster['pointer-events']).toBe('none');
   });
 
   it('keeps the laptop and desktop spots as they were', () => {

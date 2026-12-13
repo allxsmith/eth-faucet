@@ -76,6 +76,23 @@ describe('SpaceScene extras', () => {
     }
   });
 
+  it("circles the planet's middle with its rings: far half behind the planet, near half in front", () => {
+    const { container } = render(<SpaceScene trip="home" />);
+    const back = container.querySelector('.home-rings.is-back');
+    const front = container.querySelector('.home-rings.is-front');
+    const city = container.querySelector('.home-city');
+    expect(back).not.toBeNull();
+    expect(front).not.toBeNull();
+    // Paint order: far half, then the planet and its city, then the near half.
+    expect(back!.compareDocumentPosition(city!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(city!.compareDocumentPosition(front!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Centred well below the horizon (y 300), not perched on top of it like a hat.
+    for (const path of container.querySelectorAll('.home-rings path')) {
+      const startY = Number(path.getAttribute('d')!.split(' ')[1]);
+      expect(startY).toBeGreaterThan(400);
+    }
+  });
+
   it('hides a whale city under the waves', () => {
     const { container } = render(<SpaceScene trip="home" />);
     const city = container.querySelector('.home-city');
