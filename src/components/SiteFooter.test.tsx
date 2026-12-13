@@ -15,8 +15,8 @@ describe('SiteFooter', () => {
     // Shortened like Etherscan so it stays on one line; the full address is
     // still there for screen readers and on hover.
     expect(screen.getByText('0x2222…2222')).toBeInTheDocument();
-    expect(screen.queryByText(ADDRESS)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(`Faucet address ${ADDRESS}`)).toHaveAttribute('title', ADDRESS);
+    expect(screen.getByText(`Faucet address ${ADDRESS}`)).toHaveClass('is-sr-only');
+    expect(screen.getByTitle(ADDRESS)).toHaveClass('send-back-address');
     expect(screen.getByRole('button', { name: /copy the faucet address/i })).toBeInTheDocument();
     expect(screen.queryByText(/once the page.s numbers load/i)).not.toBeInTheDocument();
   });

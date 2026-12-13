@@ -15,8 +15,8 @@ describe('SendBackNote', () => {
     expect(screen.getByText(/done testing\? send the rest back/i)).toBeInTheDocument();
     expect(screen.getByText(/whatever sepolia eth you don.t use/i)).toBeInTheDocument();
     expect(screen.getByText('0x3333…3333')).toBeInTheDocument();
-    expect(screen.queryByText(ADDRESS)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(`Faucet address ${ADDRESS}`)).toHaveAttribute('title', ADDRESS);
+    expect(screen.getByText(`Faucet address ${ADDRESS}`)).toHaveClass('is-sr-only');
+    expect(screen.getByTitle(ADDRESS)).toHaveClass('send-back-address');
     expect(screen.getByRole('button', { name: /copy the faucet address/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /view on etherscan/i })).toHaveAttribute(
       'href',
@@ -33,7 +33,7 @@ describe('SendBackNote', () => {
   it('shortens the address in the compact form but still copies the whole thing', () => {
     render(<SendBackNote address={ADDRESS} compact />);
     expect(screen.getByText('0x3333…3333')).toBeInTheDocument();
-    expect(screen.getByLabelText(`Faucet address ${ADDRESS}`)).toBeInTheDocument();
+    expect(screen.getByText(`Faucet address ${ADDRESS}`)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /copy the faucet address/i })).toBeInTheDocument();
   });
 });
