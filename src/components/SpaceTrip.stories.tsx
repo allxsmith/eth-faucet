@@ -11,8 +11,8 @@ function Looping(props: Omit<Parameters<typeof SpaceTrip>[0], 'onDone'>) {
 const meta = {
   title: 'Easter eggs/SpaceTrip',
   component: Looping,
-  args: { trip: 'battle', origin: { x: 120, y: 80 } },
-  argTypes: { trip: { control: 'inline-radio', options: ['battle', 'earth', 'moon'] } },
+  args: { scene: 'battle', origin: { x: 120, y: 80 } },
+  argTypes: { scene: { control: 'inline-radio', options: ['battle', 'earth', 'moon', 'home'] } },
 } satisfies Meta<typeof Looping>;
 
 export default meta;
@@ -21,8 +21,11 @@ type Story = StoryObj<typeof meta>;
 /** Whales against alien warships at the gold star, on a loop. */
 export const Battle: Story = {};
 
-/** A cosmic whale swims past Earth. */
-export const Earth: Story = { args: { trip: 'earth' } };
+/** A cosmic whale swims past Earth. Tap the Moon, or Fly to the Moon, to go on. */
+export const Earth: Story = { args: { scene: 'earth' } };
 
 /** The fossil of a cosmic whale on the Moon. */
-export const Moon: Story = { args: { trip: 'moon' } };
+export const Moon: Story = { args: { scene: 'moon' } };
+
+/** Cetus Prime, the whales' home world, with its space port. */
+export const HomeWorld: Story = { args: { scene: 'home' } };

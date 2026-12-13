@@ -21,7 +21,10 @@
 .ship-fate,
 .whale-cheer,
 .whale-spout,
-.moon-dust circle {
+.moon-dust circle,
+.earth-moon-ring,
+.home-docking,
+.home-coral path {
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -259,6 +262,27 @@
   animation: scene-twinkle 0.9s ease-in-out infinite;
 }
 
+/* Earth's Moon is the way on to the Moon scene: a pulsing ring says tap me. */
+.scene-next {
+  cursor: pointer;
+}
+
+.earth-moon-ring {
+  opacity: 0.5;
+  animation: moon-ring 1.6s ease-out infinite;
+}
+
+@keyframes moon-ring {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
 /* The Moon */
 .moon-pan {
   transform-box: view-box;
@@ -300,6 +324,92 @@
   50% {
     opacity: 0.8;
     transform: translateY(-12px);
+  }
+}
+
+/* Cetus Prime, the whales' home world */
+.home-whale {
+  transform: translateX(var(--still-x));
+  animation-name: home-whale-right;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.home-whale.is-left {
+  animation-name: home-whale-left;
+}
+
+@keyframes home-whale-right {
+  from {
+    transform: translateX(-140px);
+  }
+  to {
+    transform: translateX(940px);
+  }
+}
+
+@keyframes home-whale-left {
+  from {
+    transform: translateX(940px);
+  }
+  to {
+    transform: translateX(-140px);
+  }
+}
+
+.home-docking {
+  animation: home-docking 4s ease-in-out infinite;
+}
+
+@keyframes home-docking {
+  0% {
+    opacity: 0;
+    transform: translate(-120px, 40px) scale(1);
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: translate(100px, -20px) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(130px, -26px) scale(0.4);
+  }
+}
+
+.home-blink {
+  animation: scene-twinkle 1s steps(2, jump-none) infinite;
+}
+
+.home-chase {
+  animation: scene-twinkle 1.2s ease-in-out infinite;
+}
+
+.home-light {
+  animation: scene-twinkle 2s ease-in-out infinite;
+}
+
+.home-beam {
+  animation: home-beam 3s ease-in-out infinite;
+}
+
+@keyframes home-beam {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.home-coral path {
+  transform-origin: bottom;
+  animation: home-coral 3s ease-in-out infinite;
+}
+
+@keyframes home-coral {
+  50% {
+    transform: scaleY(1.12);
+    opacity: 1;
   }
 }
 

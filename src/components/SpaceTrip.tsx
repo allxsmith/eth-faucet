@@ -8,37 +8,62 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { prefersReducedMotion } from '../lib/motion';
-import { TRIPS, ZOOM_MS, loadScenes, type TripId } from '../lib/spaceTrips';
+import { NEXT_SCENE, ZOOM_MS, loadScenes, sceneInfo, type SceneId } from '../lib/spaceTrips';
 
 const SpaceScene = lazy(loadScenes);
 
 type Phase = 'in' | 'play' | 'out';
 
+interface Point {
+  x: number;
+  y: number;
+}
+
 interface SpaceTripProps {
-  trip: TripId;
+  /** The scene the star opens. */
+  scene: SceneId;
   /** The star's centre on screen, where the zoom starts and ends. */
-  origin: { x: number; y: number };
+  origin: Point;
   /** Called once the trip is over and the page is back. */
   onDone: () => void;
 }
 
+interface State {
+  scene: SceneId;
+  phase: Phase;
+  /** The scene being left for the next one, zooming away under it. */
+  leaving?: SceneId;
+  /** Where the next scene opens from (the Moon, say). */
+  hop?: Point;
+}
+
+/** Where the scene's way on (the Moon) sits on screen, for the Fly button. */
+function nextTarget(root: HTMLElement | null): Point {
+  const box = root?.querySelector('.scene-next')?.getBoundingClientRect();
+  if (box && box.width > 0) return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  return { x: window.innerWidth / 2, y: window.innerHeight / 3 };
+}
+
 /**
  * The Easter egg's trip: space zooms in from the star, a short scene plays,
- * and it zooms back to the page by itself. Escape, a click or tap anywhere,
- * or the Back button ends it early. With reduced motion there's no zoom and
- * the scene holds still.
+ * and it zooms back to the page by itself. Earth's scene goes on to the Moon
+ * when someone taps the Moon or presses Fly to the Moon. Escape, a click or
+ * tap anywhere else, or Back to the faucet ends it early. With reduced
+ * motion there's no zoom and each scene holds still.
  */
-export function SpaceTrip({ trip, origin, onDone }: SpaceTripProps) {
-  const info = TRIPS.find(item => item.id === trip) ?? TRIPS[0];
+export function SpaceTrip({ scene: first, origin, onDone }: SpaceTripProps) {
   const [still] = useState(prefersReducedMotion);
-  const [phase, setPhase] = useState<Phase>(still ? 'play' : 'in');
+  const [state, setState] = useState<State>({ scene: first, phase: still ? 'play' : 'in' });
   const root = useRef<HTMLDivElement>(null);
   const finished = useRef(false);
   const done = useRef(onDone);
   const captionId = useId();
+  const info = sceneInfo(state.scene);
+  const next = NEXT_SCENE[state.scene];
 
   useEffect(() => {
     done.current = onDone;
@@ -50,74 +75,119 @@ export function SpaceTrip({ trip, origin, onDone }: SpaceTripProps) {
     done.current();
   }
 
+  function leave() {
+    if (still) finish();
+    else setState(current => (current.phase === 'out' ? current : { ...current, phase: 'out' }));
+  }
+
+  function goOn(hop: Point) {
+    if (!next || state.phase === 'out') return;
+    setState(current => ({ scene: next.scene, phase: 'play', leaving: current.scene, hop }));
+  }
+
   // Each phase hands on to the next after its time.
   useEffect(() => {
-    const wait = phase === 'play' ? info.ms : ZOOM_MS;
+    const wait = state.phase === 'play' ? sceneInfo(state.scene).ms : ZOOM_MS;
     const timer = setTimeout(() => {
-      if (phase === 'in') setPhase('play');
-      else if (phase === 'play' && !still) setPhase('out');
+      if (state.phase === 'in') setState(current => ({ ...current, phase: 'play' }));
+      else if (state.phase === 'play' && !still) setState(current => ({ ...current, phase: 'out' }));
       else finish();
     }, wait);
     return () => clearTimeout(timer);
-  }, [phase, still, info.ms]);
+  }, [state.phase, state.scene, still]);
 
-  function skip() {
-    if (still) finish();
-    else setPhase('out');
-  }
+  // The scene being left goes once the next has opened over it.
+  useEffect(() => {
+    if (!state.leaving) return undefined;
+    const timer = setTimeout(() => setState(current => ({ ...current, leaving: undefined })), ZOOM_MS);
+    return () => clearTimeout(timer);
+  }, [state.leaving]);
 
   // Escape ends the trip from anywhere.
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        if (still) finish();
-        else setPhase('out');
-      }
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      if (still) finish();
+      else setState(current => ({ ...current, phase: 'out' }));
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [still]);
 
-  // The Back button takes focus, so Enter or Space ends the trip too.
+  // Back takes focus, so Enter or Space ends the trip too.
   useEffect(() => {
-    root.current?.querySelector<HTMLButtonElement>('.space-trip-back')?.focus({ preventScroll: true });
+    root.current?.querySelector<HTMLElement>('.space-trip-back')?.focus({ preventScroll: true });
   }, []);
 
-  // Back is the only control, so Tab stays on it rather than wandering into
-  // the page hidden behind.
+  function onClick(event: MouseEvent<HTMLDivElement>) {
+    const target = event.target as Element;
+    if (next && target.closest('.scene-next')) goOn({ x: event.clientX, y: event.clientY });
+    else if (next && target.closest('.space-trip-next')) goOn(nextTarget(root.current));
+    else leave();
+  }
+
+  // The trip's own buttons are its only controls, so Tab moves between them
+  // rather than wandering into the page hidden behind.
   function keepFocus(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== 'Tab') return;
+    const controls = Array.from(root.current?.querySelectorAll<HTMLElement>('.space-trip-footer button') ?? []);
+    if (controls.length === 0) return;
     event.preventDefault();
-    root.current?.querySelector<HTMLButtonElement>('.space-trip-back')?.focus();
+    const at = controls.indexOf(document.activeElement as HTMLElement);
+    const step = event.shiftKey ? -1 : 1;
+    controls[(at + step + controls.length) % controls.length].focus();
   }
 
   const style = { '--trip-x': `${origin.x}px`, '--trip-y': `${origin.y}px` } as CSSProperties;
+  const hopStyle = state.hop
+    ? ({ '--hop-x': `${state.hop.x}px`, '--hop-y': `${state.hop.y}px` } as CSSProperties)
+    : undefined;
 
   return createPortal(
     <div
       ref={root}
-      className={['space-trip', `is-${phase}`, still && 'is-still'].filter(Boolean).join(' ')}
+      className={['space-trip', `is-${state.phase}`, still && 'is-still'].filter(Boolean).join(' ')}
       role="dialog"
       aria-modal="true"
       aria-label={info.title}
       aria-describedby={captionId}
       style={style}
-      onClick={skip}
+      onClick={onClick}
       onKeyDown={keepFocus}
     >
-      <div className="space-trip-scene">
-        <Suspense fallback={null}>
-          <SpaceScene trip={trip} />
-        </Suspense>
+      <div className="space-trip-stage">
+        {state.leaving && (
+          <div key={state.leaving} className="space-trip-scene is-leaving" style={hopStyle}>
+            <Suspense fallback={null}>
+              <SpaceScene trip={state.leaving} />
+            </Suspense>
+          </div>
+        )}
+        <div
+          key={state.scene}
+          className={['space-trip-scene', state.leaving && 'is-arriving'].filter(Boolean).join(' ')}
+          style={hopStyle}
+        >
+          <Suspense fallback={null}>
+            <SpaceScene trip={state.scene} />
+          </Suspense>
+        </div>
       </div>
       <div className="space-trip-footer">
-        <p className="space-trip-caption" id={captionId}>
+        <p className="space-trip-caption" id={captionId} aria-live="polite">
           <strong>{info.title}</strong> {info.caption}
         </p>
-        <Button className="space-trip-back" color="light" isOutlined isRounded size="small">
-          Back to the faucet
-        </Button>
+        <div className="buttons is-centered">
+          {next && state.phase !== 'out' && (
+            <Button className="space-trip-next" color="info" isRounded size="small">
+              {next.label}
+            </Button>
+          )}
+          <Button className="space-trip-back" color="light" isOutlined isRounded size="small">
+            Back to the faucet
+          </Button>
+        </div>
       </div>
     </div>,
     document.body

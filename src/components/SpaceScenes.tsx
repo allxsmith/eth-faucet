@@ -7,7 +7,7 @@
  */
 import type { CSSProperties, JSX } from 'react';
 import './spaceScenes.css';
-import type { TripId } from '../lib/spaceTrips';
+import type { SceneId } from '../lib/spaceTrips';
 
 const W = 800;
 const H = 500;
@@ -266,10 +266,19 @@ function EarthScene() {
       </defs>
       <rect width={W} height={H} fill="url(#sun-glow)" />
       <Stars count={80} seed={23} />
-      {/* Moon in the distance */}
-      <circle cx="660" cy="100" r="22" fill="#b9bcc6" />
-      <circle cx="654" cy="94" r="4" fill="#9a9da8" />
-      <circle cx="667" cy="108" r="3" fill="#9a9da8" />
+      {/* The Moon: tap it to fly there (SpaceTrip handles the tap). */}
+      <g className="scene-next">
+        <circle cx="660" cy="105" r="62" fill="transparent" />
+        <circle className="earth-moon-ring" cx="660" cy="105" r="44" fill="none" stroke="#cfe0ff" strokeWidth="2" />
+        <circle cx="660" cy="105" r="32" fill="#c3c6cf" />
+        <circle cx="650" cy="96" r="6" fill="#a3a6b1" />
+        <circle cx="670" cy="114" r="4.5" fill="#a3a6b1" />
+        <circle cx="664" cy="92" r="3" fill="#a3a6b1" />
+        <path d="M660 73 A32 32 0 0 0 660 137 A20 32 0 0 1 660 73 Z" fill="#020617" opacity="0.35" />
+        <text x="660" y="168" textAnchor="middle" fill="#cfe0ff" fontSize="15" fontFamily="system-ui, sans-serif">
+          Tap the Moon
+        </text>
+      </g>
 
       <circle cx="400" cy="270" r="182" fill="#7fc4ff" opacity="0.25" filter="url(#scene-glow)" />
       <circle cx="400" cy="270" r="170" fill="url(#earth-ocean)" />
@@ -449,14 +458,154 @@ function MoonScene() {
   );
 }
 
-const SCENES: Record<TripId, () => JSX.Element> = {
+
+/* ---------- Cetus Prime, the whales' home world ---------- */
+
+const PORT_LIGHTS = [-100, -70, -40, -10, 20, 50, 80, 110];
+
+const HOME_WHALES = [
+  { y: 395, s: 5.5, dir: 'right', ms: 8, delay: 0, still: 240 },
+  { y: 105, s: 3, dir: 'left', ms: 7, delay: 0.6, still: 560 },
+  { y: 250, s: 2, dir: 'right', ms: 10, delay: 1.2, still: 120 },
+  { y: 300, s: 1.6, dir: 'left', ms: 9, delay: 0.2, still: 660 },
+  { y: 60, s: 1.3, dir: 'right', ms: 11, delay: 2, still: 300 },
+] as const;
+
+function HomeWorldScene() {
+  return (
+    <>
+      <defs>
+        <linearGradient id="home-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#060b24" />
+          <stop offset="1" stopColor="#123a5c" />
+        </linearGradient>
+        <radialGradient id="home-ocean" cx="0.5" cy="0" r="0.9">
+          <stop offset="0" stopColor="#2fd1c0" />
+          <stop offset="0.45" stopColor="#127a8a" />
+          <stop offset="1" stopColor="#08304a" />
+        </radialGradient>
+        <linearGradient id="home-beam" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#5ee7df" stopOpacity="0.45" />
+          <stop offset="1" stopColor="#5ee7df" stopOpacity="0" />
+        </linearGradient>
+        <radialGradient id="home-dome" cx="0.5" cy="0.8" r="0.8">
+          <stop offset="0" stopColor="#d9fffb" />
+          <stop offset="1" stopColor="#3fb8c9" />
+        </radialGradient>
+      </defs>
+      <rect width={W} height={H} fill="url(#home-sky)" />
+      <Stars count={80} seed={53} maxY={330} />
+      {/* Twin suns */}
+      <circle cx="120" cy="80" r="16" fill="#ffd27a" filter="url(#scene-glow)" />
+      <circle cx="150" cy="96" r="9" fill="#ffb3c7" filter="url(#scene-glow)" />
+
+      {/* The planet's rings, behind the planet */}
+      <ellipse cx="400" cy="330" rx="560" ry="70" fill="none" stroke="#8fd1ff" strokeOpacity="0.25" strokeWidth="14" />
+      <ellipse cx="400" cy="330" rx="520" ry="60" fill="none" stroke="#ffd27a" strokeOpacity="0.15" strokeWidth="6" />
+
+      {/* The ocean planet, with glowing coral spires on its horizon */}
+      <circle cx="400" cy="820" r="520" fill="url(#home-ocean)" />
+      <circle cx="400" cy="820" r="524" fill="none" stroke="#9ff7ee" strokeOpacity="0.6" strokeWidth="3" />
+      <g className="home-coral" fill="#ff7ab6">
+        {[
+          [120, 352, 1],
+          [180, 334, 0.7],
+          [520, 320, 0.9],
+          [600, 330, 1.2],
+          [690, 352, 0.8],
+        ].map(([x, y, k], i) => (
+          <path
+            key={`${x}-${y}`}
+            d={`M${x - 10 * k} ${y + 12} L${x - 4 * k} ${y - 18 * k} L${x} ${y - 6 * k} L${x + 4 * k} ${y - 26 * k} L${x + 8 * k} ${y - 4 * k} L${x + 12 * k} ${y + 12} Z`}
+            fill={i % 2 ? '#5ee7df' : '#ff7ab6'}
+            opacity="0.85"
+            style={delay(i * 0.4)}
+          />
+        ))}
+      </g>
+      <g fill="#ffd27a">
+        {[
+          [250, 340],
+          [300, 333],
+          [420, 328],
+          [470, 330],
+          [560, 340],
+          [360, 345],
+        ].map(([x, y], i) => (
+          <circle key={`${x}-${y}`} className="home-light" cx={x} cy={y} r="1.8" style={delay(i * 0.3)} />
+        ))}
+      </g>
+
+      {/* The space port: a shell-shaped ring with a glowing dome, a beacon
+          mast, docking arms and a landing beam down to the sea */}
+      <path className="home-beam" d="M378 196 L422 196 L470 330 L330 330 Z" fill="url(#home-beam)" />
+      <g transform="translate(400 175)">
+        <path d="M-150 6 L-120 0 M150 6 L120 0" stroke="#8fb4ff" strokeWidth="4" strokeLinecap="round" />
+        <circle cx="-154" cy="7" r="5" fill="#5ee7df" className="home-blink" />
+        <circle cx="154" cy="7" r="5" fill="#5ee7df" className="home-blink" style={delay(0.5)} />
+        <ellipse cx="0" cy="10" rx="124" ry="26" fill="#1c2f6b" stroke="#5ee7df" strokeWidth="2" />
+        <ellipse cx="0" cy="6" rx="96" ry="16" fill="#25408a" />
+        <path d="M-60 4 A60 44 0 0 1 60 4 Z" fill="url(#home-dome)" opacity="0.9" />
+        <path d="M-60 4 A60 44 0 0 1 60 4" fill="none" stroke="#d9fffb" strokeWidth="1.5" />
+        <path d="M-30 -18 C-20 -30 20 -30 30 -18" fill="none" stroke="#ffffff" strokeOpacity="0.5" strokeWidth="2" />
+        <path d="M0 -40 L0 -80" stroke="#8fb4ff" strokeWidth="3" />
+        <circle cx="0" cy="-84" r="5" fill="#ffd27a" className="home-blink" style={delay(0.2)} />
+        {PORT_LIGHTS.map((x, i) => (
+          <circle
+            key={x}
+            className="home-chase"
+            cx={x}
+            cy={20 + Math.abs(x) * 0.04}
+            r="2.6"
+            fill="#ffd27a"
+            style={delay(i * 0.15)}
+          />
+        ))}
+      </g>
+
+      {/* A whale coming in to dock */}
+      <g transform="translate(220 205)">
+        <g className="home-docking">
+          <g transform="scale(2.4)">
+            <SceneWhale flip />
+          </g>
+        </g>
+      </g>
+
+      {/* Whales flying round their home */}
+      {HOME_WHALES.map(whale => (
+        <g key={`${whale.y}-${whale.s}`} transform={`translate(0 ${whale.y})`}>
+          <g
+            className={`home-whale is-${whale.dir}`}
+            style={
+              {
+                '--still-x': `${whale.still}px`,
+                animationDuration: `${whale.ms}s`,
+                animationDelay: `${-whale.delay * whale.ms * 0.2}s`,
+              } as CSSProperties
+            }
+          >
+            <g className="whale-bob" style={delay(whale.delay)}>
+              <g transform={`scale(${whale.s})`}>
+                <SceneWhale flip={whale.dir === 'right'} />
+              </g>
+            </g>
+          </g>
+        </g>
+      ))}
+    </>
+  );
+}
+
+const SCENES: Record<SceneId, () => JSX.Element> = {
   battle: BattleScene,
   earth: EarthScene,
   moon: MoonScene,
+  home: HomeWorldScene,
 };
 
 /** One Easter egg scene, filling the trip's screen. Decorative: the trip's caption says what it shows. */
-export default function SpaceScene({ trip }: { trip: TripId }) {
+export default function SpaceScene({ trip }: { trip: SceneId }) {
   const Scene = SCENES[trip];
   return (
     <svg

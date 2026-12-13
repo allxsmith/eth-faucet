@@ -25,3 +25,6 @@ export const Earth: Story = { args: { trip: 'earth' } };
 
 /** The Moon and the cosmic whale fossil. */
 export const Moon: Story = { args: { trip: 'moon' } };
+
+/** Cetus Prime: the space port, the ocean planet and whales flying round. */
+export const HomeWorld: Story = { args: { trip: 'home' } };
