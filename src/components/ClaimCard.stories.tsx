@@ -226,7 +226,10 @@ export const AlreadyClaimedToday: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await submitClaim(canvas);
-    await expect(await canvas.findByRole('alert')).toHaveTextContent(/already claimed/i);
+    const alert = await canvas.findByRole('alert');
+    await expect(alert).toHaveTextContent(/already claimed/i);
+    // Same red text as before the bestax Paragraph swap.
+    await expect(alert).toHaveClass('has-text-danger');
   },
 };
 

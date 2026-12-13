@@ -5,6 +5,7 @@ import {
   Field,
   Input,
   Notification,
+  Paragraph,
   StatusRegion,
   Steps,
   Tag,
@@ -159,10 +160,10 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
             disabled={sending || !signedIn}
           />
           {signedIn === 'ens' && (
-            <p className="is-size-7 has-text-grey mb-3">
+            <Paragraph textSize="7" textColor="grey" mb="3">
               Tip: send to a different address than the wallet that owns your
               name, so the claim isn't tied to it on-chain.
-            </p>
+            </Paragraph>
           )}
           {signedIn && siteKey && (
             <TurnstileBox
@@ -173,9 +174,9 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
             />
           )}
           {error && (
-            <p className="has-text-danger mb-3" role="alert">
+            <Paragraph textColor="danger" mb="3" role="alert">
               {error}
-            </p>
+            </Paragraph>
           )}
           <Field>
             <Button

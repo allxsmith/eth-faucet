@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Button, Buttons, Field, Icon, Input, StatusRegion, Tag } from '@allxsmith/bestax-bulma';
+import { Button, Buttons, Field, Icon, Input, Link, Paragraph, StatusRegion, Tag } from '@allxsmith/bestax-bulma';
 import { PROVIDER_LABELS, type FaucetClient, type Provider } from '../api/faucet';
 import { TurnstileBox } from './TurnstileBox';
 import { WhaleArt, WhaleLoader } from './WhaleLoader';
@@ -89,7 +89,7 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
 
   return (
     <div className="sign-in-panel mb-4">
-      <p className="mb-2">Verify with one of these to claim:</p>
+      <Paragraph mb="2">Verify with one of these to claim:</Paragraph>
       {/* One row of equal buttons when they fit, a full-width stack when they
           don't, never two and one. See .verify-buttons in index.css. */}
       <Buttons className="verify-buttons">
@@ -154,10 +154,10 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
         </form>
       )}
       <StatusRegion items={announce} describe={describe} />
-      <p className="is-size-7 has-text-grey">
+      <Paragraph textSize="7" textColor="grey">
         We keep only a one-way fingerprint of the account for 24 hours, never next
-        to your wallet. <a href="#privacy">What we keep</a>
-      </p>
+        to your wallet. <Link href="#privacy">What we keep</Link>
+      </Paragraph>
     </div>
   );
 }
