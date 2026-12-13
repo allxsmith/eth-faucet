@@ -140,7 +140,8 @@ between them in any 24 hours.
   a third. The email row and the account's row share a claim time, so
   whoever holds `FINGERPRINT_SECRET` and the D1 data could pair an account
   fingerprint with an email fingerprint. Neither says anything about the
-  wallet.
+  wallet. Sessions signed in before this check shipped carry no email
+  fingerprint, so they skip it until they expire (15 minutes at most).
 
 ### Once a day per wallet and browser
 
