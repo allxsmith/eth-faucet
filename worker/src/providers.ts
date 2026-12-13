@@ -16,6 +16,41 @@ export interface ProviderAccount {
   paid: boolean;
   /** When the account was made, in Unix seconds, or null if the provider didn't say. */
   createdAt: number | null;
+  /**
+   * The account's verified email, normalized (see normalizeEmail), or null
+   * when the provider gave none. Held in memory only, to make the email
+   * fingerprint, then dropped. Never stored, logged or put in a cookie.
+   */
+  email: string | null;
+}
+
+/** Gmail ignores dots in the local part, and googlemail.com is the same mailbox. */
+const DOTLESS_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
+
+/**
+ * One form per mailbox, so the same inbox can't pass as two: trimmed, lower
+ * case, "+tag" dropped from the local part, and for Gmail, dots dropped and
+ * googlemail.com read as gmail.com. Null if it doesn't look like an address.
+ */
+export function normalizeEmail(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const email = value.trim().toLowerCase();
+  const at = email.lastIndexOf('@');
+  if (at <= 0 || at === email.length - 1 || /\s/.test(email)) return null;
+  let local = email.slice(0, at);
+  let domain = email.slice(at + 1);
+  if (local.includes('@') || !domain.includes('.')) return null;
+  local = local.split('+')[0];
+  if (DOTLESS_DOMAINS.has(domain)) {
+    local = local.replace(/\./g, '');
+    domain = 'gmail.com';
+  }
+  return local ? `${local}@${domain}` : null;
+}
+
+/** "true" when the X app may ask for the email (its "Request email from users" setting is on). */
+export function xEmailRequested(env: Env): boolean {
+  return env.X_REQUEST_EMAIL?.trim().toLowerCase() === 'true';
 }
 
 /** An ISO date from a provider as Unix seconds, or null. */
@@ -77,7 +112,11 @@ export function callbackUrl(provider: OAuthProvider, env: Env): string {
 /**
  * Where to send the browser to sign in. Scopes are the smallest that show
  * whether the account is paid: GitHub's read:user returns the plan on
- * GET /user; X needs users.read and tweet.read for GET /2/users/me.
+ * GET /user; X needs users.read and tweet.read for GET /2/users/me. The email
+ * scopes (GitHub's user:email, X's users.email) read the verified email, only
+ * to stop the same email claiming twice a day through both. X's is asked for
+ * only with X_REQUEST_EMAIL on, because X refuses the sign-in when the app
+ * doesn't have its email setting switched on.
  */
 export function authorizeUrl(
   provider: OAuthProvider,
@@ -92,12 +131,12 @@ export function authorizeUrl(
   const params = url.searchParams;
   if (provider === 'github') {
     params.set('client_id', env.GITHUB_CLIENT_ID ?? '');
-    params.set('scope', 'read:user');
+    params.set('scope', 'read:user user:email');
     params.set('allow_signup', 'false');
   } else {
     params.set('response_type', 'code');
     params.set('client_id', env.X_CLIENT_ID ?? '');
-    params.set('scope', 'users.read tweet.read');
+    params.set('scope', xEmailRequested(env) ? 'users.read tweet.read users.email' : 'users.read tweet.read');
   }
   params.set('redirect_uri', callbackUrl(provider, env));
   params.set('state', state);
@@ -133,7 +172,7 @@ export interface FetchAccountOptions {
 
 /**
  * Trades the OAuth code for a token, reads the account, and returns only its
- * id and whether it is paid. The token is used once and then dropped: it is
+ * id, whether it is paid, when it was made and its verified email. The token is used once and then dropped: it is
  * never stored or logged.
  */
 export async function fetchAccount(
@@ -171,14 +210,13 @@ async function fetchGithubAccount(
     throw new ProviderError('GitHub token exchange', tokenResponse.status);
   }
 
-  const userResponse = await fetchImpl('https://api.github.com/user', {
-    headers: {
-      Authorization: `Bearer ${token.access_token}`,
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'cosmic-whale-faucet',
-      'X-GitHub-Api-Version': '2022-11-28',
-    },
-  });
+  const headers = {
+    Authorization: `Bearer ${token.access_token}`,
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'cosmic-whale-faucet',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+  const userResponse = await fetchImpl('https://api.github.com/user', { headers });
   if (!userResponse.ok) throw new ProviderError('GitHub user lookup', userResponse.status);
   const user = (await userResponse.json()) as {
     id?: number;
@@ -186,11 +224,30 @@ async function fetchGithubAccount(
     created_at?: string;
   };
   if (typeof user.id !== 'number') throw new ProviderError('GitHub user lookup', 502);
+
+  // The primary email, only if GitHub has verified it. A failed read fails
+  // the sign-in (it can be tried again), so the email check can't be skipped
+  // by breaking this call; an account with no verified primary email signs in
+  // without the email check, like X without an email.
+  const emailsResponse = await fetchImpl('https://api.github.com/user/emails', { headers });
+  if (!emailsResponse.ok) throw new ProviderError('GitHub email lookup', emailsResponse.status);
+  const emails = (await emailsResponse.json().catch(() => null)) as unknown;
   return {
     id: String(user.id),
     paid: isPaidGithub(user, githubPaidPlans(env)),
     createdAt: parseCreatedAt(user.created_at),
+    email: primaryVerifiedEmail(emails),
   };
+}
+
+/** The normalized primary email from GitHub's GET /user/emails, if it is verified. */
+export function primaryVerifiedEmail(emails: unknown): string | null {
+  if (!Array.isArray(emails)) return null;
+  const primary = emails.find(
+    (entry): entry is { email: unknown; verified: unknown; primary: unknown } =>
+      !!entry && typeof entry === 'object' && (entry as { primary?: unknown }).primary === true
+  );
+  return primary && primary.verified === true ? normalizeEmail(primary.email) : null;
 }
 
 async function fetchXAccount(
@@ -221,15 +278,31 @@ async function fetchXAccount(
   // The token exchange is free; the lookup below is billed per call.
   if (options.beforeBilledLookup && !(await options.beforeBilledLookup())) throw new LookupBudgetSpent();
 
-  const userResponse = await fetchImpl(
-    // created_at rides on the same billed read; X bills per user, not per field.
-    'https://api.x.com/2/users/me?user.fields=subscription_type,verified_type,created_at',
-    { headers: { Authorization: `Bearer ${token.access_token}` } }
-  );
+  // created_at and confirmed_email ride on the same billed read; X bills per
+  // user, not per field. confirmed_email is asked for only with
+  // X_REQUEST_EMAIL on; X leaves it out when the account has no confirmed
+  // email or the app can't see it, and the sign-in then goes on without it.
+  const fields = xEmailRequested(env)
+    ? 'subscription_type,verified_type,created_at,confirmed_email'
+    : 'subscription_type,verified_type,created_at';
+  const userResponse = await fetchImpl(`https://api.x.com/2/users/me?user.fields=${fields}`, {
+    headers: { Authorization: `Bearer ${token.access_token}` },
+  });
   if (!userResponse.ok) throw new ProviderError('X user lookup', userResponse.status);
   const body = (await userResponse.json()) as {
-    data?: { id?: string; subscription_type?: string; verified_type?: string; created_at?: string };
+    data?: {
+      id?: string;
+      subscription_type?: string;
+      verified_type?: string;
+      created_at?: string;
+      confirmed_email?: string;
+    };
   };
   if (!body.data?.id) throw new ProviderError('X user lookup', 502);
-  return { id: body.data.id, paid: isPremiumX(body.data), createdAt: parseCreatedAt(body.data.created_at) };
+  return {
+    id: body.data.id,
+    paid: isPremiumX(body.data),
+    createdAt: parseCreatedAt(body.data.created_at),
+    email: xEmailRequested(env) ? normalizeEmail(body.data.confirmed_email) : null,
+  };
 }

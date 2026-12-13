@@ -80,6 +80,11 @@ export const ReturnedAlreadyClaimed: Story = {
   ...returnedFromSignIn({ auth: 'cooldown', provider: 'github', next: String(STORY_NEXT_CLAIM_AT) }),
 };
 
+/** Another account with the same verified email claimed in the last 24 hours. */
+export const ReturnedEmailAlreadyClaimed: Story = {
+  ...returnedFromSignIn({ auth: 'email-cooldown', provider: 'x', next: String(STORY_NEXT_CLAIM_AT) }),
+};
+
 export const ReturnedSignInError: Story = {
   ...returnedFromSignIn({ auth: 'error', provider: 'x' }),
 };
@@ -335,6 +340,16 @@ export const WalletPaidToday: Story = {
     const canvas = within(canvasElement);
     await submitClaim(canvas);
     await expect(await canvas.findByRole('alert')).toHaveTextContent(/wallet already got ETH/i);
+  },
+};
+
+/** Another GitHub or X account with the same verified email claimed in the last 24 hours. */
+export const EmailClaimedToday: Story = {
+  args: { faucet: { signedIn: 'x', claim: 'email_cooldown' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/same email already claimed/i);
   },
 };
 

@@ -1,5 +1,8 @@
 import type { D1Like } from './env';
 
+/** Result of holding an email fingerprint for a claim. */
+export type EmailReserveResult = { ok: true } | { ok: false; nextClaimAt: number };
+
 export type ReserveResult =
   | { ok: true }
   | { ok: false; reason: 'cooldown'; nextClaimAt: number }
@@ -25,6 +28,19 @@ export interface ClaimStore {
   ): Promise<ReserveResult>;
   /** Takes back a claim whose payout failed, so the person can try again. */
   release(fingerprint: string, claimedAt: number): Promise<void>;
+  /**
+   * When this email fingerprint last claimed, if inside the window (table
+   * `email_claims`: a keyed hash of a verified email and a time, nothing else).
+   */
+  lastEmailClaim(fingerprint: string, now: number, windowSeconds: number): Promise<number | null>;
+  /**
+   * Records a claim for an email fingerprint if it has none inside the
+   * window. One statement, so two sign-ins with the same email claiming at
+   * once can't both pass.
+   */
+  reserveEmail(fingerprint: string, now: number, windowSeconds: number): Promise<EmailReserveResult>;
+  /** Takes back an email's claim whose payout failed or was refused later on. */
+  releaseEmail(fingerprint: string, claimedAt: number): Promise<void>;
   /**
    * Adds one to today's count in `bucket` if it is still under `limit`. One
    * statement, so requests at the same moment can't push it past the limit.
@@ -68,7 +84,7 @@ export interface ClaimStore {
   /** Takes a mark back, for a claim that didn't happen after all. */
   giveBackMark(mark: string): Promise<void>;
   /**
-   * Deletes claim rows older than the window, daily counts from before
+   * Deletes claim and email claim rows older than the window, daily counts from before
    * yesterday, visitor counts and daily marks from before today and hourly
    * payout totals older than 31 days. Returns how many claim rows went.
    */
@@ -142,6 +158,37 @@ export function createD1Store(db: D1Like): ClaimStore {
     async release(fingerprint, claimedAt) {
       await db
         .prepare('DELETE FROM claims WHERE fingerprint = ?1 AND claimed_at = ?2')
+        .bind(fingerprint, claimedAt)
+        .run();
+    },
+
+    async lastEmailClaim(fingerprint, now, windowSeconds) {
+      const row = await db
+        .prepare('SELECT claimed_at FROM email_claims WHERE fingerprint = ?1 AND claimed_at > ?2')
+        .bind(fingerprint, now - windowSeconds)
+        .first<{ claimed_at: number }>();
+      return row ? Number(row.claimed_at) : null;
+    },
+
+    async reserveEmail(fingerprint, now, windowSeconds) {
+      const cutoff = now - windowSeconds;
+      const result = await db
+        .prepare(
+          `INSERT INTO email_claims (fingerprint, claimed_at) VALUES (?1, ?2)
+           ON CONFLICT(fingerprint) DO UPDATE SET claimed_at = excluded.claimed_at
+           WHERE email_claims.claimed_at <= ?3`
+        )
+        .bind(fingerprint, now, cutoff)
+        .run();
+      if (result.meta.changes > 0) return { ok: true };
+      const last = await this.lastEmailClaim(fingerprint, now, windowSeconds);
+      // A row that went stale between the two statements can be claimed on a retry.
+      return { ok: false, nextClaimAt: (last ?? now) + windowSeconds };
+    },
+
+    async releaseEmail(fingerprint, claimedAt) {
+      await db
+        .prepare('DELETE FROM email_claims WHERE fingerprint = ?1 AND claimed_at = ?2')
         .bind(fingerprint, claimedAt)
         .run();
     },
@@ -264,6 +311,7 @@ export function createD1Store(db: D1Like): ClaimStore {
         .prepare('DELETE FROM claims WHERE claimed_at <= ?1')
         .bind(now - windowSeconds)
         .run();
+      await db.prepare('DELETE FROM email_claims WHERE claimed_at <= ?1').bind(now - windowSeconds).run();
       await db
         .prepare('DELETE FROM daily_counts WHERE day < ?1')
         .bind(utcDay(now) - 1)

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Env } from '../src/env';
-import { authorizeUrl, githubPaidPlans, isPaidGithub, isPremiumX, parseCreatedAt } from '../src/providers';
+import {
+  authorizeUrl,
+  githubPaidPlans,
+  isPaidGithub,
+  isPremiumX,
+  normalizeEmail,
+  parseCreatedAt,
+  primaryVerifiedEmail,
+} from '../src/providers';
 
 const env = {
   SITE_URL: 'https://faucet.example.com/',
@@ -45,10 +53,10 @@ describe('isPremiumX', () => {
 });
 
 describe('authorizeUrl', () => {
-  it('asks GitHub only for read:user, with PKCE and state', () => {
+  it('asks GitHub only for read:user and user:email, with PKCE and state', () => {
     const url = new URL(authorizeUrl('github', env, 'st', 'ch'));
     expect(url.origin + url.pathname).toBe('https://github.com/login/oauth/authorize');
-    expect(url.searchParams.get('scope')).toBe('read:user');
+    expect(url.searchParams.get('scope')).toBe('read:user user:email');
     expect(url.searchParams.get('state')).toBe('st');
     expect(url.searchParams.get('code_challenge')).toBe('ch');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
@@ -62,6 +70,50 @@ describe('authorizeUrl', () => {
     expect(url.origin + url.pathname).toBe('https://x.com/i/oauth2/authorize');
     expect(url.searchParams.get('scope')).toBe('users.read tweet.read');
     expect(url.searchParams.get('response_type')).toBe('code');
+  });
+
+  it('asks X for users.email too, only with X_REQUEST_EMAIL on', () => {
+    for (const [value, scope] of [
+      ['true', 'users.read tweet.read users.email'],
+      ['TRUE', 'users.read tweet.read users.email'],
+      ['false', 'users.read tweet.read'],
+      ['', 'users.read tweet.read'],
+    ]) {
+      const url = new URL(authorizeUrl('x', { ...env, X_REQUEST_EMAIL: value }, 'st', 'ch'));
+      expect(url.searchParams.get('scope')).toBe(scope);
+    }
+  });
+});
+
+describe('normalizeEmail', () => {
+  it('gives one form per mailbox', () => {
+    expect(normalizeEmail('  Whale@Example.COM ')).toBe('whale@example.com');
+    expect(normalizeEmail('whale+faucet@example.com')).toBe('whale@example.com');
+    expect(normalizeEmail('Big.Whale+x@gmail.com')).toBe('bigwhale@gmail.com');
+    expect(normalizeEmail('big.whale@googlemail.com')).toBe('bigwhale@gmail.com');
+    // Dots count outside Gmail.
+    expect(normalizeEmail('big.whale@example.com')).toBe('big.whale@example.com');
+  });
+
+  it("turns down what isn't an email", () => {
+    for (const value of [undefined, null, 42, '', 'whale', '@example.com', 'whale@', 'whale@localhost', 'a b@example.com', 'a@b@example.com', '+tag@example.com']) {
+      expect(normalizeEmail(value)).toBeNull();
+    }
+  });
+});
+
+describe('primaryVerifiedEmail', () => {
+  it("uses GitHub's primary email only when it is verified", () => {
+    expect(
+      primaryVerifiedEmail([
+        { email: 'other@example.com', verified: true, primary: false },
+        { email: 'Whale@Example.com', verified: true, primary: true },
+      ])
+    ).toBe('whale@example.com');
+    expect(primaryVerifiedEmail([{ email: 'whale@example.com', verified: false, primary: true }])).toBeNull();
+    expect(primaryVerifiedEmail([{ email: 'whale@example.com', verified: true, primary: false }])).toBeNull();
+    expect(primaryVerifiedEmail({ message: 'Not Found' })).toBeNull();
+    expect(primaryVerifiedEmail(null)).toBeNull();
   });
 });
 
