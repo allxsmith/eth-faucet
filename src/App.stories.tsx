@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, screen, within } from 'storybook/test';
+import { expect, screen, waitFor, within } from 'storybook/test';
 import App from './App';
 import { PITCH_STORAGE_KEY } from './lib/pitch';
 import { useFakeFaucet, returnedFromSignIn, type FakeFaucetOptions } from './stories/fakeFaucet';
-import { submitClaim } from './stories/play';
+import { focusedElement, signInWithEns, submitClaim } from './stories/play';
 
 /** The whole page, with a fake faucet made fresh for each story. */
 function FaucetPage({ faucet }: { faucet: FakeFaucetOptions }) {
@@ -71,6 +71,43 @@ export const SignedInWithEns: Story = { args: { faucet: { signedIn: 'ens' } } };
 export const ReturnedFromGitHub: Story = {
   args: { faucet: { signedIn: 'github' } },
   ...returnedFromSignIn({ auth: 'ok', provider: 'github' }),
+};
+
+const phone = { viewport: { value: 'iphonex', isRotated: false } };
+
+/** The sign-in message takes focus once the card has scrolled into view. */
+async function noticeFocused(canvasElement: HTMLElement, text: RegExp) {
+  const message = await within(canvasElement).findByText(text);
+  await waitFor(() => expect(focusedElement()).toContainElement(message));
+}
+
+/**
+ * Back from GitHub on a phone: the page opens at the claim card, a screen
+ * down under the hero, not at the top.
+ */
+export const ReturnedFromGitHubOnPhone: Story = {
+  args: { faucet: { signedIn: 'github' } },
+  globals: phone,
+  ...returnedFromSignIn({ auth: 'ok', provider: 'github' }),
+  play: ({ canvasElement }) => noticeFocused(canvasElement, /verified with your github pro account/i),
+};
+
+/** GitHub turned the claim down (claimed in the last 24 hours): the card and its message are in view. */
+export const ReturnedAlreadyClaimedOnPhone: Story = {
+  globals: phone,
+  ...returnedFromSignIn({ auth: 'cooldown', provider: 'github' }),
+  play: ({ canvasElement }) => noticeFocused(canvasElement, /already claimed in the last 24 hours/i),
+};
+
+/** A failed ENS sign-in on a phone: the message under the form scrolls into view. */
+export const EnsSignInRefusedOnPhone: Story = {
+  args: { faucet: { ens: 'rate_limited' } },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await signInWithEns(canvas, 'whale.eth');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/too many tries/i);
+  },
 };
 
 // Claims
