@@ -318,12 +318,10 @@
    (the left edge halfway down, the very bottom of the hero) land beside the
    whale or under the claim card, at the screen's edge, where they are hard to
    spot and harder to tap. So here they spread through the open sky: the gold
-   one top right, above the headline, and the other two in the margins either
-   side of the text and the whale, the blue one on the left a little above the
-   middle of the screen and the teal one on the right a little below it. Each
-   is a 2.75rem (44px) button, a comfortable tap, and glows a little brighter
-   so it reads as more than a background star. The heights count from the top
-   of the hero, which starts under the 3.25rem navbar. */
+   one top right, above the headline, and the other two either side, at
+   different heights (below). Each is a 2.75rem (44px) button, a comfortable
+   tap, and glows a little brighter so it reads as more than a background
+   star. */
 @media screen and (max-width: 1023px) {
   .hero-star {
     width: 2.75rem;
@@ -351,24 +349,52 @@
     right: 0.75rem;
   }
 
+  .hero-star.is-home {
+    bottom: auto;
+  }
+}
+
+/* Phones: the text runs almost to the screen's edges, so the side stars go
+   in the empty sky round the whale, which sits in the middle of the screen:
+   the blue one by its head, up on the left, and the teal one under its tail,
+   lower on the right. They find the whale with CSS anchor positioning. A
+   browser without it keeps them in the sky above the headline instead, top
+   left and top middle, where they can't cover the text. */
+.whale-button {
+  anchor-name: --hero-whale;
+}
+
+@media screen and (max-width: 768px) {
   .hero-star.is-earth {
-    top: calc(40vh - 4.5rem);
-    top: calc(40svh - 4.5rem);
-    left: 0.1rem;
+    top: 0.35rem;
+    left: 0.75rem;
   }
 
   .hero-star.is-home {
-    top: calc(62vh - 4.5rem);
-    top: calc(62svh - 4.5rem);
-    bottom: auto;
-    left: auto;
-    right: 0.1rem;
+    top: 0.1rem;
+    left: 50%;
+  }
+
+  @supports (anchor-name: --hero-whale) {
+    .hero-star.is-earth {
+      position-anchor: --hero-whale;
+      top: calc(anchor(top) + 0.25rem);
+      left: 0.75rem;
+    }
+
+    .hero-star.is-home {
+      position-anchor: --hero-whale;
+      top: calc(anchor(bottom) - 3.25rem);
+      left: auto;
+      right: 0.75rem;
+    }
   }
 }
 
 /* Tablets have far more sky above the headline (the hero's top padding is
-   9rem there) and a 4.5rem margin either side, so the stars sit in those
-   margins, clear of the headline and the claim card. */
+   9rem there) and a 4.5rem margin either side, so the side stars sit in those
+   margins, clear of the headline and the claim card: blue on the left a
+   little above the middle, teal on the right below it. */
 @media screen and (min-width: 769px) and (max-width: 1023px) {
   .hero-star.is-battle {
     top: 2rem;
@@ -382,6 +408,7 @@
 
   .hero-star.is-home {
     top: calc(64% - 1.375rem);
+    left: auto;
     right: 1rem;
   }
 }

@@ -47,20 +47,34 @@ describe('hero stars on phones and tablets', () => {
     // Top offset plus the 2.75rem button stays within about the 3rem of sky.
     expect(rem(battle.top) + 2.75).toBeLessThanOrEqual(3.2);
     expect(battle.right).toBeDefined();
+    // The teal star no longer hangs from the bottom, under the claim card.
+    expect(rule(narrow, '.hero-star.is-home').bottom).toBe('auto');
   });
 
-  it('puts blue on the left and teal on the right, in the margins, at different heights', () => {
-    const earth = rule(narrow, '.hero-star.is-earth');
-    const home = rule(narrow, '.hero-star.is-home');
-    expect(rem(earth.left)).toBeLessThanOrEqual(0.25);
-    expect(rem(home.right)).toBeLessThanOrEqual(0.25);
-    // The teal star no longer hangs from the bottom, under the claim card.
-    expect(home.bottom).toBe('auto');
-    expect(home.left).toBe('auto');
-    const share = (top: string) => Number(/calc\((\d+)s?vh - /.exec(top)?.[1]);
-    expect(share(earth.top)).toBeGreaterThan(25);
-    expect(share(home.top)).toBeLessThan(75);
-    expect(Math.abs(share(home.top) - share(earth.top))).toBeGreaterThanOrEqual(15);
+  describe('on phones', () => {
+    const phone = mediaBlock('screen and (max-width: 768px)');
+    const anchored = phone.slice(phone.indexOf('@supports (anchor-name: --hero-whale)'));
+
+    it('anchors the side stars round the whale: blue up on the left, teal lower on the right', () => {
+      expect(css).toMatch(/\.whale-button {\s*anchor-name: --hero-whale;/);
+      const earth = rule(anchored, '.hero-star.is-earth');
+      const home = rule(anchored, '.hero-star.is-home');
+      expect(earth['position-anchor']).toBe('--hero-whale');
+      expect(home['position-anchor']).toBe('--hero-whale');
+      expect(earth.top).toContain('anchor(top)');
+      expect(home.top).toContain('anchor(bottom)');
+      expect(earth.left).toBeDefined();
+      expect(home.right).toBeDefined();
+      expect(home.left).toBe('auto');
+    });
+
+    it('without anchor positioning, keeps them in the sky above the headline', () => {
+      const fallback = phone.slice(0, phone.indexOf('@supports'));
+      for (const scene of ['earth', 'home']) {
+        const star = rule(fallback, `.hero-star.is-${scene}`);
+        expect(rem(star.top) + 2.75, scene).toBeLessThanOrEqual(3.2);
+      }
+    });
   });
 
   it('on tablets keeps the side stars in the 4.5rem margins, at different heights', () => {
