@@ -459,6 +459,48 @@ function MoonScene() {
         </g>
       ))}
 
+      {/* Far off on the horizon, a raider from the same ancient battle: burnt
+          out, nose down in the dust, one wing snapped off, XRP scratched on its hull */}
+      <g className="moon-wreck">
+        <g transform="translate(730 330) rotate(-22) scale(0.8)">
+          <path
+            d="M30 -8 L6 -22 L-30 -46 L-17 -27 L-25 -24 L-6 -12 Z M30 8 L6 22 L-6 30 L-2 24 L-10 21 L-6 12 Z"
+            fill="#2c2c30"
+            stroke="#5b5d63"
+            strokeWidth="1"
+            strokeLinejoin="round"
+          />
+          <path d="M-48 0 L-20 -7 L26 -11 L42 -4 L42 4 L26 11 L-20 7 Z" fill="#1d1d20" stroke="#55575d" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M40 -5 L50 -1 L46 2 L40 5 Z" fill="#141416" />
+          {/* Dust settled on the upper edges over the ages */}
+          <path d="M-30 -46 L6 -22 L30 -8 M-48 0 L-20 -7 L26 -11" fill="none" stroke="#9a9da7" strokeOpacity="0.5" strokeWidth="1.5" />
+          <g fill="#0e0e10">
+            <circle cx="-14" cy="-30" r="2.4" />
+            <circle cx="16" cy="-15" r="1.6" />
+            <circle cx="30" cy="6" r="1.8" />
+          </g>
+          <g
+            className="moon-wreck-mark"
+            fontFamily="Georgia, 'Times New Roman', serif"
+            fontSize="14"
+            fontWeight="700"
+            letterSpacing="1"
+            textAnchor="middle"
+          >
+            {/* A dark cut, then the bare metal showing through the soot */}
+            <text x="4.6" y="5.6" fill="#0b0b0d">
+              XRP
+            </text>
+            <text className="moon-wreck-glint" x="4" y="5" fill="#a9acb5">
+              XRP
+            </text>
+          </g>
+        </g>
+        {/* The snapped-off wing, and regolith drifted over the buried nose */}
+        <path d="M770 344 L788 337 L796 344 L782 346 Z" fill="#2c2c30" stroke="#5b5d63" strokeWidth="0.8" />
+        <path d="M676 352 C684 334 704 330 720 342 C730 348 742 348 752 352 Z" fill="url(#moon-ground)" />
+      </g>
+
       {/* The fossil: skull, spine, ribs, flipper and tail bones, half in the dust */}
       <g className="fossil" stroke="#a69d86" strokeWidth="1.2" strokeLinejoin="round">
         {SPINE.slice(0, 8).map(({ x, y }, i) => (

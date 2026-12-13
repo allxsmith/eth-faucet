@@ -23,7 +23,7 @@ export const Battle: Story = {};
 /** Earth, with its spinning lands and a passing whale. */
 export const Earth: Story = { args: { trip: 'earth' } };
 
-/** The Moon and the cosmic whale fossil. */
+/** The Moon: the cosmic whale fossil, and a burnt-out raider marked XRP on the horizon. */
 export const Moon: Story = { args: { trip: 'moon' } };
 
 /** Cetus Prime: the space port, the ocean planet and whales flying round. */

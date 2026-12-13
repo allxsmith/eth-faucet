@@ -30,6 +30,14 @@ describe('SpaceScene', () => {
     const { container } = render(<SpaceScene trip="moon" />);
     expect(container.querySelector('.fossil')).not.toBeNull();
   });
+
+  it('leaves a burnt-out raider marked XRP in the distance', () => {
+    const { container } = render(<SpaceScene trip="moon" />);
+    expect(container.querySelector('.moon-wreck .moon-wreck-mark')).not.toBeNull();
+    // The cut and the bare metal both spell XRP, and nothing else on the Moon has words.
+    const words = [...container.querySelectorAll('text')].map(t => t.textContent);
+    expect(words).toEqual(['XRP', 'XRP']);
+  });
 });
 
 describe('SpaceScene extras', () => {
