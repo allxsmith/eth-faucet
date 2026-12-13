@@ -204,13 +204,21 @@ every backend change against this list.
   keep the ASN, the creation date or the balance.
 - Drop size and caps come from `DROP_ETH`, `DAILY_CAP_ETH` and
   `ENS_DAILY_CAP_ETH` in `wrangler.toml`; keep `src/config.ts` in step.
-- Known gaps, don't make them worse: one person with GitHub, X and a .eth name
-  can claim three times a day, and viem's nonce manager is per worker
+- One claim a day per verified email across GitHub and X: the email
+  fingerprint is held in `email_claims` with its own atomic statement right
+  after the account's, and given back with it. X joins only with
+  `X_REQUEST_EMAIL="true"` (X refuses the sign-in if its app's email setting
+  is off); keep `SITE.xRequestsEmail` the same, a test checks it. A GitHub email read that fails must fail the sign-in, not skip the
+  check.
+- Known gaps, don't make them worse: one person with GitHub and X under
+  different emails, plus a .eth name, can claim three times a day, and viem's nonce manager is per worker
   instance, so very busy bursts may need a retry or a queue.
 
 **Privacy promise**
 - D1 stores only `fingerprint` (HMAC of provider and account id) and
-  `claimed_at`, deleted after 24 hours, plus `daily_counts` and
+  `claimed_at`, deleted after 24 hours, the same two columns in
+  `email_claims` for the HMAC of a GitHub or X sign-in's normalized verified
+  email (one claim a day per email; never the email itself), plus `daily_counts` and
   `hourly_payouts`, which hold counts per day or hour and nothing about who,
   `visitor_counts`, which holds today's counts under a day-salted HMAC of the
   IP and nothing else, `daily_marks`, which holds today's keyed hashes of

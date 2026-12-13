@@ -11,11 +11,16 @@ is sent.
 ## How a claim works
 
 1. **Verify.** One of:
-   - **GitHub Pro.** OAuth with the `read:user` scope. The worker reads
+   - **GitHub Pro.** OAuth with the `read:user user:email` scopes. The worker reads
      `plan.name` from `GET /user` and accepts `pro` (and the older paid
      personal plans `micro`, `small`, `medium`, `large`; change with
-     `GITHUB_PAID_PLANS`).
-   - **X Premium.** OAuth 2.0 with PKCE and the `users.read tweet.read` scopes. The
+     `GITHUB_PAID_PLANS`). It also reads the primary email from
+     `GET /user/emails`, used only if GitHub marks it verified (see "One
+     claim a day per email" below). If that read fails the sign-in fails and
+     can be retried, so the email check can't be dodged by breaking it.
+   - **X Premium.** OAuth 2.0 with PKCE and the `users.read tweet.read` scopes
+     (plus `users.email` with `X_REQUEST_EMAIL="true"`, which also adds
+     `confirmed_email` to the fields, on the same billed read). The
      worker reads `GET /2/users/me?user.fields=subscription_type,verified_type,created_at`
      and accepts `subscription_type` Premium or PremiumPlus; Basic and None
      don't count. If X leaves `subscription_type` out, a `blue` `verified_type`
@@ -42,8 +47,13 @@ is sent.
 2. **Fingerprint.** The worker computes
    `HMAC-SHA256(FINGERPRINT_SECRET, "<provider>:<account id or ENS name>")`.
    If that fingerprint claimed in the last 24 hours, it says so and stops.
+   For a GitHub or X sign-in that gave a verified email, it also computes the
+   email fingerprint, `HMAC-SHA256(FINGERPRINT_SECRET, "email:<normalized
+   email>")`, and stops with `/?auth=email-cooldown` if that email claimed in
+   the last 24 hours through either provider.
 3. **Session.** Otherwise it sets a signed, HttpOnly cookie that holds the
-   provider, the fingerprint and a 15-minute expiry. Nothing is stored.
+   provider, the fingerprint, the email fingerprint when there is one, and a
+   15-minute expiry. Nothing is stored.
 4. **Claim.** `POST /api/claim` with `{ "recipient": "0x… or name.eth" }`.
    The worker:
    - refuses everything while `FAUCET_PAUSED="true"` (`faucet_paused`);
@@ -76,7 +86,11 @@ is sent.
      already paid today);
    - then, in one SQL statement, records the fingerprint and time if the
      account has no claim in the last 24 hours and fewer than
-     `DAILY_CAP_ETH / DROP_ETH` claims of anyone fall in that window.
+     `DAILY_CAP_ETH / DROP_ETH` claims of anyone fall in that window;
+   - then, when the session holds an email fingerprint, records it and the
+     time in `email_claims`, in one statement, if that email has no claim in
+     the last 24 hours (`email_cooldown` otherwise, and the account's claim and
+     the wallet mark are given back).
 
    Then it sends `DROP_ETH` from the hot wallet and returns the tx hash to the
    browser. Before signing, the prepared transaction must need no more than
@@ -96,6 +110,39 @@ is sent.
    dropped connection), the worker sends the same signed bytes again and then
    looks the hash up. If it still can't tell, the record stays, so the account
    can't be paid twice, and the person sees `payout_unconfirmed`.
+
+### One claim a day per email
+
+The same person can hold a GitHub Pro account and an X Premium account under
+one email. GitHub and X sign-ins that share a verified email get one claim
+between them in any 24 hours.
+
+- GitHub: the primary email from `GET /user/emails` (scope `user:email`),
+  only if it's verified. An account whose primary email isn't verified signs
+  in without the email check: GitHub Pro accounts almost always have one, and
+  turning people away for it would cost more than the rare double claim.
+- X: `confirmed_email` from the same `GET /2/users/me` read (scope
+  `users.email`), only with `X_REQUEST_EMAIL="true"`. X refuses the whole
+  sign-in when the app asks for that scope without its "Request email from
+  users" setting on; that setting has been on since Dec 13, 2026, and
+  `X_REQUEST_EMAIL` is `"true"` (docs/deploy.md). If X
+  gives no email, the sign-in goes on without the email check.
+- ENS: no email, so ENS claims are unchanged.
+- The email is normalized first so one inbox counts once: trimmed, lower
+  case, `+tag` dropped, and for Gmail dots dropped and `googlemail.com` read
+  as `gmail.com`.
+- Only `HMAC-SHA256(FINGERPRINT_SECRET, "email:<normalized email>")` and the
+  claim time are kept, in table `email_claims`
+  (`worker/migrations/0006_email_claims.sql`), and the cron deletes rows
+  after 24 hours. The email itself is read in memory and dropped; it isn't
+  stored, logged or put in a cookie. Email rows don't count toward the daily
+  cap.
+- Known gaps: two different emails still get two claims, and ENS still adds
+  a third. The email row and the account's row share a claim time, so
+  whoever holds `FINGERPRINT_SECRET` and the D1 data could pair an account
+  fingerprint with an email fingerprint. Neither says anything about the
+  wallet. Sessions signed in before this check shipped carry no email
+  fingerprint, so they skip it until they expire (15 minutes at most).
 
 ### Once a day per wallet and browser
 
@@ -180,7 +227,10 @@ recipient, amount, time and hash, never which account or sign-in claimed.
 ## Privacy
 
 What is stored, in D1, table `claims` (see `worker/migrations/0001_claims.sql`):
-`fingerprint` and `claimed_at`. Nothing else. There is no column for a wallet
+`fingerprint` and `claimed_at`. Nothing else. Table `email_claims`
+(`worker/migrations/0006_email_claims.sql`) holds the same two columns for
+the keyed hash of a GitHub or X sign-in's verified email, for 24 hours, so
+one email gets one claim a day across both; the email itself isn't kept. There is no column for a wallet
 address, ENS name, username, email, token, signer or transaction hash, and a
 test fails if any of those turn up in the table or the logs.
 
@@ -211,7 +261,8 @@ last balance and when it was read. Nothing about a person or another wallet.
 - Workers invocation logs are off (`[observability.logs] invocation_logs =
   false`), so Cloudflare doesn't keep each request's IP and time in Workers
   Logs. The worker's own fixed-word logs still show up there.
-- GitHub and X tokens are used once and dropped.
+- GitHub and X tokens are used once and dropped. So is the verified email
+  they return, after it's hashed.
 - The ENS signer address lives only in a signed cookie in the person's own
   browser for the 10 minutes between "challenge" and "verify". Each challenge
   carries a random nonce, and a verify stores a keyed hash of that nonce for
@@ -246,8 +297,8 @@ the on-chain transfer is public; for the length of one request the worker
 holds the fingerprint and the address together in memory, so someone with
 access to the server or to Cloudflare at that moment, or someone lining up
 sign-in and transfer times, could connect them; whoever holds
-`FINGERPRINT_SECRET` can test whether a given account claimed in the last 24
-hours, or whether a given wallet claimed today; and ENS
+`FINGERPRINT_SECRET` can test whether a given account or email claimed in the
+last 24 hours, or whether a given wallet claimed today; and ENS
 ownership is public, so claiming to the wallet that owns the
 name ties them together on-chain. The page suggests a different address.
 
@@ -258,6 +309,7 @@ name ties them together on-chain. The page suggests a different address.
 | ETH per claim | `DROP_ETH` (wrangler.toml) and `SITE.dropEth` | 1 |
 | ETH per 24 hours, everyone | `DAILY_CAP_ETH` and `SITE.dailyCapEth` | 250 (250 claims) |
 | Claims per account | fixed | 1 per rolling 24 hours |
+| Claims per verified email, GitHub and X together | `X_REQUEST_EMAIL` brings X in | 1 per rolling 24 hours |
 | Payouts per receiving wallet | fixed | 1 per UTC day |
 | Claims per browser | `__Host-cwf_claimed` cookie and localStorage | 1 per 24 hours (a hint only) |
 | Mainnet balance of the receiving wallet | `MIN_MAINNET_BALANCE_ETH` and `SITE.minMainnetBalanceEth` | off ("0"); "0.001" turns it back on |

@@ -100,6 +100,8 @@ const ERROR_TEXT: Record<string, string> = {
   faucet_empty: 'The faucet is out of Sepolia ETH right now, so claims are paused. Please check back soon.',
   wallet_cooldown: 'That wallet already got ETH from the faucet today. Each wallet gets one payout per day (UTC).',
   browser_cooldown: 'This browser already claimed in the last 24 hours.',
+  email_cooldown:
+    'An account with the same email already claimed in the last 24 hours, through GitHub or X. Each email gets one claim a day.',
   network_blocked:
     "Claims from VPNs, Tor and cloud servers aren't accepted. Please try again from your home or mobile connection.",
   human_check_failed: "The human check didn't pass. Please complete it again and retry.",
@@ -135,6 +137,11 @@ export function errorFor(code: string, extra?: { nextClaimAt?: number; minMainne
   let text = ERROR_TEXT[code] ?? 'Something went wrong. Please try again.';
   if (code === 'cooldown' && extra?.nextClaimAt) {
     text = `This account already claimed. It can claim again after ${new Date(
+      extra.nextClaimAt * 1000
+    ).toLocaleString()}.`;
+  }
+  if (code === 'email_cooldown' && extra?.nextClaimAt) {
+    text = `An account with the same email already claimed, through GitHub or X. It can claim again after ${new Date(
       extra.nextClaimAt * 1000
     ).toLocaleString()}.`;
   }

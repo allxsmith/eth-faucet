@@ -78,6 +78,14 @@ TURNSTILE_SITE_KEY = "0x4AAAAAAGsUxAUT9bYNUsUm"
 MAX_PAYOUT_GAS = "60000"
 MAX_FEE_GWEI = "50"
 
+# GitHub and X sign-ins that share a verified email get one claim a day
+# between them (only a 24-hour keyed hash of the email is kept). GitHub always
+# gives the email. X asks for it only while the X app's "Request email from
+# users" setting is on (on since Dec 13, 2026; docs/deploy.md, "Email from
+# GitHub and X"): without it X refuses the sign-in. "false" leaves X
+# sign-ins out of the email check.
+X_REQUEST_EMAIL = "true"
+
 # Emergency stop. "true" turns off every sign-in and payout and shows a
 # "paused for maintenance" notice. Change it here and merge, or for a faster
 # stop set it in Cloudflare dashboard > Workers > cosmic-whale-faucet >

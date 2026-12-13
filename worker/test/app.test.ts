@@ -18,6 +18,10 @@ const TX = `0x${'ab'.repeat(32)}` as const;
 const GITHUB_ID = 583231;
 const X_ID = '1849234';
 const IP = '203.0.113.7';
+/** The GitHub account's verified primary email in the fakes. */
+const GITHUB_EMAIL = 'Big.Whale+gh@gmail.com';
+/** The X account's confirmed email: a different spelling of the same Gmail inbox. */
+const X_EMAIL = 'bigwhale@googlemail.com';
 /** The 24-hour "this browser claimed" cookie. Tests drop it to stand for another person's browser. */
 const CLAIMED = '__Host-cwf_claimed';
 
@@ -78,6 +82,11 @@ function setup(options: {
     createdAt: '2015-01-01T00:00:00Z' as string | undefined,
     /** What Cloudflare's siteverify answers. */
     siteverify: { status: 200, hostname: 'faucet.example.com', action: 'claim' },
+    /** What GitHub's GET /user/emails answers (with githubEmailsStatus). */
+    githubEmails: [{ email: GITHUB_EMAIL, verified: true, primary: true, visibility: 'private' }] as unknown,
+    githubEmailsStatus: 200,
+    /** The X account's confirmed_email, or undefined to leave it out. */
+    xEmail: X_EMAIL as string | undefined,
   };
   const providerFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
@@ -94,13 +103,19 @@ function setup(options: {
         created_at: state.createdAt,
       });
     }
+    if (url === 'https://api.github.com/user/emails') {
+      return Response.json(state.githubEmails, { status: state.githubEmailsStatus });
+    }
     if (url.startsWith('https://api.x.com/2/users/me')) {
+      // Like X: confirmed_email only when asked for, and only if there is one.
+      const askedForEmail = new URL(url).searchParams.get('user.fields')?.split(',').includes('confirmed_email');
       return Response.json({
         data: {
           id: X_ID,
           username: 'whalefan',
           subscription_type: options.xSubscription ?? 'Premium',
           created_at: state.createdAt,
+          ...(askedForEmail && state.xEmail ? { confirmed_email: state.xEmail } : {}),
         },
       });
     }
@@ -260,6 +275,200 @@ describe('GitHub and X sign-in', () => {
     const app = setup({ env: { X_CLIENT_ID: undefined, X_CLIENT_SECRET: undefined, MAINNET_RPC_URL: undefined } });
     expect((await app.request('/api/auth/x/start')).status).toBe(404);
     expect((await (await app.request('/api/status')).json()).providers).toEqual(['github']);
+  });
+});
+
+describe('one claim a day per email, across GitHub and X', () => {
+  const emailOn = { env: { X_REQUEST_EMAIL: 'true' } };
+
+  it('reads the GitHub email with user:email, and asks X for it only with X_REQUEST_EMAIL on', async () => {
+    const off = setup();
+    expect(new URL((await off.request('/api/auth/github/start')).headers.get('Location')!).searchParams.get('scope')).toBe(
+      'read:user user:email'
+    );
+    expect(new URL((await off.request('/api/auth/x/start')).headers.get('Location')!).searchParams.get('scope')).toBe(
+      'users.read tweet.read'
+    );
+    await off.signIn('x');
+    const xCalls = (off.deps.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.map(([input]) => String(input));
+    expect(xCalls.find(url => url.includes('/2/users/me'))).not.toContain('confirmed_email');
+
+    const on = setup(emailOn);
+    expect(new URL((await on.request('/api/auth/x/start')).headers.get('Location')!).searchParams.get('scope')).toBe(
+      'users.read tweet.read users.email'
+    );
+    await on.signIn('x');
+    const onCalls = (on.deps.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.map(([input]) => String(input));
+    expect(onCalls.find(url => url.includes('/2/users/me'))).toContain('confirmed_email');
+    // Still one billed X lookup per sign-in.
+    expect(on.xLookups()).toBe(1);
+  });
+
+  it('refuses X sign-in after GitHub claimed with the same email, and says when', async () => {
+    const app = setup(emailOn);
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.delete(CLAIMED);
+
+    const back = await app.signIn('x');
+    expect(back.searchParams.get('auth')).toBe('email-cooldown');
+    expect(back.searchParams.get('provider')).toBe('x');
+    expect(Number(back.searchParams.get('next'))).toBe(1_800_000_000 + 86_400);
+    expect(app.jar.has('__Host-cwf_session')).toBe(false);
+
+    // After 24 hours the email can claim again.
+    app.advance(86_400);
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    expect((await app.claim(WALLET_2)).status).toBe(200);
+  });
+
+  it('refuses the second claim when both sessions were open before either claimed', async () => {
+    const app = setup(emailOn);
+    // Two browsers, one person: signed in to X in one and GitHub in the other.
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    const xSession = app.jar.get('__Host-cwf_session')!;
+    expect((await app.signIn('github')).searchParams.get('auth')).toBe('ok');
+    expect((await app.claim(WALLET)).status).toBe(200);
+
+    app.jar.delete(CLAIMED);
+    app.jar.set('__Host-cwf_session', xSession);
+    const second = await app.claim(WALLET_2);
+    expect(second.status).toBe(429);
+    expect(await second.json()).toEqual({ error: 'email_cooldown', nextClaimAt: 1_800_000_000 + 86_400 });
+    expect(app.logs).toContain('email_cooldown');
+    expect(app.sent).toHaveLength(1);
+  });
+
+  it('gives everything back when the email is taken between the early check and the hold', async () => {
+    const app = setup(emailOn);
+    await app.signIn('x');
+    const xSession = app.jar.get('__Host-cwf_session')!;
+    app.jar.clear();
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+
+    // The X session claims as if the early check had run just before the
+    // GitHub claim landed: only the atomic hold stands in the way now.
+    app.jar.clear();
+    app.jar.set('__Host-cwf_session', xSession);
+    app.deps.store.lastEmailClaim = async () => null;
+    const refused = await app.claim(WALLET_2);
+    expect(refused.status).toBe(429);
+    expect((await refused.json()).error).toBe('email_cooldown');
+    // The X account's claim and WALLET_2's mark went back with it.
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM claims').get()).toEqual({ n: 1 });
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM daily_marks').get()).toEqual({ n: 1 });
+    expect(app.sent).toHaveLength(1);
+  });
+
+  it('lets GitHub and X with different emails each claim', async () => {
+    const app = setup(emailOn);
+    app.state.xEmail = 'someone-else@example.com';
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.delete(CLAIMED);
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    expect((await app.claim(WALLET_2)).status).toBe(200);
+  });
+
+  it("doesn't fail X sign-in when X gives no email; that sign-in skips the email check", async () => {
+    const app = setup(emailOn);
+    app.state.xEmail = undefined;
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.delete(CLAIMED);
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    expect((await app.claim(WALLET_2)).status).toBe(200);
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM email_claims').get()).toEqual({ n: 1 });
+  });
+
+  it('leaves X out of the email check while X_REQUEST_EMAIL is off', async () => {
+    const app = setup();
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.delete(CLAIMED);
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    expect((await app.claim(WALLET_2)).status).toBe(200);
+  });
+
+  it('signs in a GitHub account with no verified primary email, without the email check', async () => {
+    const app = setup(emailOn);
+    app.state.githubEmails = [{ email: GITHUB_EMAIL, verified: false, primary: true }];
+    expect((await app.signIn('github')).searchParams.get('auth')).toBe('ok');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM email_claims').get()).toEqual({ n: 0 });
+  });
+
+  it("fails GitHub sign-in when the email can't be read, so the check can't be skipped", async () => {
+    const app = setup();
+    app.state.githubEmailsStatus = 403;
+    const back = await app.signIn('github');
+    expect(back.searchParams.get('auth')).toBe('error');
+    expect(app.logs).toContain('provider_failed');
+    expect(app.jar.has('__Host-cwf_session')).toBe(false);
+  });
+
+  it('gives the email back when the payout was not sent, so it can try again', async () => {
+    const app = setup({ ...emailOn, payout: 'not_sent' });
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(502);
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM email_claims').get()).toEqual({ n: 0 });
+    app.state.payout = 'sent';
+    app.jar.delete(CLAIMED);
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('ok');
+    expect((await app.claim(WALLET)).status).toBe(200);
+  });
+
+  it('keeps the email claim when a send may have gone out', async () => {
+    const app = setup({ ...emailOn, payout: 'unknown' });
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(502);
+    app.jar.delete(CLAIMED);
+    expect((await app.signIn('x')).searchParams.get('auth')).toBe('email-cooldown');
+  });
+
+  it('keeps ENS sign-ins out of the email check', async () => {
+    const app = setup({ ...emailOn, ensOwner: owner.address });
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.delete(CLAIMED);
+    const challenge = await app.postJson('/api/auth/ens/challenge', { name: 'whale.eth', address: owner.address });
+    const { message } = await challenge.json();
+    await app.postJson('/api/auth/ens/verify', { signature: await owner.signMessage({ message }) });
+    expect((await app.claim(WALLET_2)).status).toBe(200);
+  });
+
+  it('puts only a keyed hash of the email in the session cookie and the database', async () => {
+    const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(level =>
+      vi.spyOn(console, level).mockImplementation(() => {})
+    );
+    const app = setup(emailOn);
+    await app.signIn('x');
+    const session = app.jar.get('__Host-cwf_session')!;
+    const payload = JSON.parse(Buffer.from(session.split('.')[0], 'base64url').toString('utf8'));
+    expect(Object.keys(payload).sort()).toEqual(['ef', 'exp', 'fp', 'provider']);
+    expect(payload.ef).toMatch(/^[0-9a-f]{64}$/);
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.delete(CLAIMED);
+    expect((await app.signIn('github')).searchParams.get('auth')).toBe('email-cooldown');
+
+    const rows = app.raw.prepare('SELECT * FROM email_claims').all();
+    expect(rows).toEqual([{ fingerprint: payload.ef, claimed_at: 1_800_000_000 }]);
+    // Not the account fingerprint, and not a wallet mark.
+    expect(app.raw.prepare('SELECT fingerprint FROM claims').all()).not.toContainEqual({ fingerprint: payload.ef });
+    expect(app.raw.prepare('SELECT mark FROM daily_marks').all()).not.toContainEqual({ mark: payload.ef });
+    const everything = JSON.stringify([
+      session,
+      Buffer.from(session.split('.')[0], 'base64url').toString('utf8'),
+      app.raw.prepare('SELECT * FROM claims').all(),
+      rows,
+      app.raw.prepare('SELECT * FROM daily_marks').all(),
+      app.logs,
+      consoleSpies.map(spy => spy.mock.calls),
+    ]).toLowerCase();
+    for (const secret of [GITHUB_EMAIL, X_EMAIL, 'bigwhale', 'big.whale', 'gmail', 'googlemail']) {
+      expect(everything).not.toContain(secret.toLowerCase());
+    }
   });
 });
 
@@ -1077,7 +1286,7 @@ describe('public stats', () => {
 });
 
 describe('privacy', () => {
-  it('never stores or logs an account id, username, ENS name, signer, wallet or tx hash', async () => {
+  it('never stores or logs an account id, username, email, ENS name, signer, wallet or tx hash', async () => {
     const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(level =>
       vi.spyOn(console, level).mockImplementation(() => {})
     );
@@ -1129,11 +1338,15 @@ describe('privacy', () => {
     for (const mark of marks) expect(Object.keys(mark).sort()).toEqual(['day', 'mark']);
     const claimFingerprints = rows.map(row => row.fingerprint);
     for (const mark of marks) expect(claimFingerprints).not.toContain(mark.mark);
-    const stored = JSON.stringify([rows, counts, hourly, balance, visitors, marks]).toLowerCase();
+    // The GitHub sign-in's email: a keyed hash and a time, nothing else.
+    const emailRows = app.raw.prepare('SELECT * FROM email_claims').all();
+    expect(emailRows).toHaveLength(1);
+    for (const row of emailRows) expect(Object.keys(row).sort()).toEqual(['claimed_at', 'fingerprint']);
+    const stored = JSON.stringify([rows, counts, hourly, balance, visitors, marks, emailRows]).toLowerCase();
     const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]).toLowerCase();
     for (const secret of [
       String(GITHUB_ID), X_ID, 'whalefan', 'whale.eth', owner.address, WALLET, WALLET_2, NAME_WALLET, TX,
-      'provider-token', IP, '198.51.100.9', '198.51.100.10',
+      'provider-token', IP, '198.51.100.9', '198.51.100.10', GITHUB_EMAIL, 'bigwhale', 'gmail',
     ]) {
       expect(stored).not.toContain(secret.toLowerCase());
       expect(logged).not.toContain(secret.toLowerCase());

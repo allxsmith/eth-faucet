@@ -111,6 +111,43 @@ describe('createD1Store', () => {
     expect(await store.lastClaim('a', 2000, DAY)).toBeNull();
   });
 
+  it('keeps only a fingerprint and a time for emails', () => {
+    const { raw } = createTestDb();
+    const columns = raw.prepare('PRAGMA table_info(email_claims)').all().map(c => c.name);
+    expect(columns).toEqual(['fingerprint', 'claimed_at']);
+  });
+
+  it('allows one claim per email fingerprint per 24 hours, and gives a failed one back', async () => {
+    const store = createD1Store(createTestDb().db);
+    expect(await store.reserveEmail('mail', 1000, DAY)).toEqual({ ok: true });
+    expect(await store.reserveEmail('mail', 2000, DAY)).toEqual({ ok: false, nextClaimAt: 1000 + DAY });
+    expect(await store.lastEmailClaim('mail', 2000, DAY)).toBe(1000);
+    expect(await store.reserveEmail('other', 2000, DAY)).toEqual({ ok: true });
+    await store.releaseEmail('mail', 1000);
+    expect(await store.lastEmailClaim('mail', 2000, DAY)).toBeNull();
+    expect(await store.reserveEmail('mail', 2000, DAY)).toEqual({ ok: true });
+    // After the window it can claim again.
+    expect(await store.lastEmailClaim('mail', 2000 + DAY, DAY)).toBeNull();
+    expect(await store.reserveEmail('mail', 2000 + DAY, DAY)).toEqual({ ok: true });
+  });
+
+  it("doesn't count email rows against the daily cap", async () => {
+    const store = createD1Store(createTestDb().db);
+    await store.reserveEmail('mail-1', 1000, DAY);
+    await store.reserveEmail('mail-2', 1000, DAY);
+    expect(await store.claimsInWindow(1000, DAY)).toBe(0);
+    expect(await store.reserve('account', 1000, DAY, 1)).toEqual({ ok: true });
+  });
+
+  it('purges email rows older than 24 hours', async () => {
+    const { db, raw } = createTestDb();
+    const store = createD1Store(db);
+    await store.reserveEmail('old', 1000, DAY);
+    await store.reserveEmail('new', 5000, DAY);
+    await store.purge(1000 + DAY, DAY);
+    expect(raw.prepare('SELECT fingerprint FROM email_claims').all()).toEqual([{ fingerprint: 'new' }]);
+  });
+
   it('purges rows older than 24 hours', async () => {
     const { db, raw } = createTestDb();
     const store = createD1Store(db);

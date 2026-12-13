@@ -47,6 +47,7 @@ export type LogEvent =
   | 'provider_failed'
   | 'ens_failed'
   | 'claim_cooldown'
+  | 'email_cooldown'
   | 'claim_cap'
   | 'resolve_failed'
   | 'payout_failed'
@@ -138,6 +139,11 @@ interface Session {
   provider: Provider;
   /** Account fingerprint, never the raw id. */
   fp: string;
+  /**
+   * Email fingerprint (keyed hash of the verified email), never the email.
+   * Missing for ENS, and for GitHub or X sign-ins that gave no verified email.
+   */
+  ef?: string;
 }
 
 /**
@@ -148,6 +154,7 @@ interface Session {
 async function readSession(request: Request, env: Env, now: number): Promise<Session | null> {
   const session = await verifyToken<Session>(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET, now);
   if (!session || typeof session.fp !== 'string' || !PROVIDERS.includes(session.provider)) return null;
+  if (session.ef !== undefined && typeof session.ef !== 'string') return null;
   return session;
 }
 
@@ -465,12 +472,20 @@ function refuseCrossSite(request: Request, env: Env): Response | null {
   return null;
 }
 
-/** The short-lived claim session. It holds the fingerprint and nothing that names the account. */
-async function sessionCookie(provider: Provider, fp: string, env: Env, now: number): Promise<string> {
-  const token = await signToken(
-    { exp: now + SESSION_TTL_SECONDS, provider, fp } satisfies Session,
-    env.SESSION_SECRET
-  );
+/**
+ * The short-lived claim session. It holds the fingerprints (account, and
+ * email when there is one) and nothing that names the account or the email.
+ */
+async function sessionCookie(
+  provider: Provider,
+  fp: string,
+  env: Env,
+  now: number,
+  ef?: string
+): Promise<string> {
+  const session: Session = { exp: now + SESSION_TTL_SECONDS, provider, fp };
+  if (ef) session.ef = ef;
+  const token = await signToken(session, env.SESSION_SECRET);
   return cookie(SESSION_COOKIE, token, SESSION_TTL_SECONDS);
 }
 
@@ -729,6 +744,11 @@ async function startSignIn(provider: OAuthProvider, env: Env, now: number): Prom
   });
 }
 
+/** The keyed hash of a normalized email, the same from GitHub and X. */
+function emailFingerprint(env: Env, email: string): Promise<string> {
+  return accountFingerprint(env.FINGERPRINT_SECRET, 'email', email);
+}
+
 async function finishSignIn(
   provider: OAuthProvider,
   request: Request,
@@ -777,9 +797,22 @@ async function finishSignIn(
     return backToSite(env, { auth: 'cooldown', provider, next: String(last + WINDOW_SECONDS) }, [clearOAuth]);
   }
 
+  // The same verified email through GitHub and X counts as one claimer. Only
+  // a keyed hash of the email goes on, in the signed session; the email
+  // itself is dropped here with the rest of the account.
+  const ef = account.email ? await emailFingerprint(env, account.email) : undefined;
+  if (ef) {
+    const lastEmail = await deps.store.lastEmailClaim(ef, now, WINDOW_SECONDS);
+    if (lastEmail !== null) {
+      return backToSite(env, { auth: 'email-cooldown', provider, next: String(lastEmail + WINDOW_SECONDS) }, [
+        clearOAuth,
+      ]);
+    }
+  }
+
   return backToSite(env, { auth: 'ok', provider }, [
     clearOAuth,
-    await sessionCookie(provider, fp, env, now),
+    await sessionCookie(provider, fp, env, now, ef),
   ]);
 }
 
@@ -822,6 +855,13 @@ async function claim(
   if (last !== null) {
     log('claim_cooldown');
     return json({ error: 'cooldown', nextClaimAt: last + WINDOW_SECONDS }, 429);
+  }
+  if (session.ef) {
+    const lastEmail = await deps.store.lastEmailClaim(session.ef, now, WINDOW_SECONDS);
+    if (lastEmail !== null) {
+      log('email_cooldown');
+      return json({ error: 'email_cooldown', nextClaimAt: lastEmail + WINDOW_SECONDS }, 429);
+    }
   }
 
   // Nothing more (no lookups, no marks) while the faucet can't pay a drop.
@@ -939,6 +979,19 @@ async function claim(
         : json({ error: 'daily_cap' }, 429);
     }
     taken.push(() => deps.store.release(session.fp, now));
+
+    // One claim a day per verified email too, whichever of GitHub or X it
+    // came through. Held atomically after the account, and given back with it.
+    const ef = session.ef;
+    if (ef) {
+      const heldEmail = await deps.store.reserveEmail(ef, now, WINDOW_SECONDS);
+      if (!heldEmail.ok) {
+        await giveAllBack();
+        log('email_cooldown');
+        return json({ error: 'email_cooldown', nextClaimAt: heldEmail.nextClaimAt }, 429);
+      }
+      taken.push(() => deps.store.releaseEmail(ef, now));
+    }
     return null;
   };
   let refusal: Response | null;

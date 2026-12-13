@@ -129,4 +129,12 @@ export interface Env {
   WALLET_DAILY_CHECKS?: string;
   /** The share of WALLET_DAILY_CHECKS one visitor may use per UTC day. Default 10. */
   WALLET_CHECKS_PER_VISITOR?: string;
+  /**
+   * "true" to ask X for the account's confirmed email (users.email scope,
+   * confirmed_email field), so GitHub and X sign-ins with the same email
+   * share one claim a day. Turn it on only after the X app's "Request email
+   * from users" setting is on: without it X refuses the sign-in. Unset or
+   * "false" leaves X sign-ins out of the email check. wrangler.toml sets it.
+   */
+  X_REQUEST_EMAIL?: string;
 }

@@ -35,6 +35,12 @@ export const SITE = {
    */
   minAccountAgeDays: 30,
   /**
+   * Whether X sign-in reads the account's confirmed email for the
+   * one-claim-per-email check (GitHub always does). The Privacy section
+   * follows it. Keep in step with X_REQUEST_EMAIL in wrangler.toml.
+   */
+  xRequestsEmail: true as boolean,
+  /**
    * Placeholder: address people can send leftover Sepolia ETH back to.
    * Empty until the vault exists; the footer hides the copy button while empty.
    */

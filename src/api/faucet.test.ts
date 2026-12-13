@@ -63,6 +63,7 @@ describe('createHttpFaucet', () => {
       faucet_empty: /out of Sepolia ETH right now/,
       wallet_cooldown: /one payout per day/,
       browser_cooldown: /This browser already claimed/,
+      email_cooldown: /same email already claimed.*one claim a day/,
       name_lookup_busy: /paste the 0x address/,
       bad_recipient: /looked up on Ethereum mainnet/,
       network_blocked: /VPNs, Tor and cloud servers/,
@@ -82,6 +83,17 @@ describe('createHttpFaucet', () => {
       expect(error.code).toBe(code);
       expect(error.message).toMatch(text);
     }
+  });
+
+  it('says when another account with the same email can claim again', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ error: 'email_cooldown', nextClaimAt: 1_800_086_400 }, { status: 429 }))
+    );
+    const error = await createHttpFaucet('/api').claim('0x1').catch(e => e);
+    expect(error.code).toBe('email_cooldown');
+    expect(error.nextClaimAt).toBe(1_800_086_400);
+    expect(error.message).toMatch(/same email already claimed, through GitHub or X\. It can claim again after/);
   });
 
   it('sends the human check token with the claim, and keeps the cooldown time', async () => {
