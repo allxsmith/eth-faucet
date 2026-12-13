@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Button,
   Card,
@@ -14,6 +14,7 @@ import { SITE } from '../config';
 import { checkRecipient } from '../lib/address';
 import { authNotice, clearAuthParams, type AuthNotice } from '../lib/authNotice';
 import { claimedUntil, markClaimed } from '../lib/claimedStamp';
+import { arrivedAtClaim, keepInView } from '../lib/keepInView';
 import { SignInPanel } from './SignInPanel';
 import { TurnstileBox } from './TurnstileBox';
 import { WhaleLoader } from './WhaleLoader';
@@ -47,15 +48,55 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   const [notice, setNotice] = useState<AuthNotice | null>(() =>
     typeof window === 'undefined' ? null : authNotice(window.location.search)
   );
+  // Set once the first status answer has drawn the sign-in buttons, so the
+  // card is its full height before the page scrolls to it.
+  const [statusLoaded, setStatusLoaded] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  // Back from GitHub or X, or opened at #claim. Read once, before the
+  // sign-in status is cleared from the address.
+  const landing = useRef(typeof window !== 'undefined' && arrivedAtClaim(window.location));
 
   const refresh = useCallback(() => {
-    client.status().then(setStatus, () => setStatus({ providers: [], signedIn: null }));
+    client.status().then(
+      next => {
+        setStatus(next);
+        setStatusLoaded(true);
+      },
+      () => {
+        setStatus({ providers: [], signedIn: null });
+        setStatusLoaded(true);
+      }
+    );
   }, [client]);
 
   useEffect(() => {
     refresh();
     clearAuthParams();
   }, [refresh]);
+
+  // The browser looks for #claim before React draws the card, so after a
+  // GitHub or X sign-in the page would stay at the top (on a phone the card
+  // is a screen or more down). Scroll to the card once it's drawn, and move
+  // focus to the sign-in message so screen readers read it out.
+  useEffect(() => {
+    if (!statusLoaded || !landing.current) return;
+    const frame = requestAnimationFrame(() => {
+      landing.current = false;
+      // A jump, not a glide: this is the page opening at its anchor.
+      keepInView(cardRef.current, { block: 'start', smooth: false }, noticeRef.current ?? cardRef.current);
+      noticeRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [statusLoaded]);
+
+  // A failed sign-in or claim shows its message under the address box. Bring
+  // it into view when it's off screen; focus stays where the person left it,
+  // and role="alert" reads it out.
+  useEffect(() => {
+    if (error) keepInView(errorRef.current, { block: 'center' });
+  }, [error]);
 
   const signedIn = status.signedIn?.provider ?? null;
   const siteKey = status.turnstileSiteKey ?? null;
@@ -109,87 +150,93 @@ export function ClaimCard({ client, onClaimed }: ClaimCardProps) {
   }
 
   return (
-    <Card id="claim">
-      <Card.Header>
-        <Card.Header.Title as="h2">
-          Claim {SITE.dropEth} {SITE.network} ETH
-        </Card.Header.Title>
-      </Card.Header>
-      <Card.Content>
-        {client.isDemo && (
-          <Tag color="warning" isLight mb="3">
-            Demo mode: no ETH is sent yet
-          </Tag>
-        )}
-        <Steps items={STEPS} value={step} size="small" mb="4" />
-        {notice && (
-          <Notification color={notice.color} isLight hasDelete onDelete={() => setNotice(null)}>
-            {notice.text}
-          </Notification>
-        )}
-        {status.paused && (
-          <Notification color="warning" isLight role="status">
-            The faucet is paused for maintenance, so sign-ins and claims are off. Please check back soon.
-          </Notification>
-        )}
-        <SignInPanel
-          client={client}
-          providers={status.providers}
-          signedIn={signedIn}
-          siteKey={siteKey}
-          onChange={() => {
-            setNotice(null);
-            refresh();
-          }}
-          onError={message => setError(message || null)}
-        />
-        <form onSubmit={handleSubmit} noValidate>
-          <Input
-            label="Your Sepolia address or ENS name"
-            placeholder="0x… or name.eth"
-            value={recipient}
-            onChange={event => setRecipient(event.target.value)}
-            onBlur={() => setTouched(true)}
-            iconLeftName="wallet"
-            color={showError ? 'danger' : undefined}
-            message={showError && !check.valid ? check.reason : undefined}
-            messageColor="danger"
-            autoComplete="off"
-            spellCheck={false}
-            disabled={sending || !signedIn}
+    <div id="claim" ref={cardRef} className="claim-anchor">
+      <Card>
+        <Card.Header>
+          <Card.Header.Title as="h2">
+            Claim {SITE.dropEth} {SITE.network} ETH
+          </Card.Header.Title>
+        </Card.Header>
+        <Card.Content>
+          {client.isDemo && (
+            <Tag color="warning" isLight mb="3">
+              Demo mode: no ETH is sent yet
+            </Tag>
+          )}
+          <Steps items={STEPS} value={step} size="small" mb="4" />
+          {notice && (
+            // Focused on the way back from GitHub or X (see above), so it's
+            // what a screen reader reads first.
+            <div ref={noticeRef} tabIndex={-1} className="claim-notice">
+              <Notification color={notice.color} isLight hasDelete onDelete={() => setNotice(null)}>
+                {notice.text}
+              </Notification>
+            </div>
+          )}
+          {status.paused && (
+            <Notification color="warning" isLight role="status">
+              The faucet is paused for maintenance, so sign-ins and claims are off. Please check back soon.
+            </Notification>
+          )}
+          <SignInPanel
+            client={client}
+            providers={status.providers}
+            signedIn={signedIn}
+            siteKey={siteKey}
+            onChange={() => {
+              setNotice(null);
+              refresh();
+            }}
+            onError={message => setError(message || null)}
           />
-          {signedIn === 'ens' && (
-            <p className="is-size-7 has-text-grey mb-3">
-              Tip: send to a different address than the wallet that owns your
-              name, so the claim isn't tied to it on-chain.
-            </p>
-          )}
-          {signedIn && siteKey && (
-            <TurnstileBox
-              siteKey={siteKey}
-              onToken={setHumanToken}
-              resetKey={humanReset}
-              onChecking={setHumanChecking}
+          <form onSubmit={handleSubmit} noValidate>
+            <Input
+              label="Your Sepolia address or ENS name"
+              placeholder="0x… or name.eth"
+              value={recipient}
+              onChange={event => setRecipient(event.target.value)}
+              onBlur={() => setTouched(true)}
+              iconLeftName="wallet"
+              color={showError ? 'danger' : undefined}
+              message={showError && !check.valid ? check.reason : undefined}
+              messageColor="danger"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={sending || !signedIn}
             />
-          )}
-          {error && (
-            <p className="has-text-danger mb-3" role="alert">
-              {error}
-            </p>
-          )}
-          <Field>
-            <Button
-              type="submit"
-              color="primary"
-              isFullwidth
-              disabled={sending || !signedIn || needsHuman}
-            >
-              {waiting ? <WhaleLoader size="inline" label={waiting} /> : `Send me ${SITE.dropEth} ETH`}
-            </Button>
-          </Field>
-          <StatusRegion items={announce} describe={describe} />
-        </form>
-      </Card.Content>
-    </Card>
+            {signedIn === 'ens' && (
+              <p className="is-size-7 has-text-grey mb-3">
+                Tip: send to a different address than the wallet that owns your
+                name, so the claim isn't tied to it on-chain.
+              </p>
+            )}
+            {signedIn && siteKey && (
+              <TurnstileBox
+                siteKey={siteKey}
+                onToken={setHumanToken}
+                resetKey={humanReset}
+                onChecking={setHumanChecking}
+              />
+            )}
+            {error && (
+              <p ref={errorRef} className="has-text-danger mb-3" role="alert">
+                {error}
+              </p>
+            )}
+            <Field>
+              <Button
+                type="submit"
+                color="primary"
+                isFullwidth
+                disabled={sending || !signedIn || needsHuman}
+              >
+                {waiting ? <WhaleLoader size="inline" label={waiting} /> : `Send me ${SITE.dropEth} ETH`}
+              </Button>
+            </Field>
+            <StatusRegion items={announce} describe={describe} />
+          </form>
+        </Card.Content>
+      </Card>
+    </div>
   );
 }

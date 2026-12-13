@@ -75,9 +75,16 @@ export const ReturnedNotPaidX: Story = {
   ...returnedFromSignIn({ auth: 'not-paid', provider: 'x' }),
 };
 
-/** The account claimed in the last 24 hours, so sign-in stops there. */
+/**
+ * The account claimed in the last 24 hours, so sign-in stops there. The
+ * message takes focus, and on a phone the page scrolls to the card.
+ */
 export const ReturnedAlreadyClaimed: Story = {
   ...returnedFromSignIn({ auth: 'cooldown', provider: 'github', next: String(STORY_NEXT_CLAIM_AT) }),
+  play: async ({ canvasElement }) => {
+    const message = await within(canvasElement).findByText(/already claimed in the last 24 hours/i);
+    await waitFor(() => expect(message.closest('.claim-notice')).toHaveFocus());
+  },
 };
 
 export const ReturnedSignInError: Story = {
