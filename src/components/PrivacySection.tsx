@@ -88,10 +88,9 @@ export function PrivacySection() {
                 </li>
                 <li>
                   A count of each sign-in and claim step: the step, GitHub, X
-                  or ENS, whether it worked or why not, and for sign-in the
-                  country Cloudflare reports. Claims are counted with no
-                  method or country, so a count can't be matched to a
-                  transfer. Kept about three months.
+                  or ENS, and whether it worked or why not. Claims are counted
+                  without GitHub, X or ENS. No country, IP or anything about
+                  who. Kept about three months.
                 </li>
                 <li>The IP address itself isn't kept.</li>
               </ul>
@@ -199,6 +198,12 @@ export function PrivacySection() {
                 <li>
                   GitHub, X and your wallet see that you signed in to this
                   site, under their own privacy policies.
+                </li>
+                <li>
+                  Each sign-in and claim count has a time. On a quiet day,
+                  the time of a sign-in count could be lined up with a
+                  transfer on-chain to show whether that wallet signed in with
+                  GitHub, X or ENS, though never which account.
                 </li>
               </ul>
             </Content>

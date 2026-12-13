@@ -123,9 +123,9 @@ namespace_id = "4201"
   period = 60
 
 # Anonymous funnel counts (worker/src/events.ts): one data point per sign-in
-# or claim request with only the step, the method (GitHub, X or ENS), "ok" or
-# the fixed error word, and the country for sign-in steps. No cookie, IP,
-# account, email, fingerprint, wallet or tx hash. Free on Workers Free
+# or claim request with only the step, the method (GitHub, X or ENS) and "ok"
+# or the fixed error word. No cookie, IP, country, account, email,
+# fingerprint, wallet or tx hash. Free on Workers Free
 # (100,000 data points a day) and kept 3 months. The dataset is made on the
 # first write. Query it with the SQL API (see docs/analytics.md).
 [[analytics_engine_datasets]]

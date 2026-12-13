@@ -1291,25 +1291,26 @@ describe('public stats', () => {
 describe('funnel counts', () => {
   const blobs = (app: ReturnType<typeof setup>) => app.points.map(point => point.blobs);
 
-  it('counts each GitHub sign-in step and a claim, with no method or country on the claim', async () => {
+  it('counts each GitHub sign-in step and a claim, with no country anywhere and no method on the claim', async () => {
     const app = setup();
     app.state.cf = { country: 'IE' };
     await app.signIn('github');
     expect((await app.claim(WALLET)).status).toBe(200);
     expect(blobs(app)).toEqual([
-      ['signin_start', 'github', 'ok', 'IE'],
-      ['signin_finish', 'github', 'ok', 'IE'],
-      ['claim', '-', 'ok', '-'],
+      ['signin_start', 'github', 'ok'],
+      ['signin_finish', 'github', 'ok'],
+      ['claim', '-', 'ok'],
     ]);
     expect(app.points.map(point => point.indexes)).toEqual([['signin_start'], ['signin_finish'], ['claim']]);
+    expect(JSON.stringify(app.points)).not.toContain('IE');
   });
 
   it('counts a refused sign-in with the word the page gets', async () => {
     const app = setup({ githubPlan: 'free' });
     await app.signIn('github');
     expect(blobs(app)).toEqual([
-      ['signin_start', 'github', 'ok', 'XX'],
-      ['signin_finish', 'github', 'not-paid', 'XX'],
+      ['signin_start', 'github', 'ok'],
+      ['signin_finish', 'github', 'not-paid'],
     ]);
   });
 
@@ -1318,7 +1319,7 @@ describe('funnel counts', () => {
     const response = await app.claim(WALLET);
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: 'not_signed_in' });
-    expect(blobs(app)).toEqual([['claim', '-', 'not_signed_in', '-']]);
+    expect(blobs(app)).toEqual([['claim', '-', 'not_signed_in']]);
   });
 
   it('counts ENS sign-in steps', async () => {
@@ -1328,18 +1329,30 @@ describe('funnel counts', () => {
     await app.postJson('/api/auth/ens/verify', { signature: await owner.signMessage({ message }) });
     await app.postJson('/api/auth/ens/challenge', { name: 'sub.whale.eth', address: owner.address });
     expect(blobs(app)).toEqual([
-      ['ens_challenge', 'ens', 'ok', 'XX'],
-      ['ens_verify', 'ens', 'ok', 'XX'],
-      ['ens_challenge', 'ens', 'not_second_level_eth', 'XX'],
+      ['ens_challenge', 'ens', 'ok'],
+      ['ens_verify', 'ens', 'ok'],
+      ['ens_challenge', 'ens', 'not_second_level_eth'],
     ]);
   });
 
-  it("doesn't count pages, status or stats", async () => {
+  it("doesn't count pages, status, stats or made-up sign-in paths", async () => {
     const app = setup();
     await app.request('/');
     await app.request('/api/status');
     await app.request('/api/stats');
+    await app.request('/api/auth/ens/start');
+    await app.request('/api/auth/admin/callback');
     expect(app.points).toEqual([]);
+  });
+
+  it('can count after the response is sent, through waitUntil', async () => {
+    const app = setup();
+    const pending: Promise<unknown>[] = [];
+    app.deps.waitUntil = promise => pending.push(promise);
+    const response = await app.claim(WALLET);
+    expect(await response.json()).toEqual({ error: 'not_signed_in' });
+    await Promise.all(pending);
+    expect(blobs(app)).toEqual([['claim', '-', 'not_signed_in']]);
   });
 
   it('keeps working when Analytics Engine throws or is missing', async () => {
@@ -1409,11 +1422,11 @@ describe('privacy', () => {
     const emailRows = app.raw.prepare('SELECT * FROM email_claims').all();
     expect(emailRows).toHaveLength(1);
     for (const row of emailRows) expect(Object.keys(row).sort()).toEqual(['claimed_at', 'fingerprint']);
-    // Funnel counts: only fixed words and a country code, never who.
+    // Funnel counts: only fixed words, never who or where.
     expect(app.points.length).toBeGreaterThan(0);
     for (const point of app.points) {
       expect(point.doubles).toEqual([1]);
-      for (const blob of point.blobs ?? []) expect(blob).toMatch(/^([a-z][a-z0-9_-]*|[A-Z0-9]{2}|-)$/);
+      for (const blob of point.blobs ?? []) expect(blob).toMatch(/^([a-z][a-z0-9_-]*|-)$/);
     }
     const stored = JSON.stringify([rows, counts, hourly, balance, visitors, marks, emailRows, app.points]).toLowerCase();
     const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]).toLowerCase();

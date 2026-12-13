@@ -55,7 +55,8 @@ describe('PrivacySection', () => {
       /sets no cookie, doesn't keep your IP/
     );
     expect(screen.getByText(/A count of each sign-in and claim step/)).toHaveTextContent(
-      /Claims are counted with no method or country/
+      /Claims are counted without GitHub, X or ENS\. No country, IP or anything about who\./
     );
+    expect(screen.getByText(/Each sign-in and claim count has a time/)).toHaveTextContent(/never which account/);
   });
 });

@@ -33,13 +33,16 @@ counted; Web Analytics covers page views.
 | `index1`, `blob1` | Step: `signin_start`, `signin_finish`, `ens_challenge`, `ens_verify`, `claim` |
 | `blob2` | Method: `github`, `x`, `ens`, or `-` for a claim |
 | `blob3` | `ok`, or the fixed error word the page gets (`not-paid`, `cooldown`, `faucet_empty` …) |
-| `blob4` | Two-letter country for sign-in steps, `XX` if unknown, `-` for a claim |
 | `double1` | Always 1 |
 
-Never an IP, cookie, account id, username, email, fingerprint, ENS name,
-wallet or tx hash. A claim carries no method or country on purpose: its time
-could be lined up with the transfer on-chain. `worker/test/app.test.ts`
-("privacy") checks this.
+Never an IP, cookie, country, account id, username, email, fingerprint, ENS
+name, wallet or tx hash. `worker/test/app.test.ts` ("privacy" and "funnel
+counts") checks this. Every point has an exact time, so on a quiet day a
+sign-in's point could be lined up with the next transfer on-chain to show
+which way (GitHub, X or ENS) that wallet signed in. The Privacy section says
+so. That is also why there is no country: country plus method plus time
+would say too much. Web Analytics already counts countries for page views.
+A claim's point leaves out the method.
 
 Analytics Engine is free on Workers Free (100,000 data points written and
 10,000 queries a day) and keeps data for 3 months. Over the free limit,
@@ -68,7 +71,7 @@ Other useful queries:
 
 - Claims per day: `SELECT toStartOfDay(timestamp) AS day, SUM(_sample_interval * double1) AS claims FROM cosmic_whale_funnel WHERE blob1 = 'claim' AND blob3 = 'ok' GROUP BY day ORDER BY day`
 - Why sign-ins fail: `SELECT blob2 AS method, blob3 AS outcome, SUM(_sample_interval * double1) AS n FROM cosmic_whale_funnel WHERE blob1 IN ('signin_finish', 'ens_verify') AND blob3 != 'ok' GROUP BY method, outcome ORDER BY n DESC`
-- Sign-ins by country: `SELECT blob4 AS country, SUM(_sample_interval * double1) AS n FROM cosmic_whale_funnel WHERE blob1 IN ('signin_finish', 'ens_verify') AND blob3 = 'ok' GROUP BY country ORDER BY n DESC`
+- Sign-in to claim, last 30 days: `SELECT blob1 AS step, SUM(_sample_interval * double1) AS ok FROM cosmic_whale_funnel WHERE blob3 = 'ok' AND timestamp > NOW() - INTERVAL '30' DAY GROUP BY step`
 
 For charts, Grafana's ClickHouse data source can point at the same SQL API
 (Cloudflare's docs: Analytics Engine > Querying from Grafana).

@@ -229,8 +229,9 @@ every backend change against this list.
 - Analytics stay cookieless, with no consent banner (the owner's rule):
   Cloudflare Web Analytics for page views, and the `FUNNEL` Analytics Engine
   dataset (`worker/src/events.ts`) for sign-in and claim steps, holding only
-  the step, method, `ok` or fixed error word, and the country for sign-in
-  steps. A claim's data point never gets a method or country. Don't add
+  the step, method and `ok` or fixed error word. No country (with the exact
+  time it would say too much), and a claim's point never gets a method.
+  Don't add
   GA4, Zaraz tags or any analytics that sets a cookie. See
   `docs/analytics.md`.
 - Logs are the fixed words in `LogEvent` only. RPC errors can quote the

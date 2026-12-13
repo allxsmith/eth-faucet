@@ -15,7 +15,10 @@ export interface RateLimitLike {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
-import type { AnalyticsLike } from './events';
+/** The Workers Analytics Engine method the worker uses ([[analytics_engine_datasets]]). */
+export interface AnalyticsLike {
+  writeDataPoint(point: { blobs?: string[]; doubles?: number[]; indexes?: string[] }): void;
+}
 
 export interface AssetsLike {
   fetch(request: Request): Promise<Response>;

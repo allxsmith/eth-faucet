@@ -1,5 +1,5 @@
 import type { Env } from './env';
-import { PROVIDERS } from './providers';
+import { isOAuthProvider } from './providers';
 
 /**
  * Anonymous funnel counts in Workers Analytics Engine (the FUNNEL binding).
@@ -8,19 +8,15 @@ import { PROVIDERS } from './providers';
  *   blob1 step     signin_start | signin_finish | ens_challenge | ens_verify | claim
  *   blob2 method   github | x | ens, or "-" for a claim
  *   blob3 outcome  "ok" or the fixed error word the page gets back
- *   blob4 country  two-letter country Cloudflare reports for sign-in steps, "-" for a claim
  *   double1        1 (so SUM(_sample_interval * double1) counts requests)
  *
- * Never an IP, cookie, account id, username, email, fingerprint, ENS name,
- * wallet or tx hash. A claim carries neither the method nor the country, so
- * its time can't be lined up with a transfer on-chain to say how or from
- * where that wallet signed in.
+ * Never an IP, cookie, country, account id, username, email, fingerprint, ENS
+ * name, wallet or tx hash. A claim's point has no method, but each point has
+ * an exact time, so on a quiet day a sign-in's point could be lined up with
+ * the next transfer on-chain to show which way (GitHub, X or ENS) that wallet
+ * signed in. The Privacy section says so. That's why there's no country:
+ * Web Analytics already counts countries for page views, apart from sign-in.
  */
-
-/** The Analytics Engine method the worker uses, so tests can swap in a fake. */
-export interface AnalyticsLike {
-  writeDataPoint(point: { blobs?: string[]; doubles?: number[]; indexes?: string[] }): void;
-}
 
 export type FunnelStep = 'signin_start' | 'signin_finish' | 'ens_challenge' | 'ens_verify' | 'claim';
 
@@ -28,7 +24,6 @@ export interface FunnelEvent {
   step: FunnelStep;
   method: string;
   outcome: string;
-  country: string;
 }
 
 /** Error words are the server's own fixed strings; anything else is counted as "error". */
@@ -39,8 +34,9 @@ export function funnelStep(request: Request): { step: FunnelStep; method: string
   const path = new URL(request.url).pathname;
   const oauth = path.match(/^\/api\/auth\/([a-z]+)\/(start|callback)$/);
   if (oauth && request.method === 'GET') {
-    const method = (PROVIDERS as readonly string[]).includes(oauth[1]) ? oauth[1] : 'other';
-    return { step: oauth[2] === 'start' ? 'signin_start' : 'signin_finish', method };
+    // Only real GitHub and X steps; made-up paths are refused and not counted.
+    if (!isOAuthProvider(oauth[1])) return null;
+    return { step: oauth[2] === 'start' ? 'signin_start' : 'signin_finish', method: oauth[1] };
   }
   const ens = path.match(/^\/api\/auth\/ens\/(challenge|verify)$/);
   if (ens && request.method === 'POST') {
@@ -69,11 +65,6 @@ async function outcomeOf(response: Response, siteOrigin: string): Promise<string
   }
 }
 
-function countryOf(request: Request): string {
-  const country = (request as Request & { cf?: { country?: unknown } }).cf?.country;
-  return typeof country === 'string' && /^[A-Z][A-Z0-9]$/.test(country) ? country : 'XX';
-}
-
 /** The event to count for this request and response, or null when it isn't a funnel step. */
 export async function funnelEvent(request: Request, response: Response, siteOrigin: string): Promise<FunnelEvent | null> {
   const step = funnelStep(request);
@@ -82,11 +73,14 @@ export async function funnelEvent(request: Request, response: Response, siteOrig
     step: step.step,
     method: step.method,
     outcome: await outcomeOf(response, siteOrigin),
-    country: step.step === 'claim' ? '-' : countryOf(request),
   };
 }
 
-/** Counts the request in Analytics Engine. Never throws: counting must not break a sign-in or claim. */
+/**
+ * Counts the request in Analytics Engine. Never throws: counting must not
+ * break a sign-in or claim. The response is copied before the first await,
+ * so this can run after the response is sent (waitUntil).
+ */
 export async function recordFunnel(request: Request, response: Response, env: Env): Promise<void> {
   if (!env.FUNNEL) return;
   try {
@@ -94,7 +88,7 @@ export async function recordFunnel(request: Request, response: Response, env: En
     if (!event) return;
     env.FUNNEL.writeDataPoint({
       indexes: [event.step],
-      blobs: [event.step, event.method, event.outcome, event.country],
+      blobs: [event.step, event.method, event.outcome],
       doubles: [1],
     });
   } catch {
