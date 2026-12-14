@@ -20,10 +20,13 @@ run_worker_first = ["/api/*"]
 # $SITE_URL/api/auth/github/callback and $SITE_URL/api/auth/x/callback.
 SITE_URL = "https://cosmicwhale.dev"
 DROP_ETH = "1"
-DAILY_CAP_ETH = "250"
+# ETH sent in any 24 hours, everyone together. 72 a day makes the 39,697
+# Sepolia ETH the owner funded (Dec 12, 2026) last about 18 months (548
+# days). Keep in step with SITE.dailyCapEth in src/config.ts.
+DAILY_CAP_ETH = "72"
 # ENS names are the cheapest way in, so ENS sign-ins share a smaller part of
 # the daily cap (per UTC day). Keep in step with SITE.ensDailyCapEth.
-ENS_DAILY_CAP_ETH = "25"
+ENS_DAILY_CAP_ETH = "7"
 # Spending caps per UTC day. X bills each account lookup (about $0.01), so
 # 500 lookups is at most about $5 a day. ENS checks read mainnet through the
 # RPC key (up to 3 calls each). Set any of these three to "0" to switch

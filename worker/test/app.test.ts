@@ -1218,8 +1218,8 @@ describe('public stats', () => {
       faucetAddress: '0x00000000000000000000000000000000000Fa0cE',
       balanceEth: 48.5,
       dropEth: 1,
-      last24h: { claims: 1, claimedEth: 1, capEth: 250, leftEth: 249 },
-      ensToday: { capEth: 25, leftEth: 25 },
+      last24h: { claims: 1, claimedEth: 1, capEth: 72, leftEth: 71 },
+      ensToday: { capEth: 7, leftEth: 7 },
     });
     expect(stats.daily.at(-1)?.eth).toBe(1);
     expect(stats.byHour.reduce((sum, cell) => sum + cell.payouts, 0)).toBe(1);

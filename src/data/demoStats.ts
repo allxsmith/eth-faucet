@@ -26,12 +26,12 @@ export function demoStats(now: number): FaucetStats {
   const today = Math.floor(now / 86_400);
   const daily = Array.from({ length: 30 }, (_, i) => ({
     day: new Date((today - 29 + i) * 86_400_000).toISOString().slice(0, 10),
-    eth: Math.round(120 + rand() * 130),
+    eth: Math.round(35 + rand() * 37),
   }));
   const byHour = Array.from({ length: 7 * 24 }, (_, i) => ({
     weekday: Math.floor(i / 24),
     hour: i % 24,
-    payouts: Math.round(rand() * 14),
+    payouts: Math.round(rand() * 5),
   }));
   const recent = Array.from({ length: 20 }, (_, i) => ({
     hash: `0x${hex(rand, 64)}`,
@@ -46,8 +46,8 @@ export function demoStats(now: number): FaucetStats {
     faucetAddress: DEMO_FAUCET_ADDRESS,
     balanceEth: 1_250,
     dropEth: 1,
-    last24h: { claims: 182, claimedEth: 182, capEth: 250, leftEth: 68 },
-    ensToday: { capEth: 25, leftEth: 11 },
+    last24h: { claims: 53, claimedEth: 53, capEth: 72, leftEth: 19 },
+    ensToday: { capEth: 7, leftEth: 3 },
     daily,
     byHour,
     recent,
