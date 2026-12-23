@@ -222,7 +222,7 @@ function setup(options: {
 afterEach(() => vi.restoreAllMocks());
 
 describe('GitHub and X sign-in', () => {
-  it('lets a GitHub Pro account claim 1 ETH once, then refuses for 24 hours', async () => {
+  it('lets a GitHub Pro account claim 2.5 ETH once, then refuses for 24 hours', async () => {
     const app = setup();
     const back = await app.signIn('github');
     expect(back.searchParams.get('auth')).toBe('ok');
@@ -230,12 +230,12 @@ describe('GitHub and X sign-in', () => {
 
     const status = await (await app.request('/api/status')).json();
     expect(status.signedIn.provider).toBe('github');
-    expect(status.dropEth).toBe(1);
+    expect(status.dropEth).toBe(2.5);
 
     const first = await app.claim(WALLET);
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({ txHash: TX, amountEth: 1 });
-    expect(app.sent).toEqual([{ to: WALLET, wei: 10n ** 18n }]);
+    expect(await first.json()).toEqual({ txHash: TX, amountEth: 2.5 });
+    expect(app.sent).toEqual([{ to: WALLET, wei: 25n * 10n ** 17n }]);
     // The session ends with the claim.
     expect(app.jar.has('__Host-cwf_session')).toBe(false);
 
@@ -689,10 +689,11 @@ describe('an empty faucet', () => {
   });
 
   it('refuses a claim when the wallet ran dry after sign-in, and uses nothing up', async () => {
-    const balance = { wei: 2n * 10n ** 18n };
+    const balance = { wei: 3n * 10n ** 18n };
     const app = setup({ chain: chainWith(balance) });
     expect((await app.signIn('github')).searchParams.get('auth')).toBe('ok');
-    balance.wei = 10n ** 17n;
+    // One 2.5 ETH drop is left, with nothing over for gas.
+    balance.wei = 25n * 10n ** 17n;
     app.advance(300);
     const refused = await app.claim(WALLET);
     expect(refused.status).toBe(503);
@@ -1131,7 +1132,7 @@ describe('limits from the security review', () => {
   });
 
   it('gives ENS sign-ins a smaller daily share, and says so before anyone signs', async () => {
-    const app = setup({ ensOwner: owner.address, env: { ENS_DAILY_CAP_ETH: '1' } });
+    const app = setup({ ensOwner: owner.address, env: { ENS_DAILY_CAP_ETH: '2.5' } });
     expect((await ensSignIn(app, 'whale.eth')).status).toBe(200);
     expect((await app.claim(WALLET)).status).toBe(200);
     app.jar.delete(CLAIMED);
@@ -1146,7 +1147,7 @@ describe('limits from the security review', () => {
   });
 
   it('holds the ENS share even when two ENS sessions were open at once', async () => {
-    const app = setup({ ensOwner: owner.address, env: { ENS_DAILY_CAP_ETH: '1' } });
+    const app = setup({ ensOwner: owner.address, env: { ENS_DAILY_CAP_ETH: '2.5' } });
     expect((await ensSignIn(app, 'whale.eth')).status).toBe(200);
     const first = app.jar.get('__Host-cwf_session')!;
     expect((await ensSignIn(app, 'orca.eth')).status).toBe(200);
@@ -1162,7 +1163,7 @@ describe('limits from the security review', () => {
   });
 
   it('gives the ENS share back when an ENS payout was not sent', async () => {
-    const app = setup({ ensOwner: owner.address, payout: 'not_sent', env: { ENS_DAILY_CAP_ETH: '1' } });
+    const app = setup({ ensOwner: owner.address, payout: 'not_sent', env: { ENS_DAILY_CAP_ETH: '2.5' } });
     expect((await ensSignIn(app)).status).toBe(200);
     expect((await app.claim(WALLET)).status).toBe(502);
     app.state.payout = 'sent';
@@ -1180,7 +1181,7 @@ function fakeChain(overrides: Partial<ChainReader> = {}): ChainReader & { reads:
       return 48_500_000_000_000_000_000n;
     },
     async recentPayouts() {
-      return [{ hash: TX, to: WALLET as Address, amountEth: 1, timestamp: 1_799_999_000, status: 'confirmed' as const }];
+      return [{ hash: TX, to: WALLET as Address, amountEth: 2.5, timestamp: 1_799_999_000, status: 'confirmed' as const }];
     },
   };
   return Object.assign(chain, overrides);
@@ -1217,11 +1218,11 @@ describe('public stats', () => {
     expect(stats).toMatchObject({
       faucetAddress: '0x00000000000000000000000000000000000Fa0cE',
       balanceEth: 48.5,
-      dropEth: 1,
-      last24h: { claims: 1, claimedEth: 1, capEth: 250, leftEth: 249 },
+      dropEth: 2.5,
+      last24h: { claims: 1, claimedEth: 2.5, capEth: 250, leftEth: 247.5 },
       ensToday: { capEth: 25, leftEth: 25 },
     });
-    expect(stats.daily.at(-1)?.eth).toBe(1);
+    expect(stats.daily.at(-1)?.eth).toBe(2.5);
     expect(stats.byHour.reduce((sum, cell) => sum + cell.payouts, 0)).toBe(1);
     expect(stats.recent).toHaveLength(1);
   });
@@ -1404,7 +1405,7 @@ describe('privacy', () => {
     const counts = app.raw.prepare('SELECT * FROM daily_counts').all();
     expect(counts.map(row => row.bucket).sort()).toEqual(['ens_checks', 'ens_claims', 'x_lookups']);
     const hourly = app.raw.prepare('SELECT * FROM hourly_payouts').all();
-    expect(hourly).toEqual([{ hour: expect.any(Number), payouts: 3, eth: 3 }]);
+    expect(hourly).toEqual([{ hour: expect.any(Number), payouts: 3, eth: 7.5 }]);
     const balance = app.raw.prepare('SELECT * FROM faucet_balance').all();
     expect(balance).toEqual([{ id: 1, read_at: expect.any(Number), balance_wei: null }]);
     const visitors = app.raw.prepare('SELECT * FROM visitor_counts').all();

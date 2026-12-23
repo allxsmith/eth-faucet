@@ -133,7 +133,7 @@ describe('chartData', () => {
 });
 
 describe('buildStats', () => {
-  const limits: StatsLimits = { dropEth: 1, dailyCapEth: 250, maxClaims: 250, ensMaxClaims: 25, windowSeconds: 86_400 };
+  const limits: StatsLimits = { dropEth: 2.5, dailyCapEth: 250, maxClaims: 100, ensMaxClaims: 10, windowSeconds: 86_400 };
   const now = Date.UTC(2026, 11, 12, 4) / 1000;
   const chain = (overrides: Partial<ChainReader> = {}): ChainReader => ({
     faucetAddress: () => FAUCET,
@@ -144,17 +144,17 @@ describe('buildStats', () => {
 
   it('counts what was claimed and what is left under both caps', async () => {
     const store = createD1Store(createTestDb().db);
-    await store.reserve('a', now - 100, 86_400, 250);
-    await store.reserve('b', now - 200, 86_400, 250);
-    await store.take('ens_claims', Math.floor(now / 86_400), 25);
+    await store.reserve('a', now - 100, 86_400, 100);
+    await store.reserve('b', now - 200, 86_400, 100);
+    await store.take('ens_claims', Math.floor(now / 86_400), 10);
     const stats = await buildStats(store, chain(), limits, now, () => {});
     expect(stats).toMatchObject({
       updatedAt: now,
       faucetAddress: FAUCET,
       balanceEth: 48.5,
-      dropEth: 1,
-      last24h: { claims: 2, claimedEth: 2, capEth: 250, leftEth: 248 },
-      ensToday: { capEth: 25, leftEth: 24 },
+      dropEth: 2.5,
+      last24h: { claims: 2, claimedEth: 5, capEth: 250, leftEth: 245 },
+      ensToday: { capEth: 25, leftEth: 22.5 },
       recent: [],
     });
   });
@@ -162,7 +162,7 @@ describe('buildStats', () => {
   it("never says ENS has more left than everyone together", async () => {
     const store = createD1Store(createTestDb().db);
     for (let i = 0; i < 3; i++) await store.reserve(`fp${i}`, now - 10, 86_400, 3);
-    const stats = await buildStats(store, chain(), { ...limits, dailyCapEth: 3, maxClaims: 3 }, now, () => {});
+    const stats = await buildStats(store, chain(), { ...limits, dailyCapEth: 7.5, maxClaims: 3 }, now, () => {});
     expect(stats.last24h.leftEth).toBe(0);
     expect(stats.ensToday?.leftEth).toBe(0);
   });

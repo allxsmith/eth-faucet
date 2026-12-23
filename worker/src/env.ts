@@ -45,7 +45,7 @@ export interface Env {
 
   /** Public origin of the site, like https://faucet.example.com. */
   SITE_URL: string;
-  /** ETH per claim. Default 1. */
+  /** ETH per claim. Default 2.5. */
   DROP_ETH?: string;
   /** ETH the faucet may send in any 24 hours, everyone together. Default 250. */
   DAILY_CAP_ETH?: string;

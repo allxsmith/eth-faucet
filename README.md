@@ -5,7 +5,7 @@ A Sepolia ETH faucet whose every screen is built with
 After every claim, a success pop-up asks people to send back what they
 don't use and points them at the library.
 
-People claim 1 Sepolia ETH a day after proving GitHub Pro or X Premium,
+People claim 2.5 Sepolia ETH a day after proving GitHub Pro or X Premium,
 or ownership of a .eth name. The faucet never stores a link between
 the account and the wallet; see [the privacy notes](docs/backend.md#privacy).
 

@@ -96,7 +96,7 @@ function stubIntersectionObserver() {
   };
 }
 
-const claimButton = () => screen.getByRole('link', { name: /claim 1 sepolia eth/i });
+const claimButton = () => screen.getByRole('link', { name: /claim 2\.5 sepolia eth/i });
 
 describe('HeroSection', () => {
   it('keeps a gap between the title and the subtitle when the title wraps', () => {
@@ -107,7 +107,7 @@ describe('HeroSection', () => {
 
   it('has a phone-only button that links to the claim card', () => {
     render(<HeroSection>card</HeroSection>);
-    const button = screen.getByRole('link', { name: /claim 1 sepolia eth/i });
+    const button = screen.getByRole('link', { name: /claim 2\.5 sepolia eth/i });
     expect(button).toHaveAttribute('href', '#claim');
     // Bulma hides it from the tablet breakpoint up, so desktop is unchanged.
     expect(button).toHaveClass('is-hidden-tablet');
@@ -119,7 +119,7 @@ describe('HeroSection', () => {
         <FakeCard />
       </HeroSection>
     );
-    const button = screen.getByRole('link', { name: /claim 1 sepolia eth/i });
+    const button = screen.getByRole('link', { name: /claim 2\.5 sepolia eth/i });
     const notFollowed = fireEvent.click(button);
     expect(notFollowed).toBe(false);
     expect(scrolled).toHaveLength(1);
@@ -133,7 +133,7 @@ describe('HeroSection', () => {
         <FakeCard />
       </HeroSection>
     );
-    const link = screen.getByRole('link', { name: /claim 1 sepolia eth/i });
+    const link = screen.getByRole('link', { name: /claim 2\.5 sepolia eth/i });
     expect(fireEvent.click(link, { metaKey: true })).toBe(true);
     expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
     expect(scrolled).toHaveLength(0);
@@ -141,7 +141,7 @@ describe('HeroSection', () => {
 
   it('leaves the link to the browser when the card is missing', () => {
     render(<HeroSection>card</HeroSection>);
-    const followed = fireEvent.click(screen.getByRole('link', { name: /claim 1 sepolia eth/i }));
+    const followed = fireEvent.click(screen.getByRole('link', { name: /claim 2\.5 sepolia eth/i }));
     expect(followed).toBe(true);
     expect(scrolled).toHaveLength(0);
   });

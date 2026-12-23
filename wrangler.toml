@@ -19,7 +19,9 @@ run_worker_first = ["/api/*"]
 # Your site's public address, no trailing slash. OAuth callbacks go to
 # $SITE_URL/api/auth/github/callback and $SITE_URL/api/auth/x/callback.
 SITE_URL = "https://cosmicwhale.dev"
-DROP_ETH = "1"
+# ETH per claim. Keep in step with SITE.dropEth in src/config.ts, and with the
+# amount in index.html and design/social-card.svg (link previews).
+DROP_ETH = "2.5"
 DAILY_CAP_ETH = "250"
 # ENS names are the cheapest way in, so ENS sign-ins share a smaller part of
 # the daily cap (per UTC day). Keep in step with SITE.ensDailyCapEth.
