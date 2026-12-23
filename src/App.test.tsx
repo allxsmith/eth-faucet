@@ -16,7 +16,7 @@ function instantFaucet(onClaim: () => void = () => {}): FaucetClient {
     claim: async recipient => {
       onClaim();
       await demo.claim(recipient);
-      return { txHash: TX, amountEth: 1 };
+      return { txHash: TX, amountEth: 2.5 };
     },
   };
 }
@@ -38,7 +38,7 @@ describe('App', () => {
     render(<App client={instantFaucet()} />);
     expect(screen.getByRole('navigation', { name: /main navigation/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /spouted from the deep/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /claim 1 sepolia eth/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /claim 2\.5 sepolia eth/i })).toBeInTheDocument();
     for (const name of [/faucet at a glance/i, /activity/i, /recent claims/i, /rules and limits/i, /faq/i, /privacy: what we keep/i]) {
       expect(screen.getByRole('heading', { name })).toBeInTheDocument();
     }

@@ -61,7 +61,7 @@ export const BigNumbers: Story = {
       data: {
         ...storyStats('ready'),
         balanceEth: 12345.67,
-        last24h: { claims: 250, claimedEth: 250, capEth: 250, leftEth: 0 },
+        last24h: { claims: 100, claimedEth: 250, capEth: 250, leftEth: 0 },
       },
     },
   },

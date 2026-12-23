@@ -37,7 +37,7 @@ export const Light: Story = { globals: { theme: 'light' } };
 
 /**
  * About 375px wide: the whale stacks above the claim card, which stays hidden
- * (a bestax Reveal) until it comes into view. A "Claim 1 Sepolia ETH" button
+ * (a bestax Reveal) until it comes into view. A "Claim 2.5 Sepolia ETH" button
  * under the blurb takes people down to it; scrolling there reveals it too.
  * Once revealed it stays, and the button fades out. From the tablet width up
  * there's no button and the card shows beside the headline as before.
@@ -71,9 +71,9 @@ export const MobileJumpToClaim: Story = {
   globals: { viewport: { value: 'iphonex', isRotated: false } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole('link', { name: /claim 1 sepolia eth/i }));
-    await waitFor(() => expect(canvas.getByRole('heading', { name: /claim 1 sepolia eth/i })).toHaveFocus());
+    await userEvent.click(canvas.getByRole('link', { name: /claim 2\.5 sepolia eth/i }));
+    await waitFor(() => expect(canvas.getByRole('heading', { name: /claim 2\.5 sepolia eth/i })).toHaveFocus());
     await waitFor(() => expect(canvasElement.querySelector('#claim-reveal')).toHaveClass('is-revealed'));
-    await waitFor(() => expect(canvas.getByRole('link', { name: /claim 1 sepolia eth/i })).toHaveClass('is-spent'));
+    await waitFor(() => expect(canvas.getByRole('link', { name: /claim 2\.5 sepolia eth/i })).toHaveClass('is-spent'));
   },
 };

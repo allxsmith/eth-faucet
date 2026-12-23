@@ -207,6 +207,8 @@ function numberSetting(value: string | undefined, fallback: number, allowZero = 
   return Number.isFinite(parsed) && (parsed > 0 || (allowZero && parsed === 0)) ? parsed : fallback;
 }
 
+/** ETH per claim when DROP_ETH is not set. */
+export const DEFAULT_DROP_ETH = 2.5;
 /** Defaults for the limits added after the security review (Dec 2026). */
 export const DEFAULT_ENS_DAILY_CAP_ETH = 25;
 export const DEFAULT_X_DAILY_LOOKUPS = 500;
@@ -219,7 +221,7 @@ export const DEFAULT_WALLET_DAILY_CHECKS = 3000;
 export const DEFAULT_WALLET_CHECKS_PER_VISITOR = 10;
 
 export function limits(env: Env) {
-  const dropEth = numberSetting(env.DROP_ETH, 1);
+  const dropEth = numberSetting(env.DROP_ETH, DEFAULT_DROP_ETH);
   const dailyCapEth = numberSetting(env.DAILY_CAP_ETH, 250);
   const maxClaims = Math.max(1, Math.floor(dailyCapEth / dropEth));
   const ensDailyCapEth = numberSetting(env.ENS_DAILY_CAP_ETH, DEFAULT_ENS_DAILY_CAP_ETH, true);

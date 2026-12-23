@@ -4,6 +4,7 @@
  * The real numbers come from the worker's /api/stats.
  */
 import type { FaucetStats } from '../api/faucet';
+import { SITE } from '../config';
 
 function seeded(seed: number) {
   let state = seed;
@@ -26,7 +27,7 @@ export function demoStats(now: number): FaucetStats {
   const today = Math.floor(now / 86_400);
   const daily = Array.from({ length: 30 }, (_, i) => ({
     day: new Date((today - 29 + i) * 86_400_000).toISOString().slice(0, 10),
-    eth: Math.round(120 + rand() * 130),
+    eth: Math.round(48 + rand() * 52) * SITE.dropEth,
   }));
   const byHour = Array.from({ length: 7 * 24 }, (_, i) => ({
     weekday: Math.floor(i / 24),
@@ -36,7 +37,7 @@ export function demoStats(now: number): FaucetStats {
   const recent = Array.from({ length: 20 }, (_, i) => ({
     hash: `0x${hex(rand, 64)}`,
     to: `0x${hex(rand, 40)}`,
-    amountEth: 1,
+    amountEth: SITE.dropEth,
     timestamp: now - (i * 7 + 1) * 60,
     status: i < 2 ? ('pending' as const) : ('confirmed' as const),
   }));
@@ -45,9 +46,9 @@ export function demoStats(now: number): FaucetStats {
     // Made up, and marked "Example address" wherever the send-back ask shows it.
     faucetAddress: DEMO_FAUCET_ADDRESS,
     balanceEth: 1_250,
-    dropEth: 1,
-    last24h: { claims: 182, claimedEth: 182, capEth: 250, leftEth: 68 },
-    ensToday: { capEth: 25, leftEth: 11 },
+    dropEth: SITE.dropEth,
+    last24h: { claims: 73, claimedEth: 182.5, capEth: 250, leftEth: 67.5 },
+    ensToday: { capEth: 25, leftEth: 10 },
     daily,
     byHour,
     recent,

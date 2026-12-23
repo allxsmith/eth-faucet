@@ -33,7 +33,7 @@ function Palette() {
         </Tag>
       </Tags>
       <Notification color="primary" isLight>
-        1 Sepolia ETH is on its way.
+        2.5 Sepolia ETH is on its way.
       </Notification>
     </Box>
   );

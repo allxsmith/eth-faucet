@@ -7,7 +7,7 @@ const meta = {
   title: 'Faucet/BuiltWithModal',
   component: BuiltWithModal,
   args: {
-    claim: { txHash: `0x${'cd'.repeat(32)}`, amountEth: 1 },
+    claim: { txHash: `0x${'cd'.repeat(32)}`, amountEth: 2.5 },
     onClose: fn(),
     faucetAddress: STORY_FAUCET_ADDRESS,
   },
@@ -34,7 +34,7 @@ export const Pending: Story = {
 export const Confirmed: Story = {
   args: { confirmAfterMs: 0 },
   play: async () => {
-    const dialog = await screen.findByRole('alertdialog', { name: '1 Sepolia ETH' });
+    const dialog = await screen.findByRole('alertdialog', { name: '2.5 Sepolia ETH' });
     await expect(dialog).toHaveAccessibleDescription('is on its way to your wallet');
     await expect(await screen.findByText('Confirmed')).toBeInTheDocument();
     // The check fades in where the whale swam, in the same fixed box.

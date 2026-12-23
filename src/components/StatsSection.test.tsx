@@ -13,16 +13,16 @@ describe('StatsSection', () => {
     const data = {
       ...storyStats('ready'),
       balanceEth: 48.25,
-      last24h: { claims: 3, claimedEth: 3, capEth: 250, leftEth: 247 },
-      ensToday: { capEth: 25, leftEth: 24 },
+      last24h: { claims: 3, claimedEth: 7.5, capEth: 250, leftEth: 242.5 },
+      ensToday: { capEth: 25, leftEth: 22.5 },
     };
     render(<StatsSection stats={{ status: 'ready', data, isDemo: false }} />);
     expect(figure(/faucet balance/i)).toContain('48.25');
-    expect(figure(/claimed, last 24h/i)).toContain('3');
+    expect(figure(/claimed, last 24h/i)).toContain('7.5');
     expect(screen.getByText('3 claims')).toBeInTheDocument();
-    expect(figure(/left in 24h cap/i)).toContain('247');
+    expect(figure(/left in 24h cap/i)).toContain('242.5');
     expect(screen.getByText(/of 250 eth for everyone/i)).toBeInTheDocument();
-    expect(figure(/ens share left/i)).toContain('24');
+    expect(figure(/ens share left/i)).toContain('22.5');
     expect(screen.getByRole('link', { name: /faucet wallet on etherscan/i })).toHaveAttribute(
       'href',
       `https://sepolia.etherscan.io/address/${STORY_FAUCET_ADDRESS}`
@@ -32,7 +32,7 @@ describe('StatsSection', () => {
   it('says the balance is unavailable when the RPC did not answer, and keeps the counts', () => {
     render(<StatsSection stats={storyStatsState('partial')} />);
     expect(figure(/faucet balance/i)).toBe('Unavailable');
-    expect(figure(/left in 24h cap/i)).toContain('68');
+    expect(figure(/left in 24h cap/i)).toContain('67.5');
   });
 
   it('keeps the labels short enough to sit on one line beside each other', () => {

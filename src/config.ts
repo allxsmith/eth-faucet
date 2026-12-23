@@ -8,10 +8,10 @@ export const SITE = {
   name: 'Cosmic Whale Faucet',
   network: 'Sepolia',
   /** ETH per claim. Keep in step with DROP_ETH in wrangler.toml. */
-  dropEth: 1,
+  dropEth: 2.5,
   /**
    * Placeholder: ETH the faucet may send in any 24 hours, everyone together
-   * (250 claims at 1 ETH). Keep in step with DAILY_CAP_ETH in wrangler.toml.
+   * (100 claims at 2.5 ETH). Keep in step with DAILY_CAP_ETH in wrangler.toml.
    */
   dailyCapEth: 250,
   /**
