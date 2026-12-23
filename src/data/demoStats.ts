@@ -24,10 +24,15 @@ export const DEMO_FAUCET_ADDRESS = '0xFa0CE00000000000000000000000000000c0ffee';
 /** Example stats as they would read at `now` (Unix seconds). */
 export function demoStats(now: number): FaucetStats {
   const rand = seeded(20261211);
+  // Whole claims, from the site's own payout and caps, so they can't drift apart.
+  const maxClaims = Math.floor(SITE.dailyCapEth / SITE.dropEth);
+  const claims = Math.round(maxClaims * 0.73);
+  const claimedEth = claims * SITE.dropEth;
+  const ensLeft = Math.round((SITE.ensDailyCapEth / SITE.dropEth) * 0.4);
   const today = Math.floor(now / 86_400);
   const daily = Array.from({ length: 30 }, (_, i) => ({
     day: new Date((today - 29 + i) * 86_400_000).toISOString().slice(0, 10),
-    eth: Math.round(48 + rand() * 52) * SITE.dropEth,
+    eth: Math.round(maxClaims * (0.48 + rand() * 0.52)) * SITE.dropEth,
   }));
   const byHour = Array.from({ length: 7 * 24 }, (_, i) => ({
     weekday: Math.floor(i / 24),
@@ -47,8 +52,8 @@ export function demoStats(now: number): FaucetStats {
     faucetAddress: DEMO_FAUCET_ADDRESS,
     balanceEth: 1_250,
     dropEth: SITE.dropEth,
-    last24h: { claims: 73, claimedEth: 182.5, capEth: 250, leftEth: 67.5 },
-    ensToday: { capEth: 25, leftEth: 10 },
+    last24h: { claims, claimedEth, capEth: SITE.dailyCapEth, leftEth: (maxClaims - claims) * SITE.dropEth },
+    ensToday: { capEth: SITE.ensDailyCapEth, leftEth: ensLeft * SITE.dropEth },
     daily,
     byHour,
     recent,
