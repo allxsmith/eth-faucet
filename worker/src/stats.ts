@@ -84,13 +84,15 @@ const WEI = /^\d{1,40}$/;
 
 /** Why the payouts couldn't be read, as the fixed word that is logged. */
 export type PayoutsFailure =
-  /** Blockscout said no (HTTP 4xx): no key, a wrong key, or the day's credits are used up. */
+  /** HTTP 401, 402 or 403: no key, a wrong key, or the day's credits are used up. */
   | 'stats_payouts_refused'
+  /** HTTP 429: too many calls at once, or the day's credits are used up. */
+  | 'stats_payouts_rate_limited'
   /** No answer within TIMEOUT_MS. */
   | 'stats_payouts_timeout'
   /** It answered, but not with a list of transactions. */
   | 'stats_payouts_bad_body'
-  /** Anything else: a server error, a redirect or a dropped connection. */
+  /** Anything else: a wrong URL, a server error, a redirect or a dropped connection. */
   | 'stats_payouts_failed';
 
 /** Carries only the fixed word, never the URL, the key or what the explorer said. */
@@ -100,6 +102,12 @@ class PayoutsError extends Error {
     super(event);
     this.event = event;
   }
+}
+
+/** The fixed word for an answer that isn't a 2xx. */
+function failedStatus(status: number): PayoutsFailure {
+  if (status === 401 || status === 402 || status === 403) return 'stats_payouts_refused';
+  return status === 429 ? 'stats_payouts_rate_limited' : 'stats_payouts_failed';
 }
 
 /** The fixed word for an error from `recentPayouts`. */
@@ -187,14 +195,11 @@ export function createChainReader(env: Env, fetcher: typeof fetch = (...args) =>
       const response = await fetcher(`${base}/addresses/${target}/transactions?filter=from`, {
         // The key goes in a header, never the URL, so it can't end up in a request log.
         headers: { Accept: 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
-        // A redirect would carry the key along, so it counts as a failure instead.
-        redirect: 'manual',
+        // A redirect could carry the key to another host, so with a key it counts as a failure.
+        redirect: apiKey ? 'manual' : 'follow',
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      if (!response.ok) {
-        const refused = response.status >= 400 && response.status < 500;
-        throw new PayoutsError(refused ? 'stats_payouts_refused' : 'stats_payouts_failed');
-      }
+      if (!response.ok) throw new PayoutsError(failedStatus(response.status));
       let body: unknown;
       try {
         body = await response.json();

@@ -225,19 +225,23 @@ one that says what went wrong:
 
 | Log word | What happened |
 | --- | --- |
-| `stats_payouts_refused` | Blockscout answered 4xx: the key is missing or wrong, or the day's free credits are used up |
+| `stats_payouts_refused` | Blockscout answered 401, 402 or 403: the key is missing or wrong, or the day's free credits are used up |
+| `stats_payouts_rate_limited` | Blockscout answered 429: too many calls at once (the free plan allows 5 a second), or the day's free credits are used up |
 | `stats_payouts_timeout` | No answer in 5 seconds |
 | `stats_payouts_bad_body` | It answered, but not with a list of transactions |
-| `stats_payouts_failed` | Anything else: a server error, a redirect or a dropped connection |
+| `stats_payouts_failed` | Anything else: a wrong `BLOCKSCOUT_API_URL`, a server error, a redirect or a dropped connection |
 
 The key goes in the `Authorization` header, never in the URL, and is never
 logged. Without the key the worker asks the Sepolia explorer
 (`https://eth-sepolia.blockscout.com/api/v2`), which can turn scripts away;
 then only the recent claims table is missing. Blockscout's free plan gives
 100,000 credits a day and this call costs 20, so about 5,000 reads a day. The
-5-minute edge cache makes that at most 288 a day per busy Cloudflare location,
-plus one per payout. If the credits ever run out, the table is missing until
-they reset; the free plan has no card to bill.
+5-minute edge cache makes that about 288 a day for a Cloudflare location that's
+busy around the clock, plus a few when visitors arrive together on an expired
+copy or a payout clears it. That isn't a hard limit: about 17 such locations
+would use up the credits. Then only the table is missing until they reset, and
+the free plan has no card to bill. The payouts aren't shared through D1 like
+the balance, because that would store wallet addresses and transaction hashes.
 
 The recent payouts are what any block explorer shows for the faucet address:
 recipient, amount, time and hash, never which account or sign-in claimed.

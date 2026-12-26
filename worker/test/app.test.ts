@@ -5,7 +5,7 @@ import { dailyVisitorSubject, handle, rateLimitSubject, type CacheLike, type Dep
 import type { EnsVerifier } from '../src/ens';
 import type { Env, RateLimitLike } from '../src/env';
 import type { Payout, SendResult } from '../src/payout';
-import type { ChainReader, StatsBody } from '../src/stats';
+import { createChainReader, type ChainReader, type StatsBody } from '../src/stats';
 import { createD1Store } from '../src/store';
 import { createTestDb } from './sqlite';
 
@@ -1437,6 +1437,35 @@ describe('privacy', () => {
     ]) {
       expect(stored).not.toContain(secret.toLowerCase());
       expect(logged).not.toContain(secret.toLowerCase());
+    }
+  });
+
+  it('never logs, stores or returns the Blockscout key or an address when the recent payouts fail', async () => {
+    const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(level =>
+      vi.spyOn(console, level).mockImplementation(() => {})
+    );
+    const key = 'proapi_not-a-real-key';
+    const answers: [LogEvent, () => Response][] = [
+      ['stats_payouts_refused', () => new Response(`${key} can't read ${WALLET}`, { status: 403 })],
+      ['stats_payouts_rate_limited', () => new Response(`${key} ${TX}`, { status: 429 })],
+      ['stats_payouts_bad_body', () => new Response(`<html>${key} ${WALLET}</html>`)],
+      ['stats_payouts_timeout', () => { throw new DOMException(`${key} ${WALLET}`, 'TimeoutError'); }],
+      ['stats_payouts_failed', () => { throw new TypeError(`${key} ${WALLET}`); }],
+    ];
+    for (const [word, answer] of answers) {
+      const env = { FAUCET_PRIVATE_KEY: generatePrivateKey(), SEPOLIA_RPC_URL: 'https://rpc.example', BLOCKSCOUT_API_KEY: key };
+      const explorer = createChainReader(env as Env, (async () => answer()) as unknown as typeof fetch);
+      const app = setup({ chain: { ...explorer, balanceWei: async () => 10n ** 18n } });
+      const response = await app.request('/api/stats');
+      const body = await response.text();
+      expect(response.status).toBe(200);
+      expect((JSON.parse(body) as StatsBody).recent).toBeNull();
+      expect(app.logs).toEqual([word]);
+      const stored = JSON.stringify(app.raw.prepare('SELECT id, read_at, balance_wei FROM faucet_balance').all());
+      const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]);
+      for (const secret of [key, WALLET, TX]) {
+        for (const text of [body, stored, logged]) expect(text.toLowerCase()).not.toContain(secret.toLowerCase());
+      }
     }
   });
 

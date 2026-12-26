@@ -130,6 +130,7 @@ describe('createChainReader', () => {
       const sent = await requestSent({ BLOCKSCOUT_API_URL: undefined, BLOCKSCOUT_API_KEY: key });
       expect(sent.url).toBe(`${KEYLESS_BLOCKSCOUT_API_URL}/addresses/${FAUCET}/transactions?filter=from`);
       expect(sent.authorization).toBeNull();
+      expect(sent.init.redirect).toBe('follow');
     }
   });
 });
@@ -138,7 +139,9 @@ describe('when Blockscout fails', () => {
   const now = Date.UTC(2026, 11, 12, 4) / 1000;
   const cases: [string, string, () => Promise<Response>][] = [
     ['a 403', 'stats_payouts_refused', async () => new Response(`no access for ${API_KEY}`, { status: 403 })],
-    ['a 429', 'stats_payouts_refused', async () => Response.json({ error: 'slow down' }, { status: 429 })],
+    ['a 402', 'stats_payouts_refused', async () => new Response('pay up', { status: 402 })],
+    ['a 404', 'stats_payouts_failed', async () => new Response('no such page', { status: 404 })],
+    ['a 429', 'stats_payouts_rate_limited', async () => Response.json({ error: 'slow down' }, { status: 429 })],
     ['a 503', 'stats_payouts_failed', async () => new Response('down', { status: 503 })],
     ['a redirect', 'stats_payouts_failed', async () => new Response(null, { status: 302, headers: { Location: '/x' } })],
     ['a web page', 'stats_payouts_bad_body', async () => new Response('<html>are you human?</html>')],
