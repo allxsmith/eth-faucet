@@ -216,12 +216,30 @@ traffic or locations.
 | Claimed and left in the last 24 hours | `claims` rows inside the window, against `DAILY_CAP_ETH` |
 | ENS share left today | `daily_counts` `ens_claims`, against `ENS_DAILY_CAP_ETH` (null when ENS sign-in is off) |
 | ETH per day, payouts by weekday and hour | `hourly_payouts` (last 30 days, UTC) |
-| Recent payouts | Blockscout's public API (`BLOCKSCOUT_API_URL`, default `https://eth-sepolia.blockscout.com/api/v2`, no key): the faucet address's outgoing transactions |
+| Recent payouts | Blockscout's API with the `BLOCKSCOUT_API_KEY` secret (`BLOCKSCOUT_API_URL`, default `https://api.blockscout.com/11155111/api/v2`): the faucet address's outgoing transactions |
 
 If the RPC or Blockscout doesn't answer in 5 seconds, that field comes back
 `null`, the page says it couldn't load, and the rest still shows. Failures
-log the fixed words `stats_balance_failed` and `stats_payouts_failed`. The
-recent payouts are what any block explorer shows for the faucet address:
+log fixed words: `stats_balance_failed` for the balance, and for the payouts
+one that says what went wrong:
+
+| Log word | What happened |
+| --- | --- |
+| `stats_payouts_refused` | Blockscout answered 4xx: the key is missing or wrong, or the day's free credits are used up |
+| `stats_payouts_timeout` | No answer in 5 seconds |
+| `stats_payouts_bad_body` | It answered, but not with a list of transactions |
+| `stats_payouts_failed` | Anything else: a server error, a redirect or a dropped connection |
+
+The key goes in the `Authorization` header, never in the URL, and is never
+logged. Without the key the worker asks the Sepolia explorer
+(`https://eth-sepolia.blockscout.com/api/v2`), which can turn scripts away;
+then only the recent claims table is missing. Blockscout's free plan gives
+100,000 credits a day and this call costs 20, so about 5,000 reads a day. The
+5-minute edge cache makes that at most 288 a day per busy Cloudflare location,
+plus one per payout. If the credits ever run out, the table is missing until
+they reset; the free plan has no card to bill.
+
+The recent payouts are what any block explorer shows for the faucet address:
 recipient, amount, time and hash, never which account or sign-in claimed.
 
 ## Privacy
@@ -416,6 +434,7 @@ Known gaps, fine for a start:
      example `openssl rand -hex 32`. Keep `FINGERPRINT_SECRET` stable;
      changing it resets every cooldown.
    - `FAUCET_PRIVATE_KEY`, `SEPOLIA_RPC_URL`, `MAINNET_RPC_URL`
+   - `BLOCKSCOUT_API_KEY` (free, for the recent claims table; see `docs/deploy.md`)
    - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `X_CLIENT_ID`, `X_CLIENT_SECRET`
 7. **Build and deploy.** Push to main, or run "Deploy to Cloudflare" from the
    Actions tab. By hand: `VITE_FAUCET_API_URL=/api npm run build`, then

@@ -24,7 +24,7 @@ import {
   type TurnstileAction,
 } from './guards';
 import { looksLikeRecipient } from './recipient';
-import { buildStats, readBalance, type ChainReader } from './stats';
+import { buildStats, readBalance, type ChainReader, type PayoutsFailure } from './stats';
 import { utcDay, type ClaimStore, type VisitorBucket } from './store';
 
 /** One claim per account in any 24 hours. */
@@ -76,7 +76,7 @@ export type LogEvent =
   | 'wallet_no_mainnet_eth'
   | 'stats_failed'
   | 'stats_balance_failed'
-  | 'stats_payouts_failed'
+  | PayoutsFailure
   | 'purged';
 
 export interface Deps {

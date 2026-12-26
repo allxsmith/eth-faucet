@@ -5,6 +5,8 @@ import {
   buildStats,
   chartData,
   createChainReader,
+  KEYED_BLOCKSCOUT_API_URL,
+  KEYLESS_BLOCKSCOUT_API_URL,
   parseBlockscoutPayouts,
   type ChainReader,
   type StatsLimits,
@@ -31,6 +33,8 @@ function blockscoutTx(overrides: Record<string, unknown> = {}) {
 }
 
 const NOW = Date.UTC(2026, 11, 12, 4) / 1000;
+/** Made up: the shape of a Blockscout key, not one that works. */
+const API_KEY = 'proapi_not-a-real-key';
 
 describe('parseBlockscoutPayouts', () => {
   it('reads plain ETH sends from the faucet, newest first as given', () => {
@@ -102,6 +106,77 @@ describe('createChainReader', () => {
     );
     const down = createChainReader(env, (async () => new Response('busy', { status: 429 })) as unknown as typeof fetch);
     await expect(down.recentPayouts(FAUCET, 20, NOW)).rejects.toThrow();
+  });
+
+  /** Reads the payouts once and gives back the URL and request that went out. */
+  async function requestSent(overrides: Partial<Env>) {
+    const fetcher = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ items: [] }));
+    await createChainReader({ ...env, ...overrides }, fetcher as unknown as typeof fetch).recentPayouts(FAUCET, 20, NOW);
+    const [url, init] = fetcher.mock.calls[0];
+    return { url: String(url), init, authorization: new Headers(init.headers).get('Authorization') };
+  }
+
+  it('sends the Blockscout key in a header to the keyed Sepolia API, never in the URL', async () => {
+    const sent = await requestSent({ BLOCKSCOUT_API_URL: undefined, BLOCKSCOUT_API_KEY: ` ${API_KEY}\n` });
+    expect(sent.url).toBe(`${KEYED_BLOCKSCOUT_API_URL}/addresses/${FAUCET}/transactions?filter=from`);
+    expect(sent.url).not.toContain(API_KEY);
+    expect(sent.authorization).toBe(`Bearer ${API_KEY}`);
+    // A redirect must not carry the key to another host.
+    expect(sent.init.redirect).toBe('manual');
+  });
+
+  it('asks the public explorer without a key when none is set', async () => {
+    for (const key of [undefined, '', '  ']) {
+      const sent = await requestSent({ BLOCKSCOUT_API_URL: undefined, BLOCKSCOUT_API_KEY: key });
+      expect(sent.url).toBe(`${KEYLESS_BLOCKSCOUT_API_URL}/addresses/${FAUCET}/transactions?filter=from`);
+      expect(sent.authorization).toBeNull();
+    }
+  });
+});
+
+describe('when Blockscout fails', () => {
+  const now = Date.UTC(2026, 11, 12, 4) / 1000;
+  const cases: [string, string, () => Promise<Response>][] = [
+    ['a 403', 'stats_payouts_refused', async () => new Response(`no access for ${API_KEY}`, { status: 403 })],
+    ['a 429', 'stats_payouts_refused', async () => Response.json({ error: 'slow down' }, { status: 429 })],
+    ['a 503', 'stats_payouts_failed', async () => new Response('down', { status: 503 })],
+    ['a redirect', 'stats_payouts_failed', async () => new Response(null, { status: 302, headers: { Location: '/x' } })],
+    ['a web page', 'stats_payouts_bad_body', async () => new Response('<html>are you human?</html>')],
+    ['JSON without a list', 'stats_payouts_bad_body', async () => Response.json({ message: API_KEY })],
+    [
+      'a timeout',
+      'stats_payouts_timeout',
+      async () => {
+        throw new DOMException('timed out', 'TimeoutError');
+      },
+    ],
+    [
+      'a dropped connection',
+      'stats_payouts_failed',
+      async () => {
+        throw new TypeError(`fetch failed for ${FAUCET} with ${API_KEY}`);
+      },
+    ],
+  ];
+
+  it.each(cases)('logs only a fixed word for %s, and the other stats still show', async (_name, word, answer) => {
+    const env = { FAUCET_PRIVATE_KEY: `0x${'11'.repeat(32)}`, SEPOLIA_RPC_URL: 'https://rpc.example', BLOCKSCOUT_API_KEY: API_KEY };
+    const reader = {
+      ...createChainReader(env as Env, answer as unknown as typeof fetch),
+      balanceWei: async () => parseEther('48.5'),
+    };
+    const logs: string[] = [];
+    const stats = await buildStats(
+      createD1Store(createTestDb().db),
+      reader,
+      { dropEth: 2.5, dailyCapEth: 250, maxClaims: 100, ensMaxClaims: 10, windowSeconds: 86_400 },
+      now,
+      event => logs.push(event)
+    );
+    expect(logs).toEqual([word]);
+    expect(stats.recent).toBeNull();
+    expect(stats.balanceEth).toBe(48.5);
+    expect(JSON.stringify(stats)).not.toContain(API_KEY);
   });
 });
 
