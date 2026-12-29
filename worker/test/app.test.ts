@@ -1239,6 +1239,13 @@ describe('public stats', () => {
     expect(app.raw.prepare('SELECT * FROM hourly_payouts').all()).toEqual([]);
   });
 
+  it("doesn't count ETH sent round to the faucet's own wallet", async () => {
+    const app = setup({ chain: fakeChain() });
+    await app.signIn('github');
+    expect((await app.claim('0x00000000000000000000000000000000000fa0ce')).status).toBe(200);
+    expect(app.raw.prepare('SELECT * FROM hourly_payouts').all()).toEqual([]);
+  });
+
   it('clears the cached copy after a payout, so the claimer sees it', async () => {
     const chain = fakeChain();
     const cache = fakeCache();
@@ -1429,6 +1436,11 @@ describe('privacy', () => {
     expect(hourly).toEqual([{ hour: expect.any(Number), payouts: 3, eth: 7.5 }]);
     const balance = app.raw.prepare('SELECT * FROM faucet_balance').all();
     expect(balance).toEqual([{ id: 1, read_at: expect.any(Number), balance_wei: null }]);
+    // The all-time totals: two sums and the hour they reach.
+    const totals = app.raw.prepare('SELECT * FROM payout_totals').all();
+    expect(totals).toEqual([
+      { id: 1, payouts: expect.any(Number), eth: expect.any(Number), through_hour: expect.any(Number) },
+    ]);
     const visitors = app.raw.prepare('SELECT * FROM visitor_counts').all();
     expect(visitors.map(row => row.bucket).sort()).toEqual(['ens_checks', 'x_lookups']);
     // One visitor, one keyed hash for the day, and never the IP itself.
@@ -1450,7 +1462,7 @@ describe('privacy', () => {
       expect(point.doubles).toEqual([1]);
       for (const blob of point.blobs ?? []) expect(blob).toMatch(/^([a-z][a-z0-9_-]*|-)$/);
     }
-    const stored = JSON.stringify([rows, counts, hourly, balance, visitors, marks, emailRows, app.points]).toLowerCase();
+    const stored = JSON.stringify([rows, counts, hourly, totals, balance, visitors, marks, emailRows, app.points]).toLowerCase();
     const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]).toLowerCase();
     for (const secret of [
       String(GITHUB_ID), X_ID, 'whalefan', 'whale.eth', owner.address, WALLET, WALLET_2, NAME_WALLET, TX,

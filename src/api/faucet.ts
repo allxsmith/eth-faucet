@@ -48,6 +48,8 @@ export interface FaucetStats {
   /** The wallet's Sepolia balance, or null when the RPC didn't answer. */
   balanceEth: number | null;
   dropEth: number;
+  /** Every claim paid since the faucet opened, and the ETH they got; null when an older answer has none. */
+  allTime: { claims: number; paidEth: number } | null;
   /** The rolling 24-hour cap for everyone together. */
   last24h: { claims: number; claimedEth: number; capEth: number; leftEth: number };
   /** ENS sign-ins' share of today's ETH (UTC), or null when ENS sign-in is off. */
@@ -268,7 +270,8 @@ export function createHttpFaucet(
       ) {
         throw errorFor('stats_unavailable');
       }
-      return data;
+      // A copy cached just before this number shipped doesn't have it yet.
+      return { ...data, allTime: data.allTime ?? null };
     },
   };
 }

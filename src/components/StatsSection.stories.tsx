@@ -34,6 +34,14 @@ export const BalanceUnavailable: Story = {
   },
 };
 
+/** A copy of the stats cached just before the all-time numbers shipped. */
+export const NoAllTimeYet: Story = {
+  args: { stats: { status: 'ready', isDemo: false, data: { ...storyStats('ready'), allTime: null } } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getAllByText('Unavailable')).toHaveLength(2);
+  },
+};
+
 export const LoadFailed: Story = {
   args: { stats: storyStatsState('error') },
   play: async ({ canvasElement }) => {
@@ -49,7 +57,7 @@ export const Mobile: Story = { globals: { viewport: { value: 'iphonex', isRotate
 /** Phones: one stat to a row. */
 export const SmallPhone: Story = { globals: { viewport: { value: 'iphone5', isRotated: false } } };
 
-/** Tablets and small laptops: 2 by 2, figures on one line per row. */
+/** Tablets: 2 across, figures on one line per row. */
 export const Tablet: Story = { globals: { viewport: { value: 'ipad', isRotated: false } } };
 
 /** Wide figures (a full wallet) still share a line with their neighbours. */
@@ -61,6 +69,7 @@ export const BigNumbers: Story = {
       data: {
         ...storyStats('ready'),
         balanceEth: 12345.67,
+        allTime: { claims: 1_234_567, paidEth: 3_086_417.5 },
         last24h: { claims: 100, claimedEth: 250, capEth: 250, leftEth: 0 },
       },
     },

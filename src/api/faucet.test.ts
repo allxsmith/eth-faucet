@@ -140,8 +140,13 @@ describe('createHttpFaucet', () => {
   it('reads the live numbers, and fails cleanly on a bad answer', async () => {
     const good = { updatedAt: 1, daily: [], byHour: [], last24h: { claims: 0 }, recent: null };
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(good)));
-    await expect(createHttpFaucet('/api').stats()).resolves.toEqual(good);
+    // An answer cached before the all-time numbers shipped has none.
+    await expect(createHttpFaucet('/api').stats()).resolves.toEqual({ ...good, allTime: null });
     expect(fetch).toHaveBeenCalledWith('/api/stats', { cache: 'no-store' });
+
+    const withTotals = { ...good, allTime: { claims: 48, paidEth: 112.5 } };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(withTotals)));
+    await expect(createHttpFaucet('/api').stats()).resolves.toEqual(withTotals);
 
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'stats_unavailable' }, { status: 503 })));
     await expect(createHttpFaucet('/api').stats()).rejects.toThrow(/couldn.t load/);

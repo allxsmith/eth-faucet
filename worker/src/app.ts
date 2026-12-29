@@ -76,6 +76,7 @@ export type LogEvent =
   | 'wallet_no_mainnet_eth'
   | 'stats_failed'
   | 'stats_balance_failed'
+  | 'stats_totals_failed'
   | PayoutsFailure
   | 'purged';
 
@@ -1071,12 +1072,15 @@ async function claim(
     return afterClaim(json({ error: 'payout_unconfirmed' }, 502));
   }
 
-  // For the page's charts: one more payout this hour, a count with nothing
-  // about who. A failed write mustn't fail a claim that was paid.
+  // For the page's charts and all-time totals: one more payout this hour, a
+  // count with nothing about who. ETH sent to the faucet's own wallet never
+  // left it, so it isn't counted. A failed write mustn't fail a claim that
+  // was paid.
   try {
-    await deps.store.recordPayout(now, dropEth);
+    const own = deps.chain?.faucetAddress();
+    if (!own || !isAddressEqual(payTo, own)) await deps.store.recordPayout(now, dropEth);
   } catch {
-    // The chart misses one payout.
+    // The charts and totals miss one payout.
   }
   // So the claimer's next stats read counts their payout (this location only).
   // The recent claims table lists it once it's mined (STATS_RETRY_AGE).

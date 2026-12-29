@@ -7,7 +7,7 @@
   font-weight: 600;
 }
 
-/* Faucet at a glance: 4 across, then 2 by 2, then 1, by the stats
+/* Faucet at a glance: 3 across, then 2, then 1, by the stats
    section's own width (Bulma's auto-fill grid left a 3 + 1 on phones).
    Each Stat spans three rows of the grid on a subgrid, so the labels, the
    figures and the notes of one row share their lines: a label that wraps
@@ -26,7 +26,7 @@
 }
 @container (min-width: 52rem) {
   .faucet-stats .stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 .faucet-stats .stats > .stat {

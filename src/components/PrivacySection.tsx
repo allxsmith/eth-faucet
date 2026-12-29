@@ -55,6 +55,11 @@ export function PrivacySection() {
                   nothing about who.
                 </li>
                 <li>
+                  Two running totals since the faucet opened: how many claims
+                  it has paid and how much ETH they got, everyone together.
+                  Nothing about who, and no wallet or transaction.
+                </li>
+                <li>
                   For about a minute, a keyed hash of your IP address, to slow
                   down bots that hammer sign-in.
                 </li>

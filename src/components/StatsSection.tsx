@@ -6,6 +6,9 @@ import { SendBackNote } from './SendBackNote';
 
 const eth = { maximumFractionDigits: 2 } satisfies Intl.NumberFormatOptions;
 
+/** The day (UTC) of the first real claim, where the all-time numbers start. */
+const FIRST_CLAIM = 'Dec 13, 2026';
+
 interface StatsSectionProps {
   stats: StatsState;
 }
@@ -19,7 +22,7 @@ export function StatsSection({ stats }: StatsSectionProps) {
   const loading = stats.status === 'loading';
   return (
     <Section id="stats">
-      {/* faucet-stats lays the row out 4 across, then 2 by 2, then 1, by
+      {/* faucet-stats lays the stats out 3 across, then 2, then 1, by
           this container's width, labels and figures on shared lines. */}
       <Container className="faucet-stats">
         <SectionHeading isDemo={stats.status === 'ready' && stats.isDemo}>Faucet at a glance</SectionHeading>
@@ -40,6 +43,20 @@ export function StatsSection({ stats }: StatsSectionProps) {
                     </Link>
                   ) : undefined
                 }
+              />
+              <Stats.Stat
+                label="Paid out, all time (ETH)"
+                loading={loading}
+                value={ready ? (ready.allTime?.paidEth ?? 'Unavailable') : undefined}
+                format={eth}
+                description={ready?.allTime ? `since ${FIRST_CLAIM}` : undefined}
+              />
+              <Stats.Stat
+                label="Claims, all time"
+                loading={loading}
+                value={ready ? (ready.allTime?.claims ?? 'Unavailable') : undefined}
+                format={eth}
+                description={ready?.allTime ? 'test sends not counted' : undefined}
               />
               <Stats.Stat
                 label="Claimed, last 24h (ETH)"

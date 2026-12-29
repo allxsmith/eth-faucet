@@ -194,7 +194,7 @@ claim that can't be paid. If the balance can't be read, sign-in carries on.
 
 An hourly cron deletes rows older than 24 hours, daily counts from before
 yesterday, per-visitor counts and daily marks from before today, and hourly
-payout totals older than 31 days.
+payout totals older than 31 days, once they're added to the all-time totals.
 
 ## Live stats
 
@@ -213,6 +213,7 @@ traffic or locations.
 | Number | Source |
 | --- | --- |
 | Faucet balance | `eth_getBalance` on `SEPOLIA_RPC_URL` for the wallet's public address (worked out from `FAUCET_PRIVATE_KEY`), at most once per 5 minutes, kept in `faucet_balance` |
+| Paid out and claims, all time | `payout_totals` plus the `hourly_payouts` hours it doesn't cover yet (see "All-time totals" below) |
 | Claimed and left in the last 24 hours | `claims` rows inside the window, against `DAILY_CAP_ETH` |
 | ENS share left today | `daily_counts` `ens_claims`, against `ENS_DAILY_CAP_ETH` (null when ENS sign-in is off) |
 | ETH per day, payouts by weekday and hour | `hourly_payouts` (last 30 days, UTC) |
@@ -261,6 +262,37 @@ visible "Powered by Etherscan.io APIs" credit wherever its data shows. The
 table carries it (`RecentClaims.tsx`): keep it there. If the site ever starts
 making money or is run for a company, it needs a paid plan or another source.
 
+### All-time totals
+
+The ETH paid out and the number of claims since the faucet opened are one row
+in table `payout_totals` (`worker/migrations/0007_payout_totals.sql`), plus
+every hour in `hourly_payouts` from its `through_hour` on. `hourly_payouts`
+keeps 31 days, so before the cron deletes an hour it adds it to the row and
+moves `through_hour` past it, in one statement. Running it twice adds nothing,
+and if it fails the hours stay for the next run. No extra call to Etherscan or
+the RPC.
+
+- **Where it starts.** The migration sets the row to 46 payouts and 107.5 ETH:
+  the wallet's 49 sends (110.5 ETH) before Dec 29, 2026, 00:00 UTC, read from
+  Etherscan, less 3 test sends of 1 ETH from the first days (nonces 0, 1 and
+  3) that went back to the faucet or to the wallet that funds it. Claims from
+  that hour on come from `hourly_payouts`, which every version of the worker
+  already writes, so none is missed or counted twice around the deploy. That
+  holds as long as the migration runs by Jan 28, 2027, before those hours
+  turn 31 days old.
+- **What counts.** Each payout the node accepted, at the amount sent, so a new
+  `DROP_ETH` doesn't change what came before. A send the node refused isn't
+  counted. A claim to the faucet's own address is left out of the totals and
+  the charts, because the ETH never left. ETH sent back to the faucet doesn't
+  lower the total.
+- **What it can get wrong.** A payout whose answer was lost (`payout_unconfirmed`)
+  isn't counted even if it went out, nor one whose D1 write failed. A send
+  that the node accepted but that failed once mined (a contract that turns ETH
+  away) is counted, as in the charts. Rare either way.
+- **If it can't be read**, the page says "Unavailable" for both numbers and
+  the log says `stats_totals_failed`. A new local database starts from the
+  same 46.
+
 The recent payouts are what any block explorer shows for the faucet address:
 recipient, amount, time and hash, never which account or sign-in claimed.
 
@@ -283,7 +315,12 @@ many payouts went out in each UTC hour and how much ETH, for the charts, kept
 31 days. It's a total for everyone together, and coarser than what the chain
 already shows for each send. No row says anything about who.
 
-Table `faucet_balance` (same migration) is one row: the faucet wallet's own
+Table `payout_totals` (`worker/migrations/0007_payout_totals.sql`) is one row:
+how many payouts there have been since the faucet opened, how much ETH they
+sent, and the hour the row reaches. It's kept for good. Nothing about who, and
+no wallet address or transaction hash.
+
+Table `faucet_balance` (in `0003_hourly_payouts.sql`) is one row: the faucet wallet's own
 last balance and when it was read. Nothing about a person or another wallet.
 
 - Per-visitor rate limits are keyed on an HMAC of the IP with

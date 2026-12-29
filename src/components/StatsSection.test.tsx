@@ -29,6 +29,23 @@ describe('StatsSection', () => {
     );
   });
 
+  it('shows the ETH paid out and the number of claims since the start', () => {
+    const data = { ...storyStats('ready'), allTime: { claims: 1048, paidEth: 2612.5 } };
+    render(<StatsSection stats={{ status: 'ready', data, isDemo: false }} />);
+    expect(figure(/paid out, all time/i)).toContain('2,612.5');
+    expect(screen.getByText(/since dec 13, 2026/i)).toBeInTheDocument();
+    expect(figure(/claims, all time/i)).toContain('1,048');
+    expect(screen.getByText(/test sends not counted/i)).toBeInTheDocument();
+  });
+
+  it('says the all-time numbers are unavailable when the answer has none', () => {
+    const data = { ...storyStats('ready'), allTime: null };
+    render(<StatsSection stats={{ status: 'ready', data, isDemo: false }} />);
+    expect(figure(/paid out, all time/i)).toBe('Unavailable');
+    expect(figure(/claims, all time/i)).toBe('Unavailable');
+    expect(screen.queryByText(/test sends not counted/i)).not.toBeInTheDocument();
+  });
+
   it('says the balance is unavailable when the RPC did not answer, and keeps the counts', () => {
     render(<StatsSection stats={storyStatsState('partial')} />);
     expect(figure(/faucet balance/i)).toBe('Unavailable');
@@ -48,7 +65,7 @@ describe('StatsSection', () => {
 
   it('marks the numbers as busy while they load', () => {
     const { container } = render(<StatsSection stats={{ status: 'loading' }} />);
-    expect(container.querySelectorAll('[aria-busy="true"]').length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelectorAll('[aria-busy="true"]').length).toBeGreaterThanOrEqual(6);
   });
 
   it('says when the numbers could not load', () => {

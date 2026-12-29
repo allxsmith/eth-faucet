@@ -44,6 +44,11 @@ export interface StatsBody {
   /** The wallet's Sepolia balance, or null if the RPC didn't answer. */
   balanceEth: number | null;
   dropEth: number;
+  /**
+   * Every claim paid since the faucet opened, and the ETH they got. Test
+   * sends are left out. Null if the totals couldn't be read.
+   */
+  allTime: { claims: number; paidEth: number } | null;
   /** The rolling 24-hour cap for everyone together. */
   last24h: { claims: number; claimedEth: number; capEth: number; leftEth: number };
   /** ENS sign-ins' share of today's ETH (UTC day), or null when ENS sign-in is off. */
@@ -302,15 +307,19 @@ export async function buildStats(
   chain: ChainReader | undefined,
   limits: StatsLimits,
   now: number,
-  log: (event: 'stats_balance_failed' | PayoutsFailure) => void
+  log: (event: 'stats_balance_failed' | 'stats_totals_failed' | PayoutsFailure) => void
 ): Promise<StatsBody> {
   const { dropEth, dailyCapEth, maxClaims, ensMaxClaims, windowSeconds } = limits;
   const address = chain?.faucetAddress() ?? null;
 
-  const [claims, ensUsed, rows, balance, recent] = await Promise.all([
+  const [claims, ensUsed, rows, totals, balance, recent] = await Promise.all([
     store.claimsInWindow(now, windowSeconds),
     ensMaxClaims === null ? Promise.resolve(0) : store.count('ens_claims', utcDay(now)),
     store.payoutsSince(utcHour(now) - PAYOUT_HISTORY_HOURS),
+    store.payoutTotals().catch(() => {
+      log('stats_totals_failed');
+      return null;
+    }),
     chain && address ? readBalance(store, chain, address, now, log) : null,
     chain && address
       ? chain.recentPayouts(address, RECENT_PAYOUTS).catch(error => {
@@ -326,6 +335,7 @@ export async function buildStats(
     faucetAddress: address,
     balanceEth: balance,
     dropEth,
+    allTime: totals && { claims: totals.payouts, paidEth: eth(totals.eth) },
     last24h: {
       claims,
       claimedEth: eth(claims * dropEth),

@@ -58,6 +58,12 @@ export interface ClaimStore {
   /** Hourly payout totals from `sinceHour` on, oldest first. */
   payoutsSince(sinceHour: number): Promise<HourlyPayouts[]>;
   /**
+   * Every payout since the faucet opened, everyone together: the sums in
+   * `payout_totals` plus the hours in `hourly_payouts` they don't cover yet.
+   * Null if the row is missing, since the hours alone would read too low.
+   */
+  payoutTotals(): Promise<PayoutTotals | null>;
+  /**
    * Claims the next read of the faucet's balance if the last one started
    * `maxAgeSeconds` or more ago (table `faucet_balance`). One statement, so
    * only one request in the whole site wins each turn.
@@ -86,7 +92,8 @@ export interface ClaimStore {
   /**
    * Deletes claim and email claim rows older than the window, daily counts from before
    * yesterday, visitor counts and daily marks from before today and hourly
-   * payout totals older than 31 days. Returns how many claim rows went.
+   * payout totals older than 31 days, once those are added to the all-time
+   * totals. Returns how many claim rows went.
    */
   purge(now: number, windowSeconds: number): Promise<number>;
 }
@@ -94,6 +101,12 @@ export interface ClaimStore {
 /** One hour's payouts, everyone together. `hour` is Unix seconds / 3600. */
 export interface HourlyPayouts {
   hour: number;
+  payouts: number;
+  eth: number;
+}
+
+/** All payouts so far, everyone together. */
+export interface PayoutTotals {
   payouts: number;
   eth: number;
 }
@@ -248,6 +261,19 @@ export function createD1Store(db: D1Like): ClaimStore {
       return results.map(row => ({ hour: Number(row.hour), payouts: Number(row.payouts), eth: Number(row.eth) }));
     },
 
+    async payoutTotals() {
+      // One statement, so the cron can't move an hour across between two reads.
+      const row = await db
+        .prepare(
+          `SELECT t.payouts + COALESCE(SUM(h.payouts), 0) AS payouts, t.eth + COALESCE(SUM(h.eth), 0) AS eth
+           FROM payout_totals t LEFT JOIN hourly_payouts h ON h.hour >= t.through_hour
+           WHERE t.id = 1
+           GROUP BY t.id`
+        )
+        .first<PayoutTotals>();
+      return row && { payouts: Number(row.payouts), eth: Number(row.eth) };
+    },
+
     async claimBalanceRead(now, maxAgeSeconds) {
       const result = await db
         .prepare(
@@ -316,12 +342,33 @@ export function createD1Store(db: D1Like): ClaimStore {
         .prepare('DELETE FROM daily_counts WHERE day < ?1')
         .bind(utcDay(now) - 1)
         .run();
-      await db
-        .prepare('DELETE FROM hourly_payouts WHERE hour < ?1')
-        .bind(utcHour(now) - PAYOUT_HISTORY_HOURS)
-        .run();
       await db.prepare('DELETE FROM visitor_counts WHERE day < ?1').bind(utcDay(now)).run();
       await db.prepare('DELETE FROM daily_marks WHERE day < ?1').bind(utcDay(now)).run();
+      // Last, so a failure here never holds up the deletes above. The hours
+      // about to go are added to the all-time totals first, in one statement
+      // that also moves `through_hour`, so running it again adds nothing. If
+      // it fails, the hours stay and the next run tries again.
+      const firstKept = utcHour(now) - PAYOUT_HISTORY_HOURS;
+      await db
+        .prepare(
+          `UPDATE payout_totals SET
+             payouts = payouts + COALESCE((SELECT SUM(h.payouts) FROM hourly_payouts h
+               WHERE h.hour >= payout_totals.through_hour AND h.hour < ?1), 0),
+             eth = eth + COALESCE((SELECT SUM(h.eth) FROM hourly_payouts h
+               WHERE h.hour >= payout_totals.through_hour AND h.hour < ?1), 0),
+             through_hour = ?1
+           WHERE id = 1 AND through_hour < ?1`
+        )
+        .bind(firstKept)
+        .run();
+      // Only hours the totals now cover, so none is lost if the row is missing.
+      await db
+        .prepare(
+          `DELETE FROM hourly_payouts
+           WHERE hour < ?1 AND hour < (SELECT through_hour FROM payout_totals WHERE id = 1)`
+        )
+        .bind(firstKept)
+        .run();
       return result.meta.changes;
     },
   };
