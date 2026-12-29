@@ -202,7 +202,7 @@ payout totals older than 31 days.
 reads no cookie and is the same for everyone, so it's cached for 5 minutes
 (`STATS_MAX_AGE`) in Cloudflare's edge cache under one key, query strings
 ignored. A payout clears that copy in the location where it was claimed, so
-the claimer sees it, and the page asks with `cache: 'no-store'` so the
+the claimer sees the new totals, and the page asks with `cache: 'no-store'` so the
 browser never serves an old copy. A cache miss counts toward the visitor's
 rate limit (`AUTH_RATE_LIMITER`, 429 past it) and reads D1 and Etherscan.
 The balance is read over RPC at most once per 5 minutes for the whole site
@@ -216,12 +216,14 @@ traffic or locations.
 | Claimed and left in the last 24 hours | `claims` rows inside the window, against `DAILY_CAP_ETH` |
 | ENS share left today | `daily_counts` `ens_claims`, against `ENS_DAILY_CAP_ETH` (null when ENS sign-in is off) |
 | ETH per day, payouts by weekday and hour | `hourly_payouts` (last 30 days, UTC) |
-| Recent payouts | Etherscan's API (V2, chain 11155111, `action=txlist`) with the `ETHERSCAN_API_KEY` secret: the faucet address's latest 100 transactions, keeping its last 20 sends |
+| Recent payouts | Etherscan's API (V2, chain 11155111, `action=txlist`) with the `ETHERSCAN_API_KEY` secret: the faucet address's latest 500 transactions, keeping its last 20 sends |
 
 If the RPC or Etherscan doesn't answer in 5 seconds, that field comes back
-`null`, the page says it couldn't load, and the rest still shows. An answer
-without the payouts is cached for only 30 seconds (`STATS_RETRY_AGE`), so the
-table comes back soon after Etherscan does. Failures log fixed words:
+`null`, the page says it couldn't load, and the rest still shows. When the
+payouts failed in a way that soon passes (busy, slow or dropped), that answer
+is cached for only 30 seconds (`STATS_RETRY_AGE`), so the table comes back soon
+after Etherscan does. A missing key, a refused key or a used-up day keeps the
+usual 5 minutes. Failures log fixed words:
 `stats_balance_failed` for the balance, and for the payouts one that says what
 went wrong:
 
@@ -229,9 +231,11 @@ went wrong:
 | --- | --- |
 | `stats_payouts_no_key` | `ETHERSCAN_API_KEY` isn't set |
 | `stats_payouts_refused` | Etherscan doesn't accept the key, or the plan doesn't cover the call |
-| `stats_payouts_rate_limited` | Too many calls at once (the free plan allows 3 a second), or the day's 100,000 free calls are used up |
+| `stats_payouts_rate_limited` | Too many calls at once (the free plan allows 3 a second) |
+| `stats_payouts_daily_limit` | The day's 100,000 free calls are used up |
 | `stats_payouts_timeout` | No answer in 5 seconds |
 | `stats_payouts_bad_body` | It answered, but not in the documented shape |
+| `stats_payouts_crowded` | The latest 500 transactions were all sent to the faucet, so its own payouts are further back |
 | `stats_payouts_failed` | Anything else: a server error, a redirect or a dropped connection |
 
 Etherscan only takes its key in the query string, so the request URL is a
@@ -240,14 +244,17 @@ followed, and Workers traces, which would record it, are off in
 `wrangler.toml`. Etherscan sees a request from the worker for the faucet's own
 address, nothing about a visitor.
 
-One read is one call, and the 5-minute edge cache makes that about 288 a day
-for a Cloudflare location that's busy around the clock, far under 100,000. The
+One read is one call. The 5-minute edge cache makes that about 288 a day for a
+Cloudflare location that's busy around the clock, and at most about ten times
+that while the 30-second copies are in use, far under 100,000. The
 payouts aren't shared through D1 like the balance, because that would store
 wallet addresses and transaction hashes.
 
-Etherscan lists only mined transactions, so a new payout shows in the table
-once it's mined and the cached copy runs out, up to about 5 minutes later. The
-claimer gets the transaction link straight away in the claim card.
+Etherscan lists only mined transactions, so a new payout isn't in the table
+straight away. For 2 minutes after any claim (`STATS_SETTLE_SECONDS`) the stats
+are cached for only 30 seconds, so it shows within a minute or two where it was
+claimed, and within about 5 minutes elsewhere. The claimer gets the transaction
+link straight away in the claim card.
 
 Etherscan's free plan is for personal, non-commercial use, and it asks for a
 visible "Powered by Etherscan.io APIs" credit wherever its data shows. The

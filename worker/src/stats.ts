@@ -79,10 +79,11 @@ export const ETHERSCAN_API_URL = 'https://api.etherscan.io/v2/api';
 export const RECENT_PAYOUTS = 20;
 export const CHART_DAYS = 30;
 /**
- * Transactions asked for per read. More than RECENT_PAYOUTS, because the list
- * also holds ETH sent to the faucet, which is skipped.
+ * Transactions asked for per read. Far more than RECENT_PAYOUTS, because the
+ * list also holds ETH sent to the faucet, which is skipped: a run of small
+ * top-ups mustn't push the payouts out. Still small enough to parse cheaply.
  */
-const PAYOUTS_PAGE = 100;
+export const PAYOUTS_PAGE = 500;
 const TIMEOUT_MS = 5000;
 const TX_HASH = /^0x[0-9a-fA-F]{64}$/;
 const WEI = /^\d{1,40}$/;
@@ -94,12 +95,16 @@ export type PayoutsFailure =
   | 'stats_payouts_no_key'
   /** Etherscan doesn't accept the key, or the plan doesn't cover the call. */
   | 'stats_payouts_refused'
-  /** Too many calls a second, or the day's free calls are used up. */
+  /** Too many calls a second. */
   | 'stats_payouts_rate_limited'
+  /** The day's free calls are used up. */
+  | 'stats_payouts_daily_limit'
   /** No answer within TIMEOUT_MS. */
   | 'stats_payouts_timeout'
   /** It answered, but not in the shape Etherscan documents. */
   | 'stats_payouts_bad_body'
+  /** A full page of transactions without one payout: all of them were sent to the faucet. */
+  | 'stats_payouts_crowded'
   /** Anything else: a server error, a redirect or a dropped connection. */
   | 'stats_payouts_failed';
 
@@ -124,7 +129,19 @@ function failedStatus(status: number): PayoutsFailure {
  */
 function refusal(reason: string): PayoutsFailure {
   if (/invalid api ?key|not supported for this chain|upgrade your api plan/i.test(reason)) return 'stats_payouts_refused';
+  if (/daily|resets/i.test(reason)) return 'stats_payouts_daily_limit';
   return /limit/i.test(reason) ? 'stats_payouts_rate_limited' : 'stats_payouts_failed';
+}
+
+const PASSING_FAILURES: ReadonlySet<string> = new Set<PayoutsFailure>([
+  'stats_payouts_rate_limited',
+  'stats_payouts_timeout',
+  'stats_payouts_failed',
+]);
+
+/** Whether a failed read is likely to work again in a moment, unlike a missing key or a used-up day. */
+export function isPassingFailure(event: string): boolean {
+  return PASSING_FAILURES.has(event);
 }
 
 /** The fixed word for an error from `recentPayouts`. */
@@ -175,6 +192,8 @@ export function parseEtherscanPayouts(body: unknown, from: Address, limit = RECE
       status: 'confirmed',
     });
   }
+  // More payouts may sit further back, so "none yet" would be wrong.
+  if (payouts.length === 0 && result.length >= PAYOUTS_PAGE) throw new PayoutsError('stats_payouts_crowded');
   return payouts;
 }
 

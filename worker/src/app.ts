@@ -24,7 +24,7 @@ import {
   type TurnstileAction,
 } from './guards';
 import { looksLikeRecipient } from './recipient';
-import { buildStats, readBalance, type ChainReader, type PayoutsFailure } from './stats';
+import { buildStats, isPassingFailure, readBalance, type ChainReader, type PayoutsFailure } from './stats';
 import { utcDay, type ClaimStore, type VisitorBucket } from './store';
 
 /** One claim per account in any 24 hours. */
@@ -106,14 +106,16 @@ export interface CacheLike {
  * Seconds the public stats are cached for at the edge, per Cloudflare
  * location. A miss reads D1 and Etherscan; the RPC balance read is shared
  * site-wide through D1 (BALANCE_MAX_AGE in stats.ts). A payout clears the
- * copy where it was claimed, so the claimer sees it.
+ * copy where it was claimed, so the claimer sees the new totals.
  */
 export const STATS_MAX_AGE = 300;
 /**
- * The same, when the recent payouts couldn't be read: short, so one refused or
- * slow answer from Etherscan doesn't hide the table for five minutes.
+ * The same while the numbers are about to change: Etherscan was slow or busy,
+ * or someone claimed in the last STATS_SETTLE_SECONDS and Etherscan may not
+ * list that payout yet (it only lists mined ones).
  */
 export const STATS_RETRY_AGE = 30;
+export const STATS_SETTLE_SECONDS = 120;
 
 function statsCacheKey(env: Env): Request {
   return new Request(`${siteUrl(env)}/api/stats`);
@@ -454,7 +456,9 @@ async function publicStats(
   }
   const { dropEth, dailyCapEth, maxClaims, ensMaxClaims } = limits(env);
   let body;
+  let maxAge = STATS_MAX_AGE;
   try {
+    if ((await deps.store.claimsInWindow(now, STATS_SETTLE_SECONDS)) > 0) maxAge = STATS_RETRY_AGE;
     body = await buildStats(
       deps.store,
       deps.chain,
@@ -466,13 +470,15 @@ async function publicStats(
         windowSeconds: WINDOW_SECONDS,
       },
       now,
-      log
+      event => {
+        if (isPassingFailure(event)) maxAge = STATS_RETRY_AGE;
+        log(event);
+      }
     );
   } catch {
     log('stats_failed');
     return json({ error: 'stats_unavailable' }, 503);
   }
-  const maxAge = deps.chain && body.recent === null ? STATS_RETRY_AGE : STATS_MAX_AGE;
   const response = json(body, 200, { 'Cache-Control': `public, max-age=${maxAge}` });
   if (deps.cache) {
     try {
@@ -1072,7 +1078,8 @@ async function claim(
   } catch {
     // The chart misses one payout.
   }
-  // So the claimer's next stats read shows their payout (this location only).
+  // So the claimer's next stats read counts their payout (this location only).
+  // The recent claims table lists it once it's mined (STATS_RETRY_AGE).
   try {
     await deps.cache?.delete(statsCacheKey(env));
   } catch {

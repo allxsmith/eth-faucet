@@ -7,7 +7,9 @@ import {
   chartData,
   createChainReader,
   ETHERSCAN_API_URL,
+  isPassingFailure,
   parseEtherscanPayouts,
+  PAYOUTS_PAGE,
   type ChainReader,
   type StatsLimits,
 } from '../src/stats';
@@ -71,6 +73,12 @@ describe('parseEtherscanPayouts', () => {
     expect(parseEtherscanPayouts(ok(items), FAUCET, 20)).toHaveLength(20);
   });
 
+  it("doesn't say there are no payouts when a full page holds only top-ups", () => {
+    const topUps = Array.from({ length: PAYOUTS_PAGE }, () => etherscanTx({ from: ALICE, to: FAUCET }));
+    expect(() => parseEtherscanPayouts(ok(topUps), FAUCET)).toThrow('stats_payouts_crowded');
+    expect(parseEtherscanPayouts(ok(topUps.slice(1)), FAUCET)).toEqual([]);
+  });
+
   it('reads a wallet with no transactions as no payouts', () => {
     expect(parseEtherscanPayouts({ status: '0', message: 'No transactions found', result: [] }, FAUCET)).toEqual([]);
   });
@@ -109,7 +117,7 @@ describe('createChainReader', () => {
       action: 'txlist',
       address: FAUCET,
       page: '1',
-      offset: '100',
+      offset: '500',
       sort: 'desc',
       apikey: API_KEY,
     });
@@ -134,7 +142,7 @@ describe('when Etherscan fails', () => {
     ['too many wrong keys', 'stats_payouts_refused', async () => Response.json(notOk('Too many invalid api key attempts, please try again later'))],
     ['a chain off the plan', 'stats_payouts_refused', async () => Response.json(notOk('Free API access is not supported for this chain. Please upgrade your api plan for full chain coverage.'))],
     ['too many calls a second', 'stats_payouts_rate_limited', async () => Response.json(notOk('Max calls per sec rate limit reached (3/sec)'))],
-    ['a used-up day', 'stats_payouts_rate_limited', async () => Response.json(notOk('Max daily rate limit reached. 100000 (100%) of 100000 day/limit'))],
+    ['a used-up day', 'stats_payouts_daily_limit', async () => Response.json(notOk('Max daily rate limit reached. 100000 (100%) of 100000 day/limit'))],
     ['a query timeout', 'stats_payouts_failed', async () => Response.json(notOk('Query Timeout occured. Please select a smaller result dataset'))],
     ['a 403', 'stats_payouts_refused', async () => new Response(`no access for ${API_KEY}`, { status: 403 })],
     ['a 429', 'stats_payouts_rate_limited', async () => new Response('slow down', { status: 429 })],
@@ -176,6 +184,17 @@ describe('when Etherscan fails', () => {
     expect(stats.recent).toBeNull();
     expect(stats.balanceEth).toBe(48.5);
     expect(JSON.stringify(stats)).not.toContain(API_KEY);
+  });
+});
+
+describe('isPassingFailure', () => {
+  it('holds for a busy or slow Etherscan, not for a missing key, a refused one or a used-up day', () => {
+    for (const word of ['stats_payouts_rate_limited', 'stats_payouts_timeout', 'stats_payouts_failed']) {
+      expect(isPassingFailure(word)).toBe(true);
+    }
+    for (const word of ['stats_payouts_no_key', 'stats_payouts_refused', 'stats_payouts_daily_limit', 'stats_balance_failed']) {
+      expect(isPassingFailure(word)).toBe(false);
+    }
   });
 });
 
