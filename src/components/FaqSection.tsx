@@ -34,9 +34,9 @@ export function FaqSection() {
           </Collapses.Collapse>
           <Collapses.Collapse trigger="Do you know which wallet I sent to?">
             <Content>
-              We don't store it. We keep only a one-way fingerprint of your
-              account and the time, for 24 hours, and never next to a wallet
-              address. <a href="#privacy">What we keep, in full</a>.
+              We don't store it. We keep only one-way fingerprints of what you
+              signed in with and the time, for 24 hours, and never next to the
+              wallet you sent to. <a href="#privacy">What we keep, in full</a>.
             </Content>
           </Collapses.Collapse>
           <Collapses.Collapse trigger="Can I send ETH back?">

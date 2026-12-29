@@ -14,8 +14,8 @@ is sent.
    - **GitHub Pro.** OAuth with the `read:user user:email` scopes. The worker reads
      `plan.name` from `GET /user` and accepts `pro` (and the older paid
      personal plans `micro`, `small`, `medium`, `large`; change with
-     `GITHUB_PAID_PLANS`). It also reads the primary email from
-     `GET /user/emails`, used only if GitHub marks it verified (see "One
+     `GITHUB_PAID_PLANS`). It also reads the account's emails from
+     `GET /user/emails` and uses every one GitHub marks verified (see "One
      claim a day per email" below). If that read fails the sign-in fails and
      can be retried, so the email check can't be dodged by breaking it.
    - **X Premium.** OAuth 2.0 with PKCE and the `users.read tweet.read` scopes
@@ -47,13 +47,17 @@ is sent.
 2. **Fingerprint.** The worker computes
    `HMAC-SHA256(FINGERPRINT_SECRET, "<provider>:<account id or ENS name>")`.
    If that fingerprint claimed in the last 24 hours, it says so and stops.
-   For a GitHub or X sign-in that gave a verified email, it also computes the
-   email fingerprint, `HMAC-SHA256(FINGERPRINT_SECRET, "email:<normalized
-   email>")`, and stops with `/?auth=email-cooldown` if that email claimed in
-   the last 24 hours through either provider.
+   For a GitHub or X sign-in that gave verified emails, it also computes an
+   email fingerprint for each, `HMAC-SHA256(FINGERPRINT_SECRET,
+   "email:<normalized email>")`, and stops with `/?auth=email-cooldown` if any
+   of them claimed in the last 24 hours through either provider. For an ENS
+   sign-in it computes the signing wallet's fingerprint,
+   `HMAC-SHA256(FINGERPRINT_SECRET, "ens-signer:<address>")`, and stops with
+   `ens_signer_cooldown` if that wallet claimed through ENS in the last 24
+   hours, with this name or another.
 3. **Session.** Otherwise it sets a signed, HttpOnly cookie that holds the
-   provider, the fingerprint, the email fingerprint when there is one, and a
-   15-minute expiry. Nothing is stored.
+   provider, the fingerprint, the email fingerprints or the signing wallet's
+   fingerprint when there are any, and a 15-minute expiry. Nothing is stored.
 4. **Claim.** `POST /api/claim` with `{ "recipient": "0x… or name.eth" }`.
    The worker:
    - refuses everything while `FAUCET_PAUSED="true"` (`faucet_paused`);
@@ -87,10 +91,14 @@ is sent.
    - then, in one SQL statement, records the fingerprint and time if the
      account has no claim in the last 24 hours and fewer than
      `DAILY_CAP_ETH / DROP_ETH` claims of anyone fall in that window;
-   - then, when the session holds an email fingerprint, records it and the
-     time in `email_claims`, in one statement, if that email has no claim in
-     the last 24 hours (`email_cooldown` otherwise, and the account's claim and
-     the wallet mark are given back).
+   - then, when the session holds email fingerprints, records all of them and
+     the time in `email_claims`, in one statement, if none of them has a claim
+     in the last 24 hours. If any has, none is recorded (`email_cooldown`), and
+     the account's claim and the wallet mark are given back;
+   - then, for an ENS session, records the signing wallet's fingerprint and the
+     time in `signer_claims`, in one statement, if that wallet has no ENS claim
+     in the last 24 hours (`ens_signer_cooldown` otherwise, and the name's
+     claim, the wallet mark and the ENS share are given back).
 
    Then it sends `DROP_ETH` from the hot wallet and returns the tx hash to the
    browser. Before signing, the prepared transaction must need no more than
@@ -113,14 +121,27 @@ is sent.
 
 ### One claim a day per email
 
-The same person can hold a GitHub Pro account and an X Premium account under
-one email. GitHub and X sign-ins that share a verified email get one claim
-between them in any 24 hours.
+The same person can hold a GitHub Pro account and an X Premium account.
+GitHub and X sign-ins that share a verified email get one claim between them
+in any 24 hours, whichever comes first.
 
-- GitHub: the primary email from `GET /user/emails` (scope `user:email`),
-  only if it's verified. An account whose primary email isn't verified signs
-  in without the email check: GitHub Pro accounts almost always have one, and
-  turning people away for it would cost more than the rare double claim.
+- GitHub: every verified email from `GET /user/emails` (scope `user:email`),
+  not only the primary one, so an X account on a second email of the same
+  GitHub account still counts as the same person. GitHub's own
+  `users.noreply.github.com` addresses are left out: they get no mail, so no
+  X account can be on one. An account with no verified email signs in without
+  the email check: GitHub Pro accounts almost always have one, and turning
+  people away for it would cost more than the rare double claim.
+- A GitHub account with more than 30 verified emails (`MAX_VERIFIED_EMAILS`),
+  or 100 or more emails of any kind (a full page of GitHub's list), can't sign
+  in (`/?auth=too-many-emails`). The fingerprints ride in the session cookie,
+  which browsers cap at 4 KB, and checking only some would let a second email
+  hide behind a pile of others.
+- A claim holds all of the account's email fingerprints or none of them, in
+  one SQL statement, and gives all of them back if the payout isn't sent. That
+  is what makes it work in both orders: after a GitHub claim every email on
+  the account is held, and after an X claim the GitHub sign-in finds the one
+  email X gave.
 - X: `confirmed_email` from the same `GET /2/users/me` read (scope
   `users.email`), only with `X_REQUEST_EMAIL="true"`. X refuses the whole
   sign-in when the app asks for that scope without its "Request email from
@@ -132,17 +153,51 @@ between them in any 24 hours.
   case, `+tag` dropped, and for Gmail dots dropped and `googlemail.com` read
   as `gmail.com`.
 - Only `HMAC-SHA256(FINGERPRINT_SECRET, "email:<normalized email>")` and the
-  claim time are kept, in table `email_claims`
+  claim time are kept, one row per email, in table `email_claims`
   (`worker/migrations/0006_email_claims.sql`), and the cron deletes rows
-  after 24 hours. The email itself is read in memory and dropped; it isn't
-  stored, logged or put in a cookie. Email rows don't count toward the daily
-  cap.
-- Known gaps: two different emails still get two claims, and ENS still adds
-  a third. The email row and the account's row share a claim time, so
-  whoever holds `FINGERPRINT_SECRET` and the D1 data could pair an account
-  fingerprint with an email fingerprint. Neither says anything about the
-  wallet. Sessions signed in before this check shipped carry no email
-  fingerprint, so they skip it until they expire (15 minutes at most).
+  after 24 hours. The emails themselves are read in memory and dropped; they
+  aren't stored, logged or put in a cookie. Email rows don't count toward the
+  daily cap.
+- Known gaps, accepted: GitHub and X accounts that share no verified email
+  still get a claim each, so do ones where the shared email was taken off the
+  GitHub account first, an X account that gives no email skips the check, and
+  ENS still adds a claim of its own. The email rows and the account's row
+  share a claim time, so whoever holds the D1 data could pair an account
+  fingerprint with its email fingerprints, and see how many emails it has.
+  None of them says anything about the wallet. A session opened before
+  every email was checked holds only the one it had then, until it expires (15
+  minutes at most).
+
+### One ENS claim a day per signing wallet
+
+Each .eth name is an account of its own, with its own 24-hour cooldown. So a
+wallet that owns several names would get a claim for each. An ENS claim
+therefore also holds the wallet that signed: one ENS claim per signing wallet
+in any 24 hours, on top of one per name.
+
+- The signing wallet is the one that proved it owns the name, which can be a
+  different wallet from the one that gets the ETH.
+- Only `HMAC-SHA256(FINGERPRINT_SECRET, "ens-signer:<address>")` and the claim
+  time are kept, in table `signer_claims`
+  (`worker/migrations/0008_signer_claims.sql`), and the cron deletes rows after
+  24 hours. It's held in its own atomic statement at claim time, so two names
+  in one wallet can't both pass at the same moment, given back when the payout
+  isn't sent and kept when the outcome is unknown.
+- It can't be matched to the receiving-wallet marks. Those are hashed under
+  another label with the day inside, and carry no time, so the two differ even
+  when someone claims to the wallet they signed with, and nothing in either
+  row leads to the other.
+- The refusal comes only after a good signature, at verify. The challenge step
+  takes any address, so refusing there would tell anyone whether a wallet had
+  claimed.
+- Signer rows don't count toward the daily cap or ENS's daily share, which
+  stays as it was.
+- Known gaps, accepted: names held in separate wallets still get a claim each,
+  and so does a name moved to another wallet before it has claimed. The signer
+  row and the name's row share a claim time, so whoever holds the D1 data
+  could pair the two fingerprints. Who owns a name is public anyway. A session
+  opened before this shipped has no signer fingerprint and skips the check
+  until it expires (15 minutes at most).
 
 ### Once a day per wallet and browser
 
@@ -302,7 +357,11 @@ What is stored, in D1, table `claims` (see `worker/migrations/0001_claims.sql`):
 `fingerprint` and `claimed_at`. Nothing else. Table `email_claims`
 (`worker/migrations/0006_email_claims.sql`) holds the same two columns for
 the keyed hash of a GitHub or X sign-in's verified email, for 24 hours, so
-one email gets one claim a day across both; the email itself isn't kept. There is no column for a wallet
+one email gets one claim a day across both, one row for each verified email;
+the emails themselves aren't kept. Table `signer_claims`
+(`worker/migrations/0008_signer_claims.sql`) holds the same two columns for
+the keyed hash of the wallet that signed in with ENS, for 24 hours, so one
+wallet gets one ENS claim a day. There is no column for a wallet
 address, ENS name, username, email, token, signer or transaction hash, and a
 test fails if any of those turn up in the table or the logs.
 
@@ -338,10 +397,12 @@ last balance and when it was read. Nothing about a person or another wallet.
 - Workers invocation logs are off (`[observability.logs] invocation_logs =
   false`), so Cloudflare doesn't keep each request's IP and time in Workers
   Logs. The worker's own fixed-word logs still show up there.
-- GitHub and X tokens are used once and dropped. So is the verified email
-  they return, after it's hashed.
+- GitHub and X tokens are used once and dropped. So are the verified emails
+  they return, after they're hashed.
 - The ENS signer address lives only in a signed cookie in the person's own
-  browser for the 10 minutes between "challenge" and "verify". Each challenge
+  browser for the 10 minutes between "challenge" and "verify". After that
+  only its keyed hash goes on, in the session cookie and, for 24 hours after a
+  claim, in `signer_claims`. Each challenge
   carries a random nonce, and a verify stores a keyed hash of that nonce for
   the day in `daily_marks`, so a challenge works once.
 - Table `daily_marks` holds, for today only, keyed hashes of the wallets paid
@@ -384,8 +445,8 @@ the on-chain transfer is public; for the length of one request the worker
 holds the fingerprint and the address together in memory, so someone with
 access to the server or to Cloudflare at that moment, or someone lining up
 sign-in and transfer times, could connect them; whoever holds
-`FINGERPRINT_SECRET` can test whether a given account or email claimed in the
-last 24 hours, or whether a given wallet claimed today; and ENS
+`FINGERPRINT_SECRET` can test whether a given account, email or ENS signing
+wallet claimed in the last 24 hours, or whether a given wallet got ETH today; and ENS
 ownership is public, so claiming to the wallet that owns the
 name ties them together on-chain. The page suggests a different address.
 
@@ -396,7 +457,9 @@ name ties them together on-chain. The page suggests a different address.
 | ETH per claim | `DROP_ETH` (wrangler.toml) and `SITE.dropEth` | 2.5 |
 | ETH per 24 hours, everyone | `DAILY_CAP_ETH` and `SITE.dailyCapEth` | 250 (100 claims) |
 | Claims per account | fixed | 1 per rolling 24 hours |
-| Claims per verified email, GitHub and X together | `X_REQUEST_EMAIL` brings X in | 1 per rolling 24 hours |
+| Claims per verified email, GitHub and X together | `X_REQUEST_EMAIL` brings X in | 1 per rolling 24 hours, checked for every verified email on the account |
+| Verified emails on a GitHub account | `MAX_VERIFIED_EMAILS` (`worker/src/providers.ts`) | at most 30 |
+| ENS claims per signing wallet | fixed | 1 per rolling 24 hours, however many names it owns |
 | Payouts per receiving wallet | fixed | 1 per UTC day |
 | Claims per browser | `__Host-cwf_claimed` cookie and localStorage | 1 per 24 hours (a hint only) |
 | Mainnet balance of the receiving wallet | `MIN_MAINNET_BALANCE_ETH` and `SITE.minMainnetBalanceEth` | off ("0"); "0.001" turns it back on |
@@ -440,6 +503,10 @@ Known gaps, fine for a start:
 - ENS's share runs per UTC day while the overall cap is a rolling 24 hours,
   so up to twice the ENS share can go out across midnight UTC, still inside
   the overall cap.
+- One person can still claim more than once a day with GitHub and X accounts
+  that share no verified email (or an X account that gives none), and with
+  .eth names held in separate wallets. Accepted on Dec 29, 2026: nothing the
+  providers or the chain show ties those together.
 - No per-IP payout limit: one person with several accounts and wallets on one
   connection can claim once per account. The account cooldown, the wallet
   mark, Turnstile, account age, the daily cap and ENS's share still apply
@@ -519,7 +586,9 @@ POSTs must be JSON from the site's own origin.
 Errors added for the limits: `rate_limited` and `ens_busy` (429, try later),
 `ens_daily_cap` (429, ENS's share is gone for today), `wallet_cooldown`
 (429, that wallet was paid today),
-`browser_cooldown` (429, with `nextClaimAt`), `name_lookup_busy` (429, today's
+`browser_cooldown` (429, with `nextClaimAt`), `email_cooldown` (429, with
+`nextClaimAt`), `ens_signer_cooldown` (429, with `nextClaimAt`: the wallet that
+signed claimed in the last 24 hours, with this name or another), `name_lookup_busy` (429, today's
 name lookups are used up), `network_blocked` (403), `human_check_failed`
 (403), `human_check_unavailable` (502), `human_check_not_set_up` (503),
 `wallet_needs_mainnet_eth` (403, with `minMainnetEth`), `wallet_check_busy`
@@ -532,6 +601,10 @@ limit comes back as `/?auth=busy&provider=…` (wait a minute),
 `/?auth=empty&provider=…` (the faucet is out of ETH),
 `/?auth=network&provider=…` (VPN, Tor or cloud network),
 `/?auth=too-new&provider=…` (account under `MIN_ACCOUNT_AGE_DAYS`),
+`/?auth=email-cooldown&provider=…&next=…` (a verified email on the account
+claimed in the last 24 hours),
+`/?auth=too-many-emails&provider=github` (more verified emails than the check
+can hold),
 `/?auth=human&provider=x` (the human check didn't pass),
 `/?auth=paused&provider=…` (the pause switch is on) or
 `/?auth=browser&provider=…&next=…` (this browser claimed in the last 24

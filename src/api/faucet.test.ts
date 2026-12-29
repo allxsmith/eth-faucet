@@ -64,6 +64,7 @@ describe('createHttpFaucet', () => {
       wallet_cooldown: /one payout per day/,
       browser_cooldown: /This browser already claimed/,
       email_cooldown: /same email already claimed.*one claim a day/,
+      ens_signer_cooldown: /wallet you signed with already claimed.*however many names/,
       name_lookup_busy: /paste the 0x address/,
       bad_recipient: /looked up on Ethereum mainnet/,
       network_blocked: /VPNs, Tor and cloud servers/,
@@ -94,6 +95,24 @@ describe('createHttpFaucet', () => {
     expect(error.code).toBe('email_cooldown');
     expect(error.nextClaimAt).toBe(1_800_086_400);
     expect(error.message).toMatch(/same email already claimed, through GitHub or X\. It can claim again after/);
+  });
+
+  it('says when a wallet that claimed with another ENS name can claim again', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.endsWith('/challenge')
+          ? Response.json({ message: 'hi' })
+          : Response.json({ error: 'ens_signer_cooldown', nextClaimAt: 1_800_086_400 }, { status: 429 })
+      )
+    );
+    const request = vi.fn(async ({ method }: { method: string }) =>
+      method === 'eth_requestAccounts' ? ['0xabc'] : '0xsig'
+    );
+    const error = await createHttpFaucet('/api', () => ({ request })).signInWithEns('orca.eth').catch(e => e);
+    expect(error.code).toBe('ens_signer_cooldown');
+    expect(error.nextClaimAt).toBe(1_800_086_400);
+    expect(error.message).toMatch(/wallet you signed with already claimed.*It can claim again after/);
   });
 
   it('sends the human check token with the claim, and keeps the cooldown time', async () => {

@@ -79,6 +79,7 @@ export type ClaimOutcome =
   | 'wallet_cooldown'
   | 'browser_cooldown'
   | 'email_cooldown'
+  | 'ens_signer_cooldown'
   | 'name_lookup_busy'
   | 'network_blocked'
   | 'human_check_not_set_up'
@@ -98,6 +99,7 @@ export type EnsOutcome =
   | 'no_wallet'
   | 'ens_unavailable'
   | 'ens_daily_cap'
+  | 'ens_signer_cooldown'
   | 'ens_busy'
   | 'rate_limited';
 
@@ -150,7 +152,7 @@ export function fakeFaucet({
       if (ens === 'pending') return never();
       await wait(delayMs);
       if (!/^[^.\s]+\.eth$/i.test(name.trim())) throw errorFor('not_second_level_eth');
-      if (ens !== 'success') throw errorFor(ens);
+      if (ens !== 'success') throw errorFor(ens, { nextClaimAt: STORY_NEXT_CLAIM_AT });
       signedIn = 'ens';
     },
     signOut: async () => {
@@ -160,7 +162,12 @@ export function fakeFaucet({
       if (claim === 'pending') return never();
       await wait(delayMs);
       if (!signedIn || claim === 'not_signed_in') throw errorFor('not_signed_in');
-      if (claim === 'cooldown' || claim === 'browser_cooldown' || claim === 'email_cooldown') {
+      if (
+        claim === 'cooldown' ||
+        claim === 'browser_cooldown' ||
+        claim === 'email_cooldown' ||
+        claim === 'ens_signer_cooldown'
+      ) {
         throw errorFor(claim, { nextClaimAt: STORY_NEXT_CLAIM_AT });
       }
       if (claim === 'wallet_needs_mainnet_eth') {

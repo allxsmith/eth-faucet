@@ -92,6 +92,14 @@ export const ReturnedEmailAlreadyClaimed: Story = {
   ...returnedFromSignIn({ auth: 'email-cooldown', provider: 'x', next: String(STORY_NEXT_CLAIM_AT) }),
 };
 
+/** A GitHub account with more verified emails than the once-a-day check can hold. */
+export const ReturnedTooManyEmails: Story = {
+  ...returnedFromSignIn({ auth: 'too-many-emails', provider: 'github' }),
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText(/too many verified emails/i)).toBeInTheDocument();
+  },
+};
+
 export const ReturnedSignInError: Story = {
   ...returnedFromSignIn({ auth: 'error', provider: 'x' }),
 };
@@ -181,6 +189,16 @@ export const EnsDailyShareUsed: Story = {
     const canvas = within(canvasElement);
     await signInWithEns(canvas, 'whale.eth');
     await expect(await canvas.findByRole('alert')).toHaveTextContent(/share of today/i);
+  },
+};
+
+/** The wallet that signed already claimed in the last 24 hours, with another of its names. */
+export const EnsWalletAlreadyClaimed: Story = {
+  args: { faucet: { ens: 'ens_signer_cooldown' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await signInWithEns(canvas, 'orca.eth');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/wallet you signed with already claimed/i);
   },
 };
 
@@ -357,6 +375,16 @@ export const EmailClaimedToday: Story = {
     const canvas = within(canvasElement);
     await submitClaim(canvas);
     await expect(await canvas.findByRole('alert')).toHaveTextContent(/same email already claimed/i);
+  },
+};
+
+/** Two ENS sign-ins from one wallet were open, and the other name claimed first. */
+export const EnsWalletClaimedToday: Story = {
+  args: { faucet: { signedIn: 'ens', claim: 'ens_signer_cooldown' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await submitClaim(canvas);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/however many names it owns/i);
   },
 };
 

@@ -63,6 +63,11 @@ export function authNotice(search: string): AuthNotice | null {
         text: `An account with the same email already claimed in the last 24 hours, through GitHub or X.${when}`,
       };
     }
+    case 'too-many-emails':
+      return {
+        color: 'warning',
+        text: 'That GitHub account has too many verified emails for the once-a-day check. Please use another way to sign in.',
+      };
     case 'error':
       return { color: 'danger', text: 'Sign-in didn’t finish. Please try again.' };
     case 'busy':

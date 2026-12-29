@@ -104,6 +104,8 @@ const ERROR_TEXT: Record<string, string> = {
   browser_cooldown: 'This browser already claimed in the last 24 hours.',
   email_cooldown:
     'An account with the same email already claimed in the last 24 hours, through GitHub or X. Each email gets one claim a day.',
+  ens_signer_cooldown:
+    'The wallet you signed with already claimed in the last 24 hours. Each wallet gets one ENS claim a day, however many names it owns.',
   network_blocked:
     "Claims from VPNs, Tor and cloud servers aren't accepted. Please try again from your home or mobile connection.",
   human_check_failed: "The human check didn't pass. Please complete it again and retry.",
@@ -144,6 +146,11 @@ export function errorFor(code: string, extra?: { nextClaimAt?: number; minMainne
   }
   if (code === 'email_cooldown' && extra?.nextClaimAt) {
     text = `An account with the same email already claimed, through GitHub or X. It can claim again after ${new Date(
+      extra.nextClaimAt * 1000
+    ).toLocaleString()}.`;
+  }
+  if (code === 'ens_signer_cooldown' && extra?.nextClaimAt) {
+    text = `The wallet you signed with already claimed. Each wallet gets one ENS claim a day, however many names it owns. It can claim again after ${new Date(
       extra.nextClaimAt * 1000
     ).toLocaleString()}.`;
   }

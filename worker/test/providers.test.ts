@@ -9,7 +9,8 @@ import {
   isPremiumX,
   normalizeEmail,
   parseCreatedAt,
-  primaryVerifiedEmail,
+  verifiedEmails,
+  MAX_VERIFIED_EMAILS,
 } from '../src/providers';
 
 const env = {
@@ -104,18 +105,38 @@ describe('normalizeEmail', () => {
   });
 });
 
-describe('primaryVerifiedEmail', () => {
-  it("uses GitHub's primary email only when it is verified", () => {
+describe('verifiedEmails', () => {
+  const verified = (count: number, from = 0) =>
+    Array.from({ length: count }, (_, i) => ({ email: `whale${from + i}@example.com`, verified: true, primary: false }));
+
+  it('gives every email GitHub has verified, primary or not, each mailbox once', () => {
     expect(
-      primaryVerifiedEmail([
+      verifiedEmails([
         { email: 'other@example.com', verified: true, primary: false },
         { email: 'Whale@Example.com', verified: true, primary: true },
+        { email: 'whale+faucet@example.com', verified: true, primary: false },
+        { email: 'claimed-by-nobody@example.com', verified: false, primary: false },
       ])
-    ).toBe('whale@example.com');
-    expect(primaryVerifiedEmail([{ email: 'whale@example.com', verified: false, primary: true }])).toBeNull();
-    expect(primaryVerifiedEmail([{ email: 'whale@example.com', verified: true, primary: false }])).toBeNull();
-    expect(primaryVerifiedEmail({ message: 'Not Found' })).toBeNull();
-    expect(primaryVerifiedEmail(null)).toBeNull();
+    ).toEqual(['other@example.com', 'whale@example.com']);
+  });
+
+  it("leaves out GitHub's own no-reply addresses, and entries that aren't emails", () => {
+    expect(
+      verifiedEmails([
+        { email: '583231+whalefan@users.noreply.github.com', verified: true },
+        { email: 'not an email', verified: true },
+        { email: 'whale@example.com', verified: 'true' },
+        null,
+        'whale@example.com',
+      ])
+    ).toEqual([]);
+  });
+
+  it('gives null, never a part of the list, when there are too many to check', () => {
+    expect(verifiedEmails(verified(MAX_VERIFIED_EMAILS))).toHaveLength(MAX_VERIFIED_EMAILS);
+    expect(verifiedEmails(verified(MAX_VERIFIED_EMAILS + 1))).toBeNull();
+    // A full page may hide verified emails on the next one.
+    expect(verifiedEmails(verified(100).map(entry => ({ ...entry, verified: false })))).toBeNull();
   });
 });
 

@@ -195,33 +195,90 @@ describe('createD1Store', () => {
 
   it('allows one claim per email fingerprint per 24 hours, and gives a failed one back', async () => {
     const store = createD1Store(createTestDb().db);
-    expect(await store.reserveEmail('mail', 1000, DAY)).toEqual({ ok: true });
-    expect(await store.reserveEmail('mail', 2000, DAY)).toEqual({ ok: false, nextClaimAt: 1000 + DAY });
-    expect(await store.lastEmailClaim('mail', 2000, DAY)).toBe(1000);
-    expect(await store.reserveEmail('other', 2000, DAY)).toEqual({ ok: true });
-    await store.releaseEmail('mail', 1000);
-    expect(await store.lastEmailClaim('mail', 2000, DAY)).toBeNull();
-    expect(await store.reserveEmail('mail', 2000, DAY)).toEqual({ ok: true });
+    expect(await store.reserveEmails(['mail'], 1000, DAY)).toEqual({ ok: true });
+    expect(await store.reserveEmails(['mail'], 2000, DAY)).toEqual({ ok: false, nextClaimAt: 1000 + DAY });
+    expect(await store.lastEmailClaim(['mail'], 2000, DAY)).toBe(1000);
+    expect(await store.reserveEmails(['other'], 2000, DAY)).toEqual({ ok: true });
+    await store.releaseEmails(['mail'], 1000);
+    expect(await store.lastEmailClaim(['mail'], 2000, DAY)).toBeNull();
+    expect(await store.reserveEmails(['mail'], 2000, DAY)).toEqual({ ok: true });
     // After the window it can claim again.
-    expect(await store.lastEmailClaim('mail', 2000 + DAY, DAY)).toBeNull();
-    expect(await store.reserveEmail('mail', 2000 + DAY, DAY)).toEqual({ ok: true });
+    expect(await store.lastEmailClaim(['mail'], 2000 + DAY, DAY)).toBeNull();
+    expect(await store.reserveEmails(['mail'], 2000 + DAY, DAY)).toEqual({ ok: true });
   });
 
-  it("doesn't count email rows against the daily cap", async () => {
+  it("holds all of an account's emails or none of them", async () => {
+    const { db, raw } = createTestDb();
+    const store = createD1Store(db);
+    const held = () => raw.prepare('SELECT fingerprint, claimed_at FROM email_claims ORDER BY fingerprint').all();
+    // A row from more than 24 hours ago that the cron hasn't deleted yet.
+    await store.reserveEmails(['c'], 1000, DAY);
+    const now = 1000 + DAY;
+    await store.reserveEmails(['b'], now, DAY);
+    // One of three is taken, wherever it stands in the list: nothing is written.
+    for (const emails of [['a', 'b', 'c'], ['b', 'a', 'c'], ['c', 'a', 'b']]) {
+      expect(await store.reserveEmails(emails, now + 10, DAY)).toEqual({ ok: false, nextClaimAt: now + DAY });
+    }
+    expect(held()).toEqual([
+      { fingerprint: 'b', claimed_at: now },
+      { fingerprint: 'c', claimed_at: 1000 },
+    ]);
+    // With none taken, all three go in, the stale row included.
+    await store.releaseEmails(['b'], now);
+    expect(await store.reserveEmails(['a', 'b', 'c'], now + 20, DAY)).toEqual({ ok: true });
+    expect(held()).toEqual(['a', 'b', 'c'].map(fingerprint => ({ fingerprint, claimed_at: now + 20 })));
+    // Each one alone now stops a claim, and the latest one says when.
+    expect(await store.lastEmailClaim(['z', 'c'], now + 30, DAY)).toBe(now + 20);
+    await store.releaseEmails(['a', 'b', 'c'], now + 20);
+    expect(held()).toEqual([]);
+    expect(await store.reserveEmails([], now + 30, DAY)).toEqual({ ok: true });
+  });
+
+  it('gives back only the claim it took, not a newer one', async () => {
     const store = createD1Store(createTestDb().db);
-    await store.reserveEmail('mail-1', 1000, DAY);
-    await store.reserveEmail('mail-2', 1000, DAY);
+    await store.reserveEmails(['mail'], 5000, DAY);
+    await store.releaseEmails(['mail'], 1000);
+    expect(await store.lastEmailClaim(['mail'], 6000, DAY)).toBe(5000);
+  });
+
+  it('keeps only a fingerprint and a time for ENS signing wallets', () => {
+    const { raw } = createTestDb();
+    const columns = raw.prepare('PRAGMA table_info(signer_claims)').all().map(c => c.name);
+    expect(columns).toEqual(['fingerprint', 'claimed_at']);
+  });
+
+  it('allows one claim per ENS signing wallet per 24 hours, and gives a failed one back', async () => {
+    const store = createD1Store(createTestDb().db);
+    expect(await store.reserveSigner('wallet', 1000, DAY)).toEqual({ ok: true });
+    expect(await store.reserveSigner('wallet', 2000, DAY)).toEqual({ ok: false, nextClaimAt: 1000 + DAY });
+    expect(await store.lastSignerClaim('wallet', 2000, DAY)).toBe(1000);
+    expect(await store.reserveSigner('other', 2000, DAY)).toEqual({ ok: true });
+    // Emails are a table of their own.
+    expect(await store.lastEmailClaim(['wallet'], 2000, DAY)).toBeNull();
+    await store.releaseSigner('wallet', 1000);
+    expect(await store.reserveSigner('wallet', 3000, DAY)).toEqual({ ok: true });
+    expect(await store.lastSignerClaim('wallet', 3000 + DAY, DAY)).toBeNull();
+    expect(await store.reserveSigner('wallet', 3000 + DAY, DAY)).toEqual({ ok: true });
+  });
+
+  it("doesn't count email or signer rows against the daily cap", async () => {
+    const store = createD1Store(createTestDb().db);
+    await store.reserveEmails(['mail-1', 'mail-2'], 1000, DAY);
+    await store.reserveSigner('wallet', 1000, DAY);
     expect(await store.claimsInWindow(1000, DAY)).toBe(0);
     expect(await store.reserve('account', 1000, DAY, 1)).toEqual({ ok: true });
   });
 
-  it('purges email rows older than 24 hours', async () => {
+  it('purges email and signer rows older than 24 hours', async () => {
     const { db, raw } = createTestDb();
     const store = createD1Store(db);
-    await store.reserveEmail('old', 1000, DAY);
-    await store.reserveEmail('new', 5000, DAY);
+    await store.reserveEmails(['old'], 1000, DAY);
+    await store.reserveEmails(['new'], 5000, DAY);
+    await store.reserveSigner('old', 1000, DAY);
+    await store.reserveSigner('new', 5000, DAY);
     await store.purge(1000 + DAY, DAY);
     expect(raw.prepare('SELECT fingerprint FROM email_claims').all()).toEqual([{ fingerprint: 'new' }]);
+    expect(raw.prepare('SELECT fingerprint FROM signer_claims').all()).toEqual([{ fingerprint: 'new' }]);
   });
 
   it('purges rows older than 24 hours', async () => {

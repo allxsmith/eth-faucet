@@ -155,8 +155,8 @@ export function SignInPanel({ client, providers, signedIn, siteKey, onChange, on
       )}
       <StatusRegion items={announce} describe={describe} />
       <Paragraph textSize="7" textColor="grey">
-        We keep only a one-way fingerprint of the account for 24 hours, never next
-        to your wallet. <Link href="#privacy">What we keep</Link>
+        We keep only one-way fingerprints of what you sign in with for 24 hours,
+        never next to the wallet you claim to. <Link href="#privacy">What we keep</Link>
       </Paragraph>
     </div>
   );
