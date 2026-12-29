@@ -12,8 +12,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The last 20 payouts, as the chain shows them. */
-export const WithClaims: Story = {};
+/** The last 20 payouts, as the chain shows them, with the credit Etherscan asks for. */
+export const WithClaims: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('link', { name: 'Powered by Etherscan.io APIs' })).toBeInTheDocument();
+  },
+};
+
+export const WithClaimsLight: Story = { globals: { theme: 'light' } };
 
 export const Loading: Story = { args: { stats: storyStatsState('pending') } };
 

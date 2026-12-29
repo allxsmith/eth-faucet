@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { getAddress, parseEther } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -5,9 +6,8 @@ import {
   buildStats,
   chartData,
   createChainReader,
-  KEYED_BLOCKSCOUT_API_URL,
-  KEYLESS_BLOCKSCOUT_API_URL,
-  parseBlockscoutPayouts,
+  ETHERSCAN_API_URL,
+  parseEtherscanPayouts,
   type ChainReader,
   type StatsLimits,
 } from '../src/stats';
@@ -19,68 +19,66 @@ const FAUCET = getAddress('0x00000000000000000000000000000000000fa0ce');
 const ALICE = getAddress('0x1111111111111111111111111111111111111111');
 const hash = (byte: string) => `0x${byte.repeat(32)}`;
 
-function blockscoutTx(overrides: Record<string, unknown> = {}) {
+/** One transaction as Etherscan's `txlist` gives it: every value is a string. */
+function etherscanTx(overrides: Record<string, unknown> = {}) {
   return {
+    blockNumber: '12433074',
+    timeStamp: String(Date.UTC(2026, 11, 12, 3) / 1000),
     hash: hash('ab'),
-    from: { hash: FAUCET.toLowerCase() },
-    to: { hash: ALICE.toLowerCase() },
-    value: parseEther('1').toString(),
-    timestamp: '2026-12-12T03:00:00.000000Z',
-    status: 'ok',
-    result: 'success',
+    from: FAUCET.toLowerCase(),
+    to: ALICE.toLowerCase(),
+    value: parseEther('2.5').toString(),
+    isError: '0',
+    txreceipt_status: '1',
     ...overrides,
   };
 }
 
-const NOW = Date.UTC(2026, 11, 12, 4) / 1000;
-/** Made up: the shape of a Blockscout key, not one that works. */
-const API_KEY = 'proapi_not-a-real-key';
+const ok = (result: unknown[]) => ({ status: '1', message: 'OK', result });
+const notOk = (result: unknown) => ({ status: '0', message: 'NOTOK', result });
+/** Made up, not a key that works. */
+const API_KEY = 'NOTAREALETHERSCANKEY';
 
-describe('parseBlockscoutPayouts', () => {
+describe('parseEtherscanPayouts', () => {
   it('reads plain ETH sends from the faucet, newest first as given', () => {
-    const payouts = parseBlockscoutPayouts(
-      {
-        items: [
-          blockscoutTx(),
-          blockscoutTx({ hash: hash('CD'), status: null, result: 'pending' }),
-          blockscoutTx({ hash: hash('ef'), status: null, result: 'pending', timestamp: null }),
-        ],
-      },
-      FAUCET,
-      NOW
-    );
-    expect(payouts).toEqual([
-      { hash: hash('ab'), to: ALICE, amountEth: 1, timestamp: Date.UTC(2026, 11, 12, 3) / 1000, status: 'confirmed' },
-      { hash: hash('cd'), to: ALICE, amountEth: 1, timestamp: Date.UTC(2026, 11, 12, 3) / 1000, status: 'pending' },
-      // Not mined yet, so it has no time: listed as pending now.
-      { hash: hash('ef'), to: ALICE, amountEth: 1, timestamp: NOW, status: 'pending' },
+    expect(parseEtherscanPayouts(ok([etherscanTx(), etherscanTx({ hash: hash('CD') })]), FAUCET)).toEqual([
+      { hash: hash('ab'), to: ALICE, amountEth: 2.5, timestamp: Date.UTC(2026, 11, 12, 3) / 1000, status: 'confirmed' },
+      { hash: hash('cd'), to: ALICE, amountEth: 2.5, timestamp: Date.UTC(2026, 11, 12, 3) / 1000, status: 'confirmed' },
     ]);
   });
 
-  it('skips failed sends, zero-value calls, other senders and anything malformed', () => {
+  it('skips top-ups, failed sends, zero-value calls and anything malformed', () => {
     const items = [
-      blockscoutTx({ status: 'error', result: 'out of gas' }),
-      blockscoutTx({ value: '0' }),
-      blockscoutTx({ from: { hash: ALICE } }),
-      blockscoutTx({ to: null }),
-      blockscoutTx({ to: { hash: '<script>' } }),
-      blockscoutTx({ hash: 'javascript:alert(1)' }),
-      blockscoutTx({ value: '1e18' }),
-      blockscoutTx({ timestamp: null }),
+      etherscanTx({ from: ALICE, to: FAUCET }),
+      etherscanTx({ isError: '1', txreceipt_status: '0' }),
+      etherscanTx({ txreceipt_status: '0' }),
+      etherscanTx({ isError: undefined }),
+      etherscanTx({ value: '0' }),
+      etherscanTx({ value: '1e18' }),
+      etherscanTx({ to: '' }),
+      etherscanTx({ to: '<script>' }),
+      etherscanTx({ hash: 'javascript:alert(1)' }),
+      etherscanTx({ timeStamp: 'yesterday' }),
+      etherscanTx({ timeStamp: undefined }),
       'junk',
       null,
     ];
-    expect(parseBlockscoutPayouts({ items }, FAUCET, NOW)).toEqual([]);
+    expect(parseEtherscanPayouts(ok(items), FAUCET)).toEqual([]);
   });
 
-  it('stops at the limit', () => {
-    const items = Array.from({ length: 30 }, () => blockscoutTx());
-    expect(parseBlockscoutPayouts({ items }, FAUCET, NOW, 20)).toHaveLength(20);
+  it('stops at the limit, counting only payouts', () => {
+    const items = Array.from({ length: 60 }, (_, i) => etherscanTx(i % 2 ? {} : { from: ALICE, to: FAUCET }));
+    expect(parseEtherscanPayouts(ok(items), FAUCET, 20)).toHaveLength(20);
+  });
+
+  it('reads a wallet with no transactions as no payouts', () => {
+    expect(parseEtherscanPayouts({ status: '0', message: 'No transactions found', result: [] }, FAUCET)).toEqual([]);
   });
 
   it('refuses a body that is not a list of transactions', () => {
-    expect(() => parseBlockscoutPayouts({ message: 'rate limited' }, FAUCET, NOW)).toThrow();
-    expect(() => parseBlockscoutPayouts(null, FAUCET, NOW)).toThrow();
+    for (const body of [null, 'text', {}, { status: '1', result: 'odd' }, notOk('Max rate limit reached')]) {
+      expect(() => parseEtherscanPayouts(body, FAUCET)).toThrow();
+    }
   });
 });
 
@@ -88,7 +86,7 @@ describe('createChainReader', () => {
   const env = {
     FAUCET_PRIVATE_KEY: `0x${'11'.repeat(32)}`,
     SEPOLIA_RPC_URL: 'https://rpc.example',
-    BLOCKSCOUT_API_URL: 'https://explorer.example/api/v2/',
+    ETHERSCAN_API_KEY: ` ${API_KEY}\n`,
   } as Env;
 
   it('works out only the public address of the faucet key', () => {
@@ -97,51 +95,49 @@ describe('createChainReader', () => {
     expect(createChainReader({ ...env, FAUCET_PRIVATE_KEY: 'not-a-key' }).faucetAddress()).toBeNull();
   });
 
-  it('asks the explorer for sends from the faucet address, and fails on a bad answer', async () => {
-    const fetcher = vi.fn(async () => Response.json({ items: [blockscoutTx()] }));
+  it("asks Etherscan for the faucet's latest Sepolia transactions, and doesn't follow redirects", async () => {
+    const fetcher = vi.fn(async (_url: string, _init: RequestInit) => Response.json(ok([etherscanTx()])));
     const reader = createChainReader(env, fetcher as unknown as typeof fetch);
-    expect(await reader.recentPayouts(FAUCET, 20, NOW)).toHaveLength(1);
-    expect(String((fetcher.mock.calls[0] as unknown[])[0])).toBe(
-      `https://explorer.example/api/v2/addresses/${FAUCET}/transactions?filter=from`
-    );
-    const down = createChainReader(env, (async () => new Response('busy', { status: 429 })) as unknown as typeof fetch);
-    await expect(down.recentPayouts(FAUCET, 20, NOW)).rejects.toThrow();
-  });
-
-  /** Reads the payouts once and gives back the URL and request that went out. */
-  async function requestSent(overrides: Partial<Env>) {
-    const fetcher = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ items: [] }));
-    await createChainReader({ ...env, ...overrides }, fetcher as unknown as typeof fetch).recentPayouts(FAUCET, 20, NOW);
-    const [url, init] = fetcher.mock.calls[0];
-    return { url: String(url), init, authorization: new Headers(init.headers).get('Authorization') };
-  }
-
-  it('sends the Blockscout key in a header to the keyed Sepolia API, never in the URL', async () => {
-    const sent = await requestSent({ BLOCKSCOUT_API_URL: undefined, BLOCKSCOUT_API_KEY: ` ${API_KEY}\n` });
-    expect(sent.url).toBe(`${KEYED_BLOCKSCOUT_API_URL}/addresses/${FAUCET}/transactions?filter=from`);
-    expect(sent.url).not.toContain(API_KEY);
-    expect(sent.authorization).toBe(`Bearer ${API_KEY}`);
+    expect(await reader.recentPayouts(FAUCET, 20)).toHaveLength(1);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [sent, init] = fetcher.mock.calls[0];
+    const url = new URL(sent);
+    expect(`${url.origin}${url.pathname}`).toBe(ETHERSCAN_API_URL);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      chainid: '11155111',
+      module: 'account',
+      action: 'txlist',
+      address: FAUCET,
+      page: '1',
+      offset: '100',
+      sort: 'desc',
+      apikey: API_KEY,
+    });
     // A redirect must not carry the key to another host.
-    expect(sent.init.redirect).toBe('manual');
+    expect(init.redirect).toBe('manual');
   });
 
-  it('asks the public explorer without a key when none is set', async () => {
+  it('asks nothing when no key is set', async () => {
     for (const key of [undefined, '', '  ']) {
-      const sent = await requestSent({ BLOCKSCOUT_API_URL: undefined, BLOCKSCOUT_API_KEY: key });
-      expect(sent.url).toBe(`${KEYLESS_BLOCKSCOUT_API_URL}/addresses/${FAUCET}/transactions?filter=from`);
-      expect(sent.authorization).toBeNull();
-      expect(sent.init.redirect).toBe('follow');
+      const fetcher = vi.fn();
+      const reader = createChainReader({ ...env, ETHERSCAN_API_KEY: key }, fetcher as unknown as typeof fetch);
+      await expect(reader.recentPayouts(FAUCET, 20)).rejects.toThrow('stats_payouts_no_key');
+      expect(fetcher).not.toHaveBeenCalled();
     }
   });
 });
 
-describe('when Blockscout fails', () => {
+describe('when Etherscan fails', () => {
   const now = Date.UTC(2026, 11, 12, 4) / 1000;
   const cases: [string, string, () => Promise<Response>][] = [
+    ['a wrong key', 'stats_payouts_refused', async () => Response.json(notOk('Invalid API Key'))],
+    ['too many wrong keys', 'stats_payouts_refused', async () => Response.json(notOk('Too many invalid api key attempts, please try again later'))],
+    ['a chain off the plan', 'stats_payouts_refused', async () => Response.json(notOk('Free API access is not supported for this chain. Please upgrade your api plan for full chain coverage.'))],
+    ['too many calls a second', 'stats_payouts_rate_limited', async () => Response.json(notOk('Max calls per sec rate limit reached (3/sec)'))],
+    ['a used-up day', 'stats_payouts_rate_limited', async () => Response.json(notOk('Max daily rate limit reached. 100000 (100%) of 100000 day/limit'))],
+    ['a query timeout', 'stats_payouts_failed', async () => Response.json(notOk('Query Timeout occured. Please select a smaller result dataset'))],
     ['a 403', 'stats_payouts_refused', async () => new Response(`no access for ${API_KEY}`, { status: 403 })],
-    ['a 402', 'stats_payouts_refused', async () => new Response('pay up', { status: 402 })],
-    ['a 404', 'stats_payouts_failed', async () => new Response('no such page', { status: 404 })],
-    ['a 429', 'stats_payouts_rate_limited', async () => Response.json({ error: 'slow down' }, { status: 429 })],
+    ['a 429', 'stats_payouts_rate_limited', async () => new Response('slow down', { status: 429 })],
     ['a 503', 'stats_payouts_failed', async () => new Response('down', { status: 503 })],
     ['a redirect', 'stats_payouts_failed', async () => new Response(null, { status: 302, headers: { Location: '/x' } })],
     ['a web page', 'stats_payouts_bad_body', async () => new Response('<html>are you human?</html>')],
@@ -157,13 +153,13 @@ describe('when Blockscout fails', () => {
       'a dropped connection',
       'stats_payouts_failed',
       async () => {
-        throw new TypeError(`fetch failed for ${FAUCET} with ${API_KEY}`);
+        throw new TypeError(`fetch failed: ${ETHERSCAN_API_URL}?address=${FAUCET}&apikey=${API_KEY}`);
       },
     ],
   ];
 
   it.each(cases)('logs only a fixed word for %s, and the other stats still show', async (_name, word, answer) => {
-    const env = { FAUCET_PRIVATE_KEY: `0x${'11'.repeat(32)}`, SEPOLIA_RPC_URL: 'https://rpc.example', BLOCKSCOUT_API_KEY: API_KEY };
+    const env = { FAUCET_PRIVATE_KEY: `0x${'11'.repeat(32)}`, SEPOLIA_RPC_URL: 'https://rpc.example', ETHERSCAN_API_KEY: API_KEY };
     const reader = {
       ...createChainReader(env as Env, answer as unknown as typeof fetch),
       balanceWei: async () => parseEther('48.5'),
@@ -180,6 +176,13 @@ describe('when Blockscout fails', () => {
     expect(stats.recent).toBeNull();
     expect(stats.balanceEth).toBe(48.5);
     expect(JSON.stringify(stats)).not.toContain(API_KEY);
+  });
+});
+
+describe('Workers traces', () => {
+  it("stay off in wrangler.toml: they'd record request URLs, and Etherscan's and Infura's hold keys", () => {
+    const toml = readFileSync(new URL('../../wrangler.toml', import.meta.url), 'utf8');
+    expect(toml).toMatch(/\[observability\.traces\]\s+enabled = false/);
   });
 });
 

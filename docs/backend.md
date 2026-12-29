@@ -204,7 +204,7 @@ reads no cookie and is the same for everyone, so it's cached for 5 minutes
 ignored. A payout clears that copy in the location where it was claimed, so
 the claimer sees it, and the page asks with `cache: 'no-store'` so the
 browser never serves an old copy. A cache miss counts toward the visitor's
-rate limit (`AUTH_RATE_LIMITER`, 429 past it) and reads D1 and Blockscout.
+rate limit (`AUTH_RATE_LIMITER`, 429 past it) and reads D1 and Etherscan.
 The balance is read over RPC at most once per 5 minutes for the whole site
 (`BALANCE_MAX_AGE`): one request wins the turn in table `faucet_balance`, and
 the rest reuse the balance it saved, so the Infura cost doesn't grow with
@@ -216,32 +216,43 @@ traffic or locations.
 | Claimed and left in the last 24 hours | `claims` rows inside the window, against `DAILY_CAP_ETH` |
 | ENS share left today | `daily_counts` `ens_claims`, against `ENS_DAILY_CAP_ETH` (null when ENS sign-in is off) |
 | ETH per day, payouts by weekday and hour | `hourly_payouts` (last 30 days, UTC) |
-| Recent payouts | Blockscout's API with the `BLOCKSCOUT_API_KEY` secret (`BLOCKSCOUT_API_URL`, default `https://api.blockscout.com/11155111/api/v2`): the faucet address's outgoing transactions |
+| Recent payouts | Etherscan's API (V2, chain 11155111, `action=txlist`) with the `ETHERSCAN_API_KEY` secret: the faucet address's latest 100 transactions, keeping its last 20 sends |
 
-If the RPC or Blockscout doesn't answer in 5 seconds, that field comes back
-`null`, the page says it couldn't load, and the rest still shows. Failures
-log fixed words: `stats_balance_failed` for the balance, and for the payouts
-one that says what went wrong:
+If the RPC or Etherscan doesn't answer in 5 seconds, that field comes back
+`null`, the page says it couldn't load, and the rest still shows. An answer
+without the payouts is cached for only 30 seconds (`STATS_RETRY_AGE`), so the
+table comes back soon after Etherscan does. Failures log fixed words:
+`stats_balance_failed` for the balance, and for the payouts one that says what
+went wrong:
 
 | Log word | What happened |
 | --- | --- |
-| `stats_payouts_refused` | Blockscout answered 401, 402 or 403: the key is missing or wrong, or the day's free credits are used up |
-| `stats_payouts_rate_limited` | Blockscout answered 429: too many calls at once (the free plan allows 5 a second), or the day's free credits are used up |
+| `stats_payouts_no_key` | `ETHERSCAN_API_KEY` isn't set |
+| `stats_payouts_refused` | Etherscan doesn't accept the key, or the plan doesn't cover the call |
+| `stats_payouts_rate_limited` | Too many calls at once (the free plan allows 3 a second), or the day's 100,000 free calls are used up |
 | `stats_payouts_timeout` | No answer in 5 seconds |
-| `stats_payouts_bad_body` | It answered, but not with a list of transactions |
-| `stats_payouts_failed` | Anything else: a wrong `BLOCKSCOUT_API_URL`, a server error, a redirect or a dropped connection |
+| `stats_payouts_bad_body` | It answered, but not in the documented shape |
+| `stats_payouts_failed` | Anything else: a server error, a redirect or a dropped connection |
 
-The key goes in the `Authorization` header, never in the URL, and is never
-logged. Without the key the worker asks the Sepolia explorer
-(`https://eth-sepolia.blockscout.com/api/v2`), which can turn scripts away;
-then only the recent claims table is missing. Blockscout's free plan gives
-100,000 credits a day and this call costs 20, so about 5,000 reads a day. The
-5-minute edge cache makes that about 288 a day for a Cloudflare location that's
-busy around the clock, plus a few when visitors arrive together on an expired
-copy or a payout clears it. That isn't a hard limit: about 17 such locations
-would use up the credits. Then only the table is missing until they reset, and
-the free plan has no card to bill. The payouts aren't shared through D1 like
-the balance, because that would store wallet addresses and transaction hashes.
+Etherscan only takes its key in the query string, so the request URL is a
+secret: it's never logged, returned or put in an error, redirects aren't
+followed, and Workers traces, which would record it, are off in
+`wrangler.toml`. Etherscan sees a request from the worker for the faucet's own
+address, nothing about a visitor.
+
+One read is one call, and the 5-minute edge cache makes that about 288 a day
+for a Cloudflare location that's busy around the clock, far under 100,000. The
+payouts aren't shared through D1 like the balance, because that would store
+wallet addresses and transaction hashes.
+
+Etherscan lists only mined transactions, so a new payout shows in the table
+once it's mined and the cached copy runs out, up to about 5 minutes later. The
+claimer gets the transaction link straight away in the claim card.
+
+Etherscan's free plan is for personal, non-commercial use, and it asks for a
+visible "Powered by Etherscan.io APIs" credit wherever its data shows. The
+table carries it (`RecentClaims.tsx`): keep it there. If the site ever starts
+making money or is run for a company, it needs a paid plan or another source.
 
 The recent payouts are what any block explorer shows for the faucet address:
 recipient, amount, time and hash, never which account or sign-in claimed.
@@ -438,7 +449,7 @@ Known gaps, fine for a start:
      example `openssl rand -hex 32`. Keep `FINGERPRINT_SECRET` stable;
      changing it resets every cooldown.
    - `FAUCET_PRIVATE_KEY`, `SEPOLIA_RPC_URL`, `MAINNET_RPC_URL`
-   - `BLOCKSCOUT_API_KEY` (free, for the recent claims table; see `docs/deploy.md`)
+   - `ETHERSCAN_API_KEY` (free, for the recent claims table; see `docs/deploy.md`)
    - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `X_CLIENT_ID`, `X_CLIENT_SECRET`
 7. **Build and deploy.** Push to main, or run "Deploy to Cloudflare" from the
    Actions tab. By hand: `VITE_FAUCET_API_URL=/api npm run build`, then

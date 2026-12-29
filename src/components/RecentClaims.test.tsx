@@ -8,7 +8,7 @@ describe('RecentClaims', () => {
     const data = storyStats('ready');
     const [first] = data.recent!;
     render(<RecentClaims stats={{ status: 'ready', data, isDemo: false }} now={STORY_NOW} />);
-    const links = screen.getAllByRole('link', { name: /etherscan/i });
+    const links = screen.getAllByRole('link', { name: /^etherscan$/i });
     expect(links).toHaveLength(20);
     expect(links[0]).toHaveAttribute('href', `https://sepolia.etherscan.io/tx/${first.hash}`);
     const firstRow = screen.getAllByRole('row')[1];
@@ -20,6 +20,15 @@ describe('RecentClaims', () => {
   it('tags made-up payouts in demo mode', () => {
     render(<RecentClaims stats={storyStatsState('ready', true)} />);
     expect(screen.getByText(/example data/i)).toBeInTheDocument();
+    // Made-up rows aren't Etherscan's data.
+    expect(screen.queryByRole('link', { name: /powered by etherscan/i })).not.toBeInTheDocument();
+  });
+
+  it('credits Etherscan under the payouts it supplied', () => {
+    render(<RecentClaims stats={storyStatsState('ready')} now={STORY_NOW} />);
+    const credit = screen.getByRole('link', { name: 'Powered by Etherscan.io APIs' });
+    expect(credit).toHaveAttribute('href', 'https://etherscan.io');
+    expect(credit).toHaveAttribute('rel', 'noopener');
   });
 
   it('shows an empty state when there are no payouts', () => {

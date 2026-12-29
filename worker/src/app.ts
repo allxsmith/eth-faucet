@@ -104,11 +104,16 @@ export interface CacheLike {
 
 /**
  * Seconds the public stats are cached for at the edge, per Cloudflare
- * location. A miss reads D1 and Blockscout; the RPC balance read is shared
+ * location. A miss reads D1 and Etherscan; the RPC balance read is shared
  * site-wide through D1 (BALANCE_MAX_AGE in stats.ts). A payout clears the
  * copy where it was claimed, so the claimer sees it.
  */
 export const STATS_MAX_AGE = 300;
+/**
+ * The same, when the recent payouts couldn't be read: short, so one refused or
+ * slow answer from Etherscan doesn't hide the table for five minutes.
+ */
+export const STATS_RETRY_AGE = 30;
 
 function statsCacheKey(env: Env): Request {
   return new Request(`${siteUrl(env)}/api/stats`);
@@ -422,7 +427,7 @@ async function route(request: Request, env: Env, deps: Deps): Promise<Response> 
 /**
  * The page's live numbers. Public and the same for everyone, so they're
  * cached for STATS_MAX_AGE under one key (any query string is ignored). A
- * miss is rate-limited per visitor like sign-in, reads D1 and Blockscout, and
+ * miss is rate-limited per visitor like sign-in, reads D1 and Etherscan, and
  * shares one RPC balance read per 5 minutes with the whole site. No cookie is
  * read or set.
  */
@@ -467,7 +472,8 @@ async function publicStats(
     log('stats_failed');
     return json({ error: 'stats_unavailable' }, 503);
   }
-  const response = json(body, 200, { 'Cache-Control': `public, max-age=${STATS_MAX_AGE}` });
+  const maxAge = deps.chain && body.recent === null ? STATS_RETRY_AGE : STATS_MAX_AGE;
+  const response = json(body, 200, { 'Cache-Control': `public, max-age=${maxAge}` });
   if (deps.cache) {
     try {
       await deps.cache.put(key, response.clone());

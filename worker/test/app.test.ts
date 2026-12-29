@@ -1265,6 +1265,19 @@ describe('public stats', () => {
     expect(cache.keys).toEqual([`${SITE}/api/stats`]);
   });
 
+  it('keeps an answer without the recent payouts for only 30 seconds, so the table comes back soon', async () => {
+    const app = setup({
+      chain: fakeChain({
+        recentPayouts: async () => {
+          throw new Error('explorer down');
+        },
+      }),
+    });
+    const response = await app.request('/api/stats');
+    expect(((await response.json()) as StatsBody).recent).toBeNull();
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=30');
+  });
+
   it('still answers without a chain reader, with the balance and payouts left empty', async () => {
     const stats = (await (await setup().request('/api/stats')).json()) as StatsBody;
     expect(stats).toMatchObject({ faucetAddress: null, balanceEth: null, recent: null });
@@ -1440,20 +1453,20 @@ describe('privacy', () => {
     }
   });
 
-  it('never logs, stores or returns the Blockscout key or an address when the recent payouts fail', async () => {
+  it('never logs, stores or returns the Etherscan key, its URL or an address when the recent payouts fail', async () => {
     const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(level =>
       vi.spyOn(console, level).mockImplementation(() => {})
     );
-    const key = 'proapi_not-a-real-key';
+    const key = 'NOTAREALETHERSCANKEY';
     const answers: [LogEvent, () => Response][] = [
-      ['stats_payouts_refused', () => new Response(`${key} can't read ${WALLET}`, { status: 403 })],
+      ['stats_payouts_refused', () => Response.json({ status: '0', message: 'NOTOK', result: `Invalid API Key ${key}` })],
       ['stats_payouts_rate_limited', () => new Response(`${key} ${TX}`, { status: 429 })],
       ['stats_payouts_bad_body', () => new Response(`<html>${key} ${WALLET}</html>`)],
       ['stats_payouts_timeout', () => { throw new DOMException(`${key} ${WALLET}`, 'TimeoutError'); }],
-      ['stats_payouts_failed', () => { throw new TypeError(`${key} ${WALLET}`); }],
+      ['stats_payouts_failed', () => { throw new TypeError(`fetch failed: https://api.etherscan.io/v2/api?address=${WALLET}&apikey=${key}`); }],
     ];
     for (const [word, answer] of answers) {
-      const env = { FAUCET_PRIVATE_KEY: generatePrivateKey(), SEPOLIA_RPC_URL: 'https://rpc.example', BLOCKSCOUT_API_KEY: key };
+      const env = { FAUCET_PRIVATE_KEY: generatePrivateKey(), SEPOLIA_RPC_URL: 'https://rpc.example', ETHERSCAN_API_KEY: key };
       const explorer = createChainReader(env as Env, (async () => answer()) as unknown as typeof fetch);
       const app = setup({ chain: { ...explorer, balanceWei: async () => 10n ** 18n } });
       const response = await app.request('/api/stats');
@@ -1463,7 +1476,7 @@ describe('privacy', () => {
       expect(app.logs).toEqual([word]);
       const stored = JSON.stringify(app.raw.prepare('SELECT id, read_at, balance_wei FROM faucet_balance').all());
       const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]);
-      for (const secret of [key, WALLET, TX]) {
+      for (const secret of [key, 'api.etherscan.io', WALLET, TX]) {
         for (const text of [body, stored, logged]) expect(text.toLowerCase()).not.toContain(secret.toLowerCase());
       }
     }
