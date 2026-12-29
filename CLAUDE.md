@@ -206,21 +206,30 @@ every backend change against this list.
   keep the ASN, the creation date or the balance.
 - Drop size and caps come from `DROP_ETH`, `DAILY_CAP_ETH` and
   `ENS_DAILY_CAP_ETH` in `wrangler.toml`; keep `src/config.ts` in step.
-- One claim a day per verified email across GitHub and X: the email
-  fingerprint is held in `email_claims` with its own atomic statement right
-  after the account's, and given back with it. X joins only with
+- One claim a day per verified email across GitHub and X: the fingerprints of
+  every verified email on the account are held in `email_claims`, all or none
+  in one atomic statement right after the account's, and given back with it.
+  A GitHub account with too many emails to check them all is refused, never
+  checked in part. X joins only with
   `X_REQUEST_EMAIL="true"` (X refuses the sign-in if its app's email setting
   is off); keep `SITE.xRequestsEmail` the same, a test checks it. A GitHub email read that fails must fail the sign-in, not skip the
   check.
-- Known gaps, don't make them worse: one person with GitHub and X under
-  different emails, plus a .eth name, can claim three times a day, and viem's nonce manager is per worker
+- One ENS claim a day per signing wallet, on top of one per name: the signer's
+  fingerprint is held in `signer_claims` the same way. Refuse only after a good
+  signature, never at the challenge, which takes anyone's address.
+- Known gaps, don't make them worse: one person with GitHub and X accounts
+  that share no verified email (or an X account that gives none), plus .eth
+  names in separate wallets, can claim once with each, and viem's nonce manager is per worker
   instance, so very busy bursts may need a retry or a queue.
 
 **Privacy promise**
 - D1 stores only `fingerprint` (HMAC of provider and account id) and
   `claimed_at`, deleted after 24 hours, the same two columns in
-  `email_claims` for the HMAC of a GitHub or X sign-in's normalized verified
-  email (one claim a day per email; never the email itself), plus `daily_counts` and
+  `email_claims` for the HMAC of each of a GitHub or X sign-in's normalized
+  verified emails (one claim a day per email; never the email itself) and in
+  `signer_claims` for the HMAC of the wallet that signed in with ENS (never
+  the address, and hashed under its own label so it can't match a wallet mark
+  in `daily_marks`), plus `daily_counts` and
   `hourly_payouts`, which hold counts per day or hour and nothing about who,
   `payout_totals`, one row with the all-time number of payouts and their ETH,
   `visitor_counts`, which holds today's counts under a day-salted HMAC of the

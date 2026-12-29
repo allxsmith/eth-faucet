@@ -153,8 +153,8 @@ separate daily credits.
 
 ## Email from GitHub and X
 
-GitHub and X sign-ins that share a verified email get one claim a day
-between them (docs/backend.md, "One claim a day per email").
+GitHub and X sign-ins that share a verified email, any verified email on the
+GitHub account, get one claim a day between them (docs/backend.md, "One claim a day per email").
 
 - **GitHub** needs nothing: the OAuth App asks for the `user:email` scope at
   sign-in. People who signed in before see GitHub's consent screen once more.

@@ -16,10 +16,11 @@ export function PrivacySection() {
           We never store a link between your GitHub, X or ENS account and the
           wallet you claim to. To enforce one claim a day we keep a one-way
           fingerprint of the account and the time, and delete it after{' '}
-          {SITE.cooldownHours} hours. We read your verified email from{' '}
+          {SITE.cooldownHours} hours. We read your verified emails from{' '}
           {SITE.xRequestsEmail ? 'GitHub and X' : 'GitHub'} only to stop the
-          same email claiming twice a day, and keep just a one-way fingerprint
-          of it, also for {SITE.cooldownHours} hours, never the email itself.
+          same person claiming twice a day, and keep just a one-way fingerprint
+          of each, also for {SITE.cooldownHours} hours, never the emails
+          themselves. For ENS we do the same with the wallet you sign with.
           Separately, and only for the rest of the day, we keep a one-way hash
           of the wallet that got ETH, with no time and nothing that ties it to
           the account. Our analytics are cookieless and count visits and
@@ -43,11 +44,19 @@ export function PrivacySection() {
                 <li>
                   When you sign in with{' '}
                   {SITE.xRequestsEmail ? 'GitHub or X' : 'GitHub'}, a fingerprint
-                  of your verified email (a keyed one-way hash, the same from
-                  GitHub and X) and the time of the claim, so an email gets one
-                  claim a day however you sign in. It's used only for that, and
-                  deleted {SITE.cooldownHours} hours after the claim. The email
-                  itself is read, hashed and dropped.
+                  of each verified email on the account (a keyed one-way hash,
+                  the same from GitHub and X) and the time of the claim, so an
+                  email gets one claim a day however you sign in. They're used
+                  only for that, and deleted {SITE.cooldownHours} hours after
+                  the claim. The emails themselves are read, hashed and dropped.
+                </li>
+                <li>
+                  When you sign in with ENS, a fingerprint of the wallet you
+                  sign with (a keyed one-way hash) and the time of the claim, so
+                  a wallet with several .eth names gets one claim a day. It's
+                  deleted {SITE.cooldownHours} hours after the claim. It says
+                  nothing about where the ETH went, and it's hashed differently
+                  from the wallets that got ETH, so the two never match.
                 </li>
                 <li>
                   Daily totals, like how many ENS claims there were today, and
@@ -106,8 +115,8 @@ export function PrivacySection() {
                   the day's keyed hash of the wallet, as above.)
                 </li>
                 <li>
-                  Your username, email, account id, ENS name or the wallet you
-                  signed with.
+                  Your username, emails, account id, ENS name or the wallet you
+                  signed with. (Only the fingerprints, as above.)
                 </li>
                 <li>
                   Your GitHub or X sign-in token. It's used once to check the
@@ -126,8 +135,8 @@ export function PrivacySection() {
               <ul>
                 <li>
                   GitHub: your plan name, with the read:user permission (read
-                  your profile), and your verified primary email, with the
-                  user:email permission. We can't see your repositories.
+                  your profile), and your verified emails, with the user:email
+                  permission. We can't see your repositories.
                 </li>
                 <li>
                   X: your subscription type, with the users.read and
@@ -139,7 +148,8 @@ export function PrivacySection() {
                 </li>
                 <li>
                   ENS: that the wallet you sign with owns the .eth name on
-                  Ethereum mainnet. Signing is free and sends nothing.
+                  Ethereum mainnet, and that it hasn't claimed with another
+                  name in the last {SITE.cooldownHours} hours. Signing is free and sends nothing.
                 </li>
                 <li>
                   GitHub and X: when the account was made, from the same
@@ -192,9 +202,16 @@ export function PrivacySection() {
                 </li>
                 <li>
                   Anyone holding the server's secret could check whether a
-                  particular account or email claimed in the last{' '}
-                  {SITE.cooldownHours} hours, or whether a particular wallet
-                  claimed today.
+                  particular account, email or ENS signing wallet claimed in
+                  the last {SITE.cooldownHours} hours, or whether a particular
+                  wallet got ETH today.
+                </li>
+                <li>
+                  The fingerprints kept for one claim (the account, its emails
+                  or the ENS wallet that signed) share the same time. Someone
+                  with access to our database could tell they belong together
+                  and how many emails the account has, though not whose they
+                  are, and could line that time up with a transfer on-chain.
                 </li>
                 <li>
                   ENS ownership is public. If you claim to the same wallet that

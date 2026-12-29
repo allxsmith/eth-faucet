@@ -19,13 +19,30 @@ describe('PrivacySection', () => {
     flags.xRequestsEmail = true;
   });
 
-  it('says the email is read only for the once-a-day check and kept as a 24-hour fingerprint', () => {
+  it('says the emails are read only for the once-a-day check and kept as 24-hour fingerprints', () => {
     render(<PrivacySection />);
     expect(
-      screen.getByText(/We read your verified email from GitHub and X only to stop the same email claiming twice a day/)
+      screen.getByText(/We read your verified emails from GitHub and X only to stop the same person claiming twice a day/)
     ).toBeInTheDocument();
-    expect(screen.getByText(/a fingerprint of your verified email/)).toHaveTextContent(
-      /deleted 24 hours after the claim\. The email itself is read, hashed and dropped\./
+    expect(screen.getByText(/a fingerprint of each verified email on the account/)).toHaveTextContent(
+      /deleted 24 hours after the claim\. The emails themselves are read, hashed and dropped\./
+    );
+  });
+
+  it('says the ENS signing wallet is kept as a 24-hour fingerprint, apart from the wallet that got ETH', () => {
+    render(<PrivacySection />);
+    expect(screen.getByText(/a fingerprint of the wallet you sign with/)).toHaveTextContent(
+      /a wallet with several \.eth names gets one claim a day\. It's deleted 24 hours after the claim\. It says nothing about where the ETH went/
+    );
+    expect(screen.getByText(/Anyone holding the server's secret/)).toHaveTextContent(
+      /account, email or ENS signing wallet claimed in the last 24 hours/
+    );
+  });
+
+  it("says one claim's fingerprints share a time, so they can be told to belong together", () => {
+    render(<PrivacySection />);
+    expect(screen.getByText(/The fingerprints kept for one claim/)).toHaveTextContent(
+      /share the same time\..*how many emails the account has, though not whose they are, and could line that time up with a transfer on-chain\./
     );
   });
 
@@ -41,7 +58,7 @@ describe('PrivacySection', () => {
     flags.xRequestsEmail = false;
     render(<PrivacySection />);
     expect(
-      screen.getByText(/We read your verified email from GitHub only to stop the same email claiming twice a day/)
+      screen.getByText(/We read your verified emails from GitHub only to stop the same person claiming twice a day/)
     ).toBeInTheDocument();
     expect(screen.getByText(/X: your subscription type/)).toHaveTextContent(
       "X: your subscription type, with the users.read and tweet.read permissions. We can't post for you."

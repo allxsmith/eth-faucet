@@ -49,6 +49,8 @@ export type LogEvent =
   | 'ens_failed'
   | 'claim_cooldown'
   | 'email_cooldown'
+  | 'too_many_emails'
+  | 'ens_signer_cooldown'
   | 'claim_cap'
   | 'resolve_failed'
   | 'payout_failed'
@@ -151,10 +153,22 @@ interface Session {
   /** Account fingerprint, never the raw id. */
   fp: string;
   /**
-   * Email fingerprint (keyed hash of the verified email), never the email.
-   * Missing for ENS, and for GitHub or X sign-ins that gave no verified email.
+   * Email fingerprints (keyed hashes of the account's verified emails), never
+   * an email. Missing for ENS, and for GitHub or X sign-ins that gave no
+   * verified email. A session opened before migration 0008 holds one, as text.
    */
-  ef?: string;
+  ef?: string | string[];
+  /**
+   * ENS only: the fingerprint of the wallet that signed (see
+   * signerFingerprint), never the address. Missing in a session opened before
+   * migration 0008.
+   */
+  sf?: string;
+}
+
+/** The email fingerprints a session holds, in either shape. */
+function sessionEmails(session: Session): string[] {
+  return typeof session.ef === 'string' ? [session.ef] : (session.ef ?? []);
 }
 
 /**
@@ -165,7 +179,9 @@ interface Session {
 async function readSession(request: Request, env: Env, now: number): Promise<Session | null> {
   const session = await verifyToken<Session>(readCookie(request, SESSION_COOKIE), env.SESSION_SECRET, now);
   if (!session || typeof session.fp !== 'string' || !PROVIDERS.includes(session.provider)) return null;
-  if (session.ef !== undefined && typeof session.ef !== 'string') return null;
+  const emails: unknown = session.ef === undefined ? [] : sessionEmails(session);
+  if (!Array.isArray(emails) || !emails.every(ef => typeof ef === 'string')) return null;
+  if (session.sf !== undefined && typeof session.sf !== 'string') return null;
   return session;
 }
 
@@ -502,18 +518,17 @@ function refuseCrossSite(request: Request, env: Env): Response | null {
 }
 
 /**
- * The short-lived claim session. It holds the fingerprints (account, and
- * email when there is one) and nothing that names the account or the email.
+ * The short-lived claim session. It holds the fingerprints (the account, and
+ * its emails or the wallet that signed for ENS) and nothing that names any of them.
  */
 async function sessionCookie(
   provider: Provider,
   fp: string,
   env: Env,
   now: number,
-  ef?: string
+  extra: Pick<Session, 'ef' | 'sf'> = {}
 ): Promise<string> {
-  const session: Session = { exp: now + SESSION_TTL_SECONDS, provider, fp };
-  if (ef) session.ef = ef;
+  const session: Session = { exp: now + SESSION_TTL_SECONDS, provider, fp, ...extra };
   const token = await signToken(session, env.SESSION_SECRET);
   return cookie(SESSION_COOKIE, token, SESSION_TTL_SECONDS);
 }
@@ -636,6 +651,14 @@ function dailyMark(
 }
 
 /**
+ * The keyed hash of the wallet that signed in with ENS. It has its own label,
+ * and no day in it, so it never equals that wallet's mark for getting ETH.
+ */
+function signerFingerprint(env: Env, signer: Address): Promise<string> {
+  return accountFingerprint(env.FINGERPRINT_SECRET, 'ens-signer', getAddress(signer));
+}
+
+/**
  * Step 1 of ENS sign-in: check the wallet owns the name now, then hand back a
  * message for it to sign. The address and message ride in a signed cookie in
  * the person's browser; the server keeps nothing.
@@ -743,15 +766,26 @@ async function ensVerify(
     return json({ error: 'ens_not_owner' }, 403, { 'Set-Cookie': clear });
   }
 
-  // The fingerprint is of the name only. The signing address is not kept.
+  // The account is the name. The signing address isn't kept, only a keyed
+  // hash of it, so a wallet with several names gets one claim, not one each.
   const fp = await accountFingerprint(env.FINGERPRINT_SECRET, 'ens', challenge.name);
   const last = await deps.store.lastClaim(fp, now, WINDOW_SECONDS);
   if (last !== null) {
     return json({ error: 'cooldown', nextClaimAt: last + WINDOW_SECONDS }, 429, { 'Set-Cookie': clear });
   }
+  // Said only now, after the signature: the challenge step takes anyone's
+  // address, so saying it there would tell anyone whether a wallet claimed.
+  const sf = await signerFingerprint(env, challenge.address);
+  const lastSigner = await deps.store.lastSignerClaim(sf, now, WINDOW_SECONDS);
+  if (lastSigner !== null) {
+    log('ens_signer_cooldown');
+    return json({ error: 'ens_signer_cooldown', nextClaimAt: lastSigner + WINDOW_SECONDS }, 429, {
+      'Set-Cookie': clear,
+    });
+  }
   const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   headers.append('Set-Cookie', clear);
-  headers.append('Set-Cookie', await sessionCookie('ens', fp, env, now));
+  headers.append('Set-Cookie', await sessionCookie('ens', fp, env, now, { sf }));
   return new Response(JSON.stringify({ ok: true, provider: 'ens' }), { status: 200, headers });
 }
 
@@ -820,17 +854,23 @@ async function finishSignIn(
     return backToSite(env, { auth: 'too-new', provider }, [clearOAuth]);
   }
 
+  // Refused rather than checked in part, or a pile of emails could hide the one that claimed.
+  if (!account.emails) {
+    log('too_many_emails');
+    return backToSite(env, { auth: 'too-many-emails', provider }, [clearOAuth]);
+  }
+
   const fp = await accountFingerprint(env.FINGERPRINT_SECRET, provider, account.id);
   const last = await deps.store.lastClaim(fp, now, WINDOW_SECONDS);
   if (last !== null) {
     return backToSite(env, { auth: 'cooldown', provider, next: String(last + WINDOW_SECONDS) }, [clearOAuth]);
   }
 
-  // The same verified email through GitHub and X counts as one claimer. Only
-  // a keyed hash of the email goes on, in the signed session; the email
-  // itself is dropped here with the rest of the account.
-  const ef = account.email ? await emailFingerprint(env, account.email) : undefined;
-  if (ef) {
+  // GitHub and X accounts that share a verified email count as one claimer.
+  // Only keyed hashes of the emails go on, in the signed session; the emails
+  // themselves are dropped here with the rest of the account.
+  const ef = await Promise.all(account.emails.map(email => emailFingerprint(env, email)));
+  if (ef.length > 0) {
     const lastEmail = await deps.store.lastEmailClaim(ef, now, WINDOW_SECONDS);
     if (lastEmail !== null) {
       return backToSite(env, { auth: 'email-cooldown', provider, next: String(lastEmail + WINDOW_SECONDS) }, [
@@ -841,7 +881,7 @@ async function finishSignIn(
 
   return backToSite(env, { auth: 'ok', provider }, [
     clearOAuth,
-    await sessionCookie(provider, fp, env, now, ef),
+    await sessionCookie(provider, fp, env, now, ef.length > 0 ? { ef } : {}),
   ]);
 }
 
@@ -885,11 +925,20 @@ async function claim(
     log('claim_cooldown');
     return json({ error: 'cooldown', nextClaimAt: last + WINDOW_SECONDS }, 429);
   }
-  if (session.ef) {
-    const lastEmail = await deps.store.lastEmailClaim(session.ef, now, WINDOW_SECONDS);
+  const emails = sessionEmails(session);
+  if (emails.length > 0) {
+    const lastEmail = await deps.store.lastEmailClaim(emails, now, WINDOW_SECONDS);
     if (lastEmail !== null) {
       log('email_cooldown');
       return json({ error: 'email_cooldown', nextClaimAt: lastEmail + WINDOW_SECONDS }, 429);
+    }
+  }
+  const signer = session.sf;
+  if (signer) {
+    const lastSigner = await deps.store.lastSignerClaim(signer, now, WINDOW_SECONDS);
+    if (lastSigner !== null) {
+      log('ens_signer_cooldown');
+      return json({ error: 'ens_signer_cooldown', nextClaimAt: lastSigner + WINDOW_SECONDS }, 429);
     }
   }
 
@@ -1010,16 +1059,27 @@ async function claim(
     taken.push(() => deps.store.release(session.fp, now));
 
     // One claim a day per verified email too, whichever of GitHub or X it
-    // came through. Held atomically after the account, and given back with it.
-    const ef = session.ef;
-    if (ef) {
-      const heldEmail = await deps.store.reserveEmail(ef, now, WINDOW_SECONDS);
-      if (!heldEmail.ok) {
+    // came through. All of the account's emails are held, or none, in one
+    // statement after the account, and given back with it.
+    if (emails.length > 0) {
+      const heldEmails = await deps.store.reserveEmails(emails, now, WINDOW_SECONDS);
+      if (!heldEmails.ok) {
         await giveAllBack();
         log('email_cooldown');
-        return json({ error: 'email_cooldown', nextClaimAt: heldEmail.nextClaimAt }, 429);
+        return json({ error: 'email_cooldown', nextClaimAt: heldEmails.nextClaimAt }, 429);
       }
-      taken.push(() => deps.store.releaseEmail(ef, now));
+      taken.push(() => deps.store.releaseEmails(emails, now));
+    }
+
+    // And one per wallet that signs in with ENS, however many names it owns.
+    if (signer) {
+      const heldSigner = await deps.store.reserveSigner(signer, now, WINDOW_SECONDS);
+      if (!heldSigner.ok) {
+        await giveAllBack();
+        log('ens_signer_cooldown');
+        return json({ error: 'ens_signer_cooldown', nextClaimAt: heldSigner.nextClaimAt }, 429);
+      }
+      taken.push(() => deps.store.releaseSigner(signer, now));
     }
     return null;
   };

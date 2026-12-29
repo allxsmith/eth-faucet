@@ -17,11 +17,13 @@ export interface ProviderAccount {
   /** When the account was made, in Unix seconds, or null if the provider didn't say. */
   createdAt: number | null;
   /**
-   * The account's verified email, normalized (see normalizeEmail), or null
-   * when the provider gave none. Held in memory only, to make the email
-   * fingerprint, then dropped. Never stored, logged or put in a cookie.
+   * The account's verified emails, normalized (see normalizeEmail): every one
+   * on a GitHub account, or X's one confirmed email. Empty when the provider
+   * gave none, null when a GitHub account has too many to check them all (see
+   * verifiedEmails). Held in memory only, to make the email fingerprints, then
+   * dropped. Never stored, logged or put in a cookie.
    */
-  email: string | null;
+  emails: string[] | null;
 }
 
 /** Gmail ignores dots in the local part, and googlemail.com is the same mailbox. */
@@ -113,7 +115,7 @@ export function callbackUrl(provider: OAuthProvider, env: Env): string {
  * Where to send the browser to sign in. Scopes are the smallest that show
  * whether the account is paid: GitHub's read:user returns the plan on
  * GET /user; X needs users.read and tweet.read for GET /2/users/me. The email
- * scopes (GitHub's user:email, X's users.email) read the verified email, only
+ * scopes (GitHub's user:email, X's users.email) read the verified emails, only
  * to stop the same email claiming twice a day through both. X's is asked for
  * only with X_REQUEST_EMAIL on, because X refuses the sign-in when the app
  * doesn't have its email setting switched on.
@@ -172,7 +174,7 @@ export interface FetchAccountOptions {
 
 /**
  * Trades the OAuth code for a token, reads the account, and returns only its
- * id, whether it is paid, when it was made and its verified email. The token is used once and then dropped: it is
+ * id, whether it is paid, when it was made and its verified emails. The token is used once and then dropped: it is
  * never stored or logged.
  */
 export async function fetchAccount(
@@ -225,29 +227,48 @@ async function fetchGithubAccount(
   };
   if (typeof user.id !== 'number') throw new ProviderError('GitHub user lookup', 502);
 
-  // The primary email, only if GitHub has verified it. A failed read fails
-  // the sign-in (it can be tried again), so the email check can't be skipped
-  // by breaking this call; an account with no verified primary email signs in
-  // without the email check, like X without an email.
-  const emailsResponse = await fetchImpl('https://api.github.com/user/emails', { headers });
+  // Every email GitHub has verified, not only the primary one, so an X
+  // account on a second email of this GitHub account is still the same person.
+  // A failed or odd read fails the sign-in (it can be tried again), so the
+  // email check can't be skipped by breaking this call; an account with no
+  // verified email signs in without the email check, like X without an email.
+  const emailsResponse = await fetchImpl(`https://api.github.com/user/emails?per_page=${GITHUB_EMAILS_PAGE}`, {
+    headers,
+  });
   if (!emailsResponse.ok) throw new ProviderError('GitHub email lookup', emailsResponse.status);
   const emails = (await emailsResponse.json().catch(() => null)) as unknown;
+  if (!Array.isArray(emails)) throw new ProviderError('GitHub email lookup', 502);
   return {
     id: String(user.id),
     paid: isPaidGithub(user, githubPaidPlans(env)),
     createdAt: parseCreatedAt(user.created_at),
-    email: primaryVerifiedEmail(emails),
+    emails: verifiedEmails(emails),
   };
 }
 
-/** The normalized primary email from GitHub's GET /user/emails, if it is verified. */
-export function primaryVerifiedEmail(emails: unknown): string | null {
-  if (!Array.isArray(emails)) return null;
-  const primary = emails.find(
-    (entry): entry is { email: unknown; verified: unknown; primary: unknown } =>
-      !!entry && typeof entry === 'object' && (entry as { primary?: unknown }).primary === true
-  );
-  return primary && primary.verified === true ? normalizeEmail(primary.email) : null;
+/** The most emails GitHub lists on one page of GET /user/emails. */
+const GITHUB_EMAILS_PAGE = 100;
+/**
+ * The most verified emails an account may have. Their fingerprints ride in the
+ * session cookie, which has to stay under the 4 KB browsers accept.
+ */
+export const MAX_VERIFIED_EMAILS = 30;
+/** GitHub's own "keep my email private" addresses. They get no mail, so no X account can be on one. */
+const GITHUB_NOREPLY = '@users.noreply.github.com';
+
+/**
+ * Every verified email in GitHub's GET /user/emails, normalized, each mailbox
+ * once. Null when there may be more than we can hold: checking only some of
+ * them would let a second email slip through behind a pile of others.
+ */
+export function verifiedEmails(entries: readonly unknown[]): string[] | null {
+  if (entries.length >= GITHUB_EMAILS_PAGE) return null;
+  const found = new Set<string>();
+  for (const entry of entries as ({ email?: unknown; verified?: unknown } | null)[]) {
+    const email = entry?.verified === true ? normalizeEmail(entry.email) : null;
+    if (email && !email.endsWith(GITHUB_NOREPLY)) found.add(email);
+  }
+  return found.size > MAX_VERIFIED_EMAILS ? null : [...found];
 }
 
 async function fetchXAccount(
@@ -299,10 +320,11 @@ async function fetchXAccount(
     };
   };
   if (!body.data?.id) throw new ProviderError('X user lookup', 502);
+  const xEmail = xEmailRequested(env) ? normalizeEmail(body.data.confirmed_email) : null;
   return {
     id: body.data.id,
     paid: isPremiumX(body.data),
     createdAt: parseCreatedAt(body.data.created_at),
-    email: xEmailRequested(env) ? normalizeEmail(body.data.confirmed_email) : null,
+    emails: xEmail ? [xEmail] : [],
   };
 }

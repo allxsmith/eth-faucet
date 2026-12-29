@@ -74,7 +74,7 @@ export function SiteFooter({ donateAddress = '', isDemo = false }: SiteFooterPro
               .
             </Paragraph>
             <Paragraph textColor="grey" textSize="7">
-              Privacy: we keep a one-way account fingerprint for 24 hours and
+              Privacy: we keep one-way sign-in fingerprints for 24 hours and
               never store your wallet address.{' '}
               <Link href="#privacy">Details</Link>
             </Paragraph>

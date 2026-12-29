@@ -7,6 +7,7 @@ import type { Env, RateLimitLike } from '../src/env';
 import type { Payout, SendResult } from '../src/payout';
 import { createChainReader, type ChainReader, type StatsBody } from '../src/stats';
 import { createD1Store } from '../src/store';
+import { signToken } from '../src/crypto';
 import { createTestDb } from './sqlite';
 
 const SITE = 'https://faucet.example.com';
@@ -43,7 +44,8 @@ function fakeLimiter(allowed: number): RateLimitLike & { keys: string[] } {
 function setup(options: {
   githubPlan?: string | null;
   xSubscription?: string;
-  ensOwner?: Address | null;
+  /** Who owns every .eth name, or a wallet per name. */
+  ensOwner?: Address | null | Record<string, Address>;
   payout?: SendResult['status'] | 'throws' | 'gas_too_high' | 'fees_too_high';
   env?: Partial<Env>;
   chain?: ChainReader;
@@ -106,7 +108,7 @@ function setup(options: {
         created_at: state.createdAt,
       });
     }
-    if (url === 'https://api.github.com/user/emails') {
+    if (url === 'https://api.github.com/user/emails?per_page=100') {
       return Response.json(state.githubEmails, { status: state.githubEmailsStatus });
     }
     if (url.startsWith('https://api.x.com/2/users/me')) {
@@ -157,7 +159,8 @@ function setup(options: {
     },
   };
   const ens: EnsVerifier = {
-    ownerOf: async () => (options.ensOwner === undefined ? null : options.ensOwner),
+    ownerOf: async name =>
+      (typeof options.ensOwner === 'object' ? options.ensOwner?.[name] : options.ensOwner) ?? null,
     verifySignature: (address, message, signature) => verifyMessage({ address, message, signature }),
   };
   const deps: Deps = {
@@ -394,7 +397,7 @@ describe('one claim a day per email, across GitHub and X', () => {
     expect((await app.claim(WALLET_2)).status).toBe(200);
   });
 
-  it('signs in a GitHub account with no verified primary email, without the email check', async () => {
+  it('signs in a GitHub account with no verified email, without the email check', async () => {
     const app = setup(emailOn);
     app.state.githubEmails = [{ email: GITHUB_EMAIL, verified: false, primary: true }];
     expect((await app.signIn('github')).searchParams.get('auth')).toBe('ok');
@@ -402,13 +405,108 @@ describe('one claim a day per email, across GitHub and X', () => {
     expect(app.raw.prepare('SELECT COUNT(*) AS n FROM email_claims').get()).toEqual({ n: 0 });
   });
 
-  it("fails GitHub sign-in when the email can't be read, so the check can't be skipped", async () => {
-    const app = setup();
-    app.state.githubEmailsStatus = 403;
-    const back = await app.signIn('github');
-    expect(back.searchParams.get('auth')).toBe('error');
-    expect(app.logs).toContain('provider_failed');
+  it("fails GitHub sign-in when the emails can't be read, so the check can't be skipped", async () => {
+    for (const broken of [{ githubEmailsStatus: 403 }, { githubEmails: { message: 'odd answer' } }]) {
+      const app = setup();
+      Object.assign(app.state, broken);
+      const back = await app.signIn('github');
+      expect(back.searchParams.get('auth')).toBe('error');
+      expect(app.logs).toContain('provider_failed');
+      expect(app.jar.has('__Host-cwf_session')).toBe(false);
+    }
+  });
+
+  /** A GitHub account whose X account is on its second email, not its primary one. */
+  const SECOND_EMAIL = [
+    { email: 'work@example.com', verified: true, primary: true },
+    { email: GITHUB_EMAIL, verified: true, primary: false },
+  ];
+
+  it("refuses X on any of the GitHub account's verified emails, whichever claims first", async () => {
+    for (const [first, second] of [['github', 'x'], ['x', 'github']] as const) {
+      const app = setup(emailOn);
+      app.state.githubEmails = SECOND_EMAIL;
+      await app.signIn(first);
+      expect((await app.claim(WALLET)).status).toBe(200);
+      app.jar.delete(CLAIMED);
+      const back = await app.signIn(second);
+      expect(back.searchParams.get('auth')).toBe('email-cooldown');
+      expect(Number(back.searchParams.get('next'))).toBe(1_800_000_000 + 86_400);
+      expect(app.sent).toHaveLength(1);
+      // After 24 hours either can claim again.
+      app.advance(86_400);
+      expect((await app.signIn(second)).searchParams.get('auth')).toBe('ok');
+      expect((await app.claim(WALLET_2)).status).toBe(200);
+    }
+  });
+
+  it('pays one of two open sessions that share a second email, even past the early check, and leaves no half-held emails', async () => {
+    for (const [first, second] of [['github', 'x'], ['x', 'github']] as const) {
+      const app = setup(emailOn);
+      app.state.githubEmails = SECOND_EMAIL;
+      await app.signIn(second);
+      const waiting = app.jar.get('__Host-cwf_session')!;
+      await app.signIn(first);
+      expect((await app.claim(WALLET)).status).toBe(200);
+      const held = app.raw.prepare('SELECT * FROM email_claims ORDER BY fingerprint').all();
+      expect(held).toHaveLength(first === 'github' ? 2 : 1);
+
+      // As if both claims had passed the early check at the same moment.
+      app.jar.delete(CLAIMED);
+      app.jar.set('__Host-cwf_session', waiting);
+      app.deps.store.lastEmailClaim = async () => null;
+      const refused = await app.claim(WALLET_2);
+      expect(refused.status).toBe(429);
+      expect((await refused.json()).error).toBe('email_cooldown');
+      expect(app.sent).toHaveLength(1);
+      expect(app.raw.prepare('SELECT * FROM email_claims ORDER BY fingerprint').all()).toEqual(held);
+      expect(app.raw.prepare('SELECT COUNT(*) AS n FROM claims').get()).toEqual({ n: 1 });
+      expect(app.raw.prepare('SELECT COUNT(*) AS n FROM daily_marks').get()).toEqual({ n: 1 });
+    }
+  });
+
+  it('gives every email back when the payout was not sent', async () => {
+    const app = setup({ ...emailOn, payout: 'not_sent' });
+    app.state.githubEmails = SECOND_EMAIL;
+    await app.signIn('github');
+    expect((await app.claim(WALLET)).status).toBe(502);
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM email_claims').get()).toEqual({ n: 0 });
+  });
+
+  it('turns away a GitHub account with more emails than it can check, and fits the most it can in a cookie', async () => {
+    const app = setup(emailOn);
+    const emails = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ email: `pod${i}@example.com`, verified: true, primary: i === 0 }));
+    app.state.githubEmails = emails(31);
+    expect((await app.signIn('github')).searchParams.get('auth')).toBe('too-many-emails');
+    expect(app.logs).toContain('too_many_emails');
     expect(app.jar.has('__Host-cwf_session')).toBe(false);
+
+    app.state.githubEmails = emails(30);
+    expect((await app.signIn('github')).searchParams.get('auth')).toBe('ok');
+    // Browsers drop a cookie over 4096 bytes, name and attributes included.
+    expect(app.jar.get('__Host-cwf_session')!.length).toBeLessThan(3900);
+    expect((await app.claim(WALLET)).status).toBe(200);
+    expect(app.raw.prepare('SELECT COUNT(*) AS n FROM email_claims').get()).toEqual({ n: 30 });
+  });
+
+  it('still takes a session opened before the update, with its one email as text', async () => {
+    const app = setup(emailOn);
+    await app.signIn('x');
+    const payload = JSON.parse(
+      Buffer.from(app.jar.get('__Host-cwf_session')!.split('.')[0], 'base64url').toString('utf8')
+    );
+    const older = await signToken({ ...payload, ef: payload.ef[0] }, 'session-secret');
+    app.jar.set('__Host-cwf_session', older);
+    expect((await app.claim(WALLET)).status).toBe(200);
+    expect(app.raw.prepare('SELECT fingerprint FROM email_claims').all()).toEqual([{ fingerprint: payload.ef[0] }]);
+    app.jar.clear();
+    expect((await app.signIn('github')).searchParams.get('auth')).toBe('email-cooldown');
+    // Anything else in its place isn't a session.
+    for (const ef of [7, [7], { a: 'b' }]) {
+      app.jar.set('__Host-cwf_session', await signToken({ ...payload, ef }, 'session-secret'));
+      expect((await app.claim(WALLET_2)).status).toBe(401);
+    }
   });
 
   it('gives the email back when the payout was not sent, so it can try again', async () => {
@@ -450,16 +548,17 @@ describe('one claim a day per email, across GitHub and X', () => {
     const session = app.jar.get('__Host-cwf_session')!;
     const payload = JSON.parse(Buffer.from(session.split('.')[0], 'base64url').toString('utf8'));
     expect(Object.keys(payload).sort()).toEqual(['ef', 'exp', 'fp', 'provider']);
-    expect(payload.ef).toMatch(/^[0-9a-f]{64}$/);
+    expect(payload.ef).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/)]);
+    const [ef] = payload.ef;
     expect((await app.claim(WALLET)).status).toBe(200);
     app.jar.delete(CLAIMED);
     expect((await app.signIn('github')).searchParams.get('auth')).toBe('email-cooldown');
 
     const rows = app.raw.prepare('SELECT * FROM email_claims').all();
-    expect(rows).toEqual([{ fingerprint: payload.ef, claimed_at: 1_800_000_000 }]);
+    expect(rows).toEqual([{ fingerprint: ef, claimed_at: 1_800_000_000 }]);
     // Not the account fingerprint, and not a wallet mark.
-    expect(app.raw.prepare('SELECT fingerprint FROM claims').all()).not.toContainEqual({ fingerprint: payload.ef });
-    expect(app.raw.prepare('SELECT mark FROM daily_marks').all()).not.toContainEqual({ mark: payload.ef });
+    expect(app.raw.prepare('SELECT fingerprint FROM claims').all()).not.toContainEqual({ fingerprint: ef });
+    expect(app.raw.prepare('SELECT mark FROM daily_marks').all()).not.toContainEqual({ mark: ef });
     const everything = JSON.stringify([
       session,
       Buffer.from(session.split('.')[0], 'base64url').toString('utf8'),
@@ -967,6 +1066,142 @@ describe('ENS sign-in', () => {
   });
 });
 
+describe('one ENS claim a day per signing wallet', () => {
+  const other = privateKeyToAccount(generatePrivateKey());
+  const tableCount = (app: ReturnType<typeof setup>, table: string) =>
+    app.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n;
+
+  it('refuses a second name from the same wallet once it has signed, and says when it can claim', async () => {
+    const app = setup({ ensOwner: owner.address });
+    expect((await ensSignIn(app, 'whale.eth')).status).toBe(200);
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.clear();
+
+    // The challenge step takes anyone's address, so it gives nothing away.
+    const challenge = await app.postJson('/api/auth/ens/challenge', { name: 'orca.eth', address: owner.address });
+    expect(challenge.status).toBe(200);
+    const second = await ensSignIn(app, 'orca.eth');
+    expect(second.status).toBe(429);
+    expect(await second.json()).toEqual({ error: 'ens_signer_cooldown', nextClaimAt: 1_800_000_000 + 86_400 });
+    expect(app.logs).toContain('ens_signer_cooldown');
+    expect(app.jar.has('__Host-cwf_session')).toBe(false);
+
+    // The window rolls: 24 hours after the claim, any of its names can claim.
+    app.advance(86_399);
+    expect((await ensSignIn(app, 'orca.eth')).status).toBe(429);
+    app.advance(1);
+    expect((await ensSignIn(app, 'orca.eth')).status).toBe(200);
+    expect((await app.claim(WALLET)).status).toBe(200);
+  });
+
+  it('still allows one claim a day per name, and one each for names in separate wallets', async () => {
+    const app = setup({ ensOwner: { 'whale.eth': owner.address, 'orca.eth': other.address } });
+    expect((await ensSignIn(app, 'whale.eth')).status).toBe(200);
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.clear();
+    expect(await (await ensSignIn(app, 'whale.eth')).json()).toMatchObject({ error: 'cooldown' });
+    expect((await ensSignIn(app, 'orca.eth', other)).status).toBe(200);
+    expect((await app.claim(WALLET_2)).status).toBe(200);
+  });
+
+  it('refuses a name that moved to another wallet after it claimed', async () => {
+    const names: Record<string, Address> = { 'whale.eth': owner.address };
+    const app = setup({ ensOwner: names });
+    await ensSignIn(app, 'whale.eth');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.clear();
+    names['whale.eth'] = other.address;
+    expect(await (await ensSignIn(app, 'whale.eth', other)).json()).toMatchObject({ error: 'cooldown' });
+  });
+
+  it('pays one of two names in one wallet that claim at the same moment, and gives the other back', async () => {
+    const app = setup({ ensOwner: owner.address });
+    await ensSignIn(app, 'whale.eth');
+    const first = app.jar.get('__Host-cwf_session')!;
+    await ensSignIn(app, 'orca.eth');
+    const second = app.jar.get('__Host-cwf_session')!;
+    app.jar.clear();
+    // Both past the early check, so only the atomic hold stands in the way.
+    app.deps.store.lastSignerClaim = async () => null;
+    // The jar is read before the first await, so each request keeps its own session.
+    app.jar.set('__Host-cwf_session', first);
+    const one = app.claim(WALLET);
+    app.jar.set('__Host-cwf_session', second);
+    const two = app.claim(WALLET_2);
+    const answers = await Promise.all([one, two]);
+    expect(answers.map(answer => answer.status).sort()).toEqual([200, 429]);
+    const refused = answers.find(answer => answer.status === 429)!;
+    expect((await refused.json()).error).toBe('ens_signer_cooldown');
+    expect(app.sent).toHaveLength(1);
+    // The loser's name, wallet mark and ENS share all went back.
+    expect(tableCount(app, 'claims')).toBe(1);
+    expect(tableCount(app, 'signer_claims')).toBe(1);
+    expect(app.raw.prepare("SELECT count FROM daily_counts WHERE bucket = 'ens_claims'").get()).toEqual({ count: 1 });
+    // One wallet mark and the two used signing requests.
+    expect(tableCount(app, 'daily_marks')).toBe(3);
+  });
+
+  it('checks an open session again at claim time', async () => {
+    const app = setup({ ensOwner: owner.address });
+    await ensSignIn(app, 'whale.eth');
+    const waiting = app.jar.get('__Host-cwf_session')!;
+    await ensSignIn(app, 'orca.eth');
+    expect((await app.claim(WALLET)).status).toBe(200);
+    app.jar.clear();
+    app.jar.set('__Host-cwf_session', waiting);
+    const refused = await app.claim(WALLET_2);
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: 'ens_signer_cooldown', nextClaimAt: 1_800_000_000 + 86_400 });
+    // Turned away before the recipient is looked up.
+    expect(app.resolved).toEqual([WALLET]);
+  });
+
+  it('gives the wallet back when the payout was not sent, and keeps it when it may have gone out', async () => {
+    const app = setup({ ensOwner: owner.address, payout: 'not_sent' });
+    await ensSignIn(app, 'whale.eth');
+    expect((await app.claim(WALLET)).status).toBe(502);
+    expect(tableCount(app, 'signer_claims')).toBe(0);
+    app.state.payout = 'unknown';
+    expect((await ensSignIn(app, 'orca.eth')).status).toBe(200);
+    expect((await app.claim(WALLET)).status).toBe(502);
+    expect(tableCount(app, 'signer_claims')).toBe(1);
+    app.jar.clear();
+    expect((await ensSignIn(app, 'whale.eth')).status).toBe(429);
+  });
+
+  it('still takes an ENS session opened before the update, without the wallet check', async () => {
+    const app = setup({ ensOwner: owner.address });
+    await ensSignIn(app);
+    const { sf, ...older } = JSON.parse(
+      Buffer.from(app.jar.get('__Host-cwf_session')!.split('.')[0], 'base64url').toString('utf8')
+    );
+    expect(sf).toMatch(/^[0-9a-f]{64}$/);
+    app.jar.set('__Host-cwf_session', await signToken({ ...older, sf: 7 }, 'session-secret'));
+    expect((await app.claim(WALLET)).status).toBe(401);
+    app.jar.set('__Host-cwf_session', await signToken(older, 'session-secret'));
+    expect((await app.claim(WALLET)).status).toBe(200);
+    expect(tableCount(app, 'signer_claims')).toBe(0);
+  });
+
+  it("keeps a hash that can't be matched to the wallet that got the ETH, even when it's the same wallet", async () => {
+    const app = setup({ ensOwner: owner.address });
+    await ensSignIn(app);
+    const session = Buffer.from(app.jar.get('__Host-cwf_session')!.split('.')[0], 'base64url').toString('utf8');
+    expect(Object.keys(JSON.parse(session)).sort()).toEqual(['exp', 'fp', 'provider', 'sf']);
+    // Claiming to the very wallet that signed.
+    expect((await app.claim(owner.address)).status).toBe(200);
+    const signers = app.raw.prepare('SELECT * FROM signer_claims').all();
+    expect(signers).toEqual([{ fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/), claimed_at: 1_800_000_000 }]);
+    const marks = app.raw.prepare('SELECT * FROM daily_marks').all();
+    expect(marks.map(row => row.mark)).not.toContain(signers[0].fingerprint);
+    for (const mark of marks) expect(Object.keys(mark).sort()).toEqual(['day', 'mark']);
+    expect(app.raw.prepare('SELECT fingerprint FROM claims').all()).not.toContainEqual({
+      fingerprint: signers[0].fingerprint,
+    });
+    expect(`${session}${JSON.stringify([signers, marks])}`.toLowerCase()).not.toContain(owner.address.toLowerCase());
+  });
+});
+
 describe('limits from the security review', () => {
   it('limits sign-in requests per visitor, keyed by a hash and never the IP', async () => {
     const limiter = fakeLimiter(2);
@@ -1147,10 +1382,15 @@ describe('limits from the security review', () => {
   });
 
   it('holds the ENS share even when two ENS sessions were open at once', async () => {
-    const app = setup({ ensOwner: owner.address, env: { ENS_DAILY_CAP_ETH: '2.5' } });
+    // Two wallets, since one wallet gets one ENS claim a day anyway.
+    const someoneElse = privateKeyToAccount(generatePrivateKey());
+    const app = setup({
+      ensOwner: { 'whale.eth': owner.address, 'orca.eth': someoneElse.address },
+      env: { ENS_DAILY_CAP_ETH: '2.5' },
+    });
     expect((await ensSignIn(app, 'whale.eth')).status).toBe(200);
     const first = app.jar.get('__Host-cwf_session')!;
-    expect((await ensSignIn(app, 'orca.eth')).status).toBe(200);
+    expect((await ensSignIn(app, 'orca.eth', someoneElse)).status).toBe(200);
     expect((await app.claim(WALLET)).status).toBe(200);
     app.jar.set('__Host-cwf_session', first);
     app.jar.delete(CLAIMED);
@@ -1456,13 +1696,20 @@ describe('privacy', () => {
     const emailRows = app.raw.prepare('SELECT * FROM email_claims').all();
     expect(emailRows).toHaveLength(1);
     for (const row of emailRows) expect(Object.keys(row).sort()).toEqual(['claimed_at', 'fingerprint']);
+    // The ENS sign-in's signing wallet: the same, and never equal to a wallet
+    // mark or an account fingerprint.
+    const signerRows = app.raw.prepare('SELECT * FROM signer_claims').all();
+    expect(signerRows).toHaveLength(1);
+    expect(Object.keys(signerRows[0]).sort()).toEqual(['claimed_at', 'fingerprint']);
+    expect(marks.map(row => row.mark)).not.toContain(signerRows[0].fingerprint);
+    expect(claimFingerprints).not.toContain(signerRows[0].fingerprint);
     // Funnel counts: only fixed words, never who or where.
     expect(app.points.length).toBeGreaterThan(0);
     for (const point of app.points) {
       expect(point.doubles).toEqual([1]);
       for (const blob of point.blobs ?? []) expect(blob).toMatch(/^([a-z][a-z0-9_-]*|-)$/);
     }
-    const stored = JSON.stringify([rows, counts, hourly, totals, balance, visitors, marks, emailRows, app.points]).toLowerCase();
+    const stored = JSON.stringify([rows, counts, hourly, totals, balance, visitors, marks, emailRows, signerRows, app.points]).toLowerCase();
     const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]).toLowerCase();
     for (const secret of [
       String(GITHUB_ID), X_ID, 'whalefan', 'whale.eth', owner.address, WALLET, WALLET_2, NAME_WALLET, TX,

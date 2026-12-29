@@ -35,6 +35,14 @@ export function RulesSection() {
                 value="One payout a day (UTC) to each wallet"
               />
               <DescriptionList.Item
+                label="Linked accounts"
+                value={
+                  SITE.xRequestsEmail
+                    ? 'GitHub and X accounts that share a verified email get one claim between them, and so do all the .eth names in one wallet'
+                    : 'All the .eth names in one wallet get one claim between them'
+                }
+              />
+              <DescriptionList.Item
                 label="Who can claim"
                 value="GitHub Pro accounts, X Premium accounts, and owners of a .eth name (not subnames)"
               />
