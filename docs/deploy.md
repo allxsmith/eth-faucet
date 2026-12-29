@@ -88,6 +88,20 @@ They stay across deploys. Until they're set the page loads but claims fail.
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub OAuth App, callback `https://cosmicwhale.dev/api/auth/github/callback` |
 | `X_CLIENT_ID`, `X_CLIENT_SECRET` | X OAuth 2.0 Web App, callback `https://cosmicwhale.dev/api/auth/x/callback`. Unset hides X sign-in |
 | `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile secret key (below). With `REQUIRE_TURNSTILE="true"`, claims and X and ENS sign-in pause until it and the site key are set |
+| `ETHERSCAN_API_KEY` | Free Etherscan API key (below), for the recent claims table. Unset, the table shows only a link to Etherscan; claims aren't affected |
+
+### Etherscan key (the recent claims table)
+
+1. Sign up at https://etherscan.io/register. The free plan covers Sepolia.
+2. Open https://etherscan.io/apidashboard, press Add, name the key and copy it.
+3. Set it as the worker secret `ETHERSCAN_API_KEY` (type Secret, or
+   `npx wrangler secret put ETHERSCAN_API_KEY`). Never put it in
+   `wrangler.toml`.
+
+The table fills in within about 5 minutes (the stats are cached that long). If
+it doesn't, look in Workers Logs for a word that starts with `stats_payouts_`
+(docs/backend.md, "Live stats"). The free plan is for non-commercial use and
+needs the "Powered by Etherscan.io APIs" credit under the table.
 
 ### Turnstile (the human check on claims and X and ENS sign-in)
 

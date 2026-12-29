@@ -6,6 +6,7 @@ import {
   EmptyState,
   Group,
   Link,
+  Paragraph,
   Section,
   Tag,
   type DataTableColumn,
@@ -93,6 +94,8 @@ export function RecentClaims({ stats, now }: RecentClaimsProps) {
       status: payout.status,
       txHash: payout.hash,
     })) ?? [];
+  // Etherscan's free plan asks for this credit wherever its data shows. Demo rows are made up.
+  const showCredit = stats.status === 'ready' && !stats.isDemo && rows.length > 0;
   const unavailable = stats.status === 'error' || (data !== null && data.recent === null);
 
   return (
@@ -109,18 +112,27 @@ export function RecentClaims({ stats, now }: RecentClaimsProps) {
             )}
           </StatsUnavailable>
         ) : (
-          <DataTable<ClaimRow>
-            caption="The last 20 payouts, as the chain shows them"
-            columns={columns}
-            data={rows}
-            loading={stats.status === 'loading'}
-            isStriped
-            isHoverable
-            isFullwidth
-            isResponsive
-            className="recent-claims"
-            empty={<EmptyState title="No claims yet" description="Be the first to claim." />}
-          />
+          <>
+            <DataTable<ClaimRow>
+              caption="The last 20 payouts, as the chain shows them"
+              columns={columns}
+              data={rows}
+              loading={stats.status === 'loading'}
+              isStriped
+              isHoverable
+              isFullwidth
+              isResponsive
+              className="recent-claims"
+              empty={<EmptyState title="No claims yet" description="Be the first to claim." />}
+            />
+            {showCredit && (
+              <Paragraph textSize="7" mt="3">
+                <Link href={LINKS.etherscan} target="_blank" rel="noopener">
+                  Powered by Etherscan.io APIs
+                </Link>
+              </Paragraph>
+            )}
+          </>
         )}
       </Container>
     </Section>

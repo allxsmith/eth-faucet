@@ -62,11 +62,6 @@ export interface Env {
   X_LOOKUPS_PER_VISITOR?: string;
   /** ENS checks one visitor may use per UTC day (a sign-in takes two). Default 40. */
   ENS_CHECKS_PER_VISITOR?: string;
-  /**
-   * Blockscout API (v2) for Sepolia, read for the page's recent payouts. It
-   * needs no key. Default https://eth-sepolia.blockscout.com/api/v2.
-   */
-  BLOCKSCOUT_API_URL?: string;
   /** Comma list of GitHub plan names that count as paid. Default below. */
   GITHUB_PAID_PLANS?: string;
 
@@ -91,6 +86,11 @@ export interface Env {
    * name and to check signatures. Leave unset to hide ENS sign-in.
    */
   MAINNET_RPC_URL?: string;
+  /**
+   * Secret: Etherscan API key (free plan), for the page's recent payouts.
+   * Unset, the table shows only a link to Etherscan and nothing else changes.
+   */
+  ETHERSCAN_API_KEY?: string;
 
   /**
    * "true" to ask for a Cloudflare Turnstile human check on every claim. With

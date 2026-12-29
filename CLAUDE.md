@@ -135,7 +135,9 @@ every backend change against this list.
   with no secrets and only the pinned Wrangler runs next to the token. Never in the repo, `wrangler.toml`, `[vars]`, a test fixture or a
   `VITE_` variable: anything `VITE_` ships to every browser.
 - Never log, return, or put in an error message a private key, OAuth token,
-  client secret, session token or RPC URL (Infura URLs contain the key).
+  client secret, session token, RPC URL (Infura URLs contain the key) or
+  Etherscan request URL (its key goes in the query string). Workers traces
+  record those URLs, so they stay off in `wrangler.toml`.
 - `FINGERPRINT_SECRET` must never change: changing it resets every cooldown.
 - For local work use a git-ignored `.dev.vars` and a throwaway wallet.
 
@@ -238,7 +240,7 @@ every backend change against this list.
   address, so they are never logged.
 - Claimants' wallet addresses travel only in POST bodies, never in URLs or
   query strings. The faucet's own public address is the exception: the
-  stats read it from Blockscout and the page links it on Etherscan.
+  stats read its sends from Etherscan and the page links it there.
 - Rate-limit keys are HMACs of the IP, never the IP. Workers invocation logs
   stay off in `wrangler.toml`.
 - If a change touches what is stored or shown to people about privacy, update

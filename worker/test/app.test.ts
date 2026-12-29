@@ -5,7 +5,7 @@ import { dailyVisitorSubject, handle, rateLimitSubject, type CacheLike, type Dep
 import type { EnsVerifier } from '../src/ens';
 import type { Env, RateLimitLike } from '../src/env';
 import type { Payout, SendResult } from '../src/payout';
-import type { ChainReader, StatsBody } from '../src/stats';
+import { createChainReader, type ChainReader, type StatsBody } from '../src/stats';
 import { createD1Store } from '../src/store';
 import { createTestDb } from './sqlite';
 
@@ -1212,7 +1212,10 @@ describe('public stats', () => {
     expect((await app.claim(WALLET)).status).toBe(200);
     const response = await app.request('/api/stats');
     expect(response.status).toBe(200);
-    expect(response.headers.get('Cache-Control')).toBe('public, max-age=300');
+    // Someone just claimed, and Etherscan may not list that payout yet.
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=30');
+    app.advance(121);
+    expect((await app.request('/api/stats')).headers.get('Cache-Control')).toBe('public, max-age=300');
     expect(response.headers.get('Set-Cookie')).toBeNull();
     const stats = (await response.json()) as StatsBody;
     expect(stats).toMatchObject({
@@ -1263,6 +1266,24 @@ describe('public stats', () => {
     expect((await app.request('/api/stats?bust=2')).status).toBe(200);
     expect(chain.reads).toBe(1);
     expect(cache.keys).toEqual([`${SITE}/api/stats`]);
+  });
+
+  it('asks again soon after a passing failure, and keeps the usual 5 minutes when the key is missing', async () => {
+    const keyless = createChainReader({} as Env);
+    const dropped = createChainReader({ ETHERSCAN_API_KEY: 'k' } as Env, (async () => {
+      throw new TypeError('connection lost');
+    }) as unknown as typeof fetch);
+    const cases: [ChainReader, LogEvent, number][] = [
+      [dropped, 'stats_payouts_failed', 30],
+      [keyless, 'stats_payouts_no_key', 300],
+    ];
+    for (const [reader, word, maxAge] of cases) {
+      const app = setup({ chain: fakeChain({ recentPayouts: reader.recentPayouts }) });
+      const response = await app.request('/api/stats');
+      expect(((await response.json()) as StatsBody).recent).toBeNull();
+      expect(app.logs).toEqual([word]);
+      expect(response.headers.get('Cache-Control')).toBe(`public, max-age=${maxAge}`);
+    }
   });
 
   it('still answers without a chain reader, with the balance and payouts left empty', async () => {
@@ -1437,6 +1458,36 @@ describe('privacy', () => {
     ]) {
       expect(stored).not.toContain(secret.toLowerCase());
       expect(logged).not.toContain(secret.toLowerCase());
+    }
+  });
+
+  it('never logs, stores or returns the Etherscan key, its URL or an address when the recent payouts fail', async () => {
+    const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(level =>
+      vi.spyOn(console, level).mockImplementation(() => {})
+    );
+    const key = 'NOTAREALETHERSCANKEY';
+    const answers: [LogEvent, () => Response][] = [
+      ['stats_payouts_refused', () => Response.json({ status: '0', message: 'NOTOK', result: `Invalid API Key ${key}` })],
+      ['stats_payouts_rate_limited', () => new Response(`${key} ${TX}`, { status: 429 })],
+      ['stats_payouts_bad_body', () => new Response(`<html>${key} ${WALLET}</html>`)],
+      ['stats_payouts_timeout', () => { throw new DOMException(`${key} ${WALLET}`, 'TimeoutError'); }],
+      ['stats_payouts_failed', () => { throw new TypeError(`fetch failed: https://api.etherscan.io/v2/api?address=${WALLET}&apikey=${key}`); }],
+    ];
+    for (const [word, answer] of answers) {
+      const env = { FAUCET_PRIVATE_KEY: generatePrivateKey(), SEPOLIA_RPC_URL: 'https://rpc.example', ETHERSCAN_API_KEY: key };
+      const explorer = createChainReader(env as Env, (async () => answer()) as unknown as typeof fetch);
+      const app = setup({ chain: { ...explorer, balanceWei: async () => 10n ** 18n } });
+      const response = await app.request('/api/stats');
+      const body = await response.text();
+      expect(response.status).toBe(200);
+      expect((JSON.parse(body) as StatsBody).recent).toBeNull();
+      expect(app.logs).toEqual([word]);
+      const tables = app.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
+      const stored = JSON.stringify(tables.map(({ name }) => app.raw.prepare(`SELECT * FROM "${String(name)}"`).all()));
+      const logged = JSON.stringify([app.logs, consoleSpies.map(spy => spy.mock.calls)]);
+      for (const secret of [key, 'api.etherscan.io', WALLET, TX]) {
+        for (const text of [body, stored, logged]) expect(text.toLowerCase()).not.toContain(secret.toLowerCase());
+      }
     }
   });
 

@@ -53,6 +53,7 @@ export const LINKS = {
   bestaxGithub: 'https://github.com/allxsmith/bestax',
   bestaxNpm: 'https://www.npmjs.com/package/@allxsmith/bestax-bulma',
   bestaxCharts: 'https://www.npmjs.com/package/@allxsmith/bestax-charts',
+  etherscan: 'https://etherscan.io',
   etherscanTx: (hash: string) => `https://sepolia.etherscan.io/tx/${hash}`,
   etherscanAddress: (address: string) =>
     `https://sepolia.etherscan.io/address/${address}`,
