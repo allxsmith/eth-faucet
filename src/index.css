@@ -18,6 +18,7 @@
 }
 .faucet-stats .stats {
   grid-template-columns: minmax(0, 1fr);
+  row-gap: 1.5rem;
 }
 @container (min-width: 30rem) {
   .faucet-stats .stats {
