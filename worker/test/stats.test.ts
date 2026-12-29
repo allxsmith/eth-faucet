@@ -259,6 +259,24 @@ describe('buildStats', () => {
     });
   });
 
+  it('shows every claim ever paid and the ETH they got', async () => {
+    const store = createD1Store(createTestDb().db);
+    const later = Date.UTC(2026, 11, 29, 1) / 1000;
+    await store.recordPayout(later - 60, 2.5);
+    const stats = await buildStats(store, chain(), limits, later, () => {});
+    expect(stats.allTime).toEqual({ claims: 47, paidEth: 110 });
+  });
+
+  it('still answers when the all-time totals fail, with a fixed word in the log', async () => {
+    const { db, raw } = createTestDb();
+    raw.exec('DROP TABLE payout_totals');
+    const logs: string[] = [];
+    const stats = await buildStats(createD1Store(db), chain(), limits, now, event => logs.push(event));
+    expect(stats.allTime).toBeNull();
+    expect(stats.balanceEth).toBe(48.5);
+    expect(logs).toEqual(['stats_totals_failed']);
+  });
+
   it("never says ENS has more left than everyone together", async () => {
     const store = createD1Store(createTestDb().db);
     for (let i = 0; i < 3; i++) await store.reserve(`fp${i}`, now - 10, 86_400, 3);

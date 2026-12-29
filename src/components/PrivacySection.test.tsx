@@ -59,4 +59,11 @@ describe('PrivacySection', () => {
     );
     expect(screen.getByText(/Each sign-in and claim count has a time/)).toHaveTextContent(/never which account/);
   });
+
+  it('says the running totals hold nothing about who', () => {
+    render(<PrivacySection />);
+    expect(screen.getByText(/Two running totals since the faucet opened/)).toHaveTextContent(
+      /Nothing about who, and no wallet or transaction\./
+    );
+  });
 });

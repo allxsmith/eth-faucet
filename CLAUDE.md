@@ -222,6 +222,7 @@ every backend change against this list.
   `email_claims` for the HMAC of a GitHub or X sign-in's normalized verified
   email (one claim a day per email; never the email itself), plus `daily_counts` and
   `hourly_payouts`, which hold counts per day or hour and nothing about who,
+  `payout_totals`, one row with the all-time number of payouts and their ETH,
   `visitor_counts`, which holds today's counts under a day-salted HMAC of the
   IP and nothing else, `daily_marks`, which holds today's keyed hashes of
   paid wallets and used ENS nonces with the day and nothing

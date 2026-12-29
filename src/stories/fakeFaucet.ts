@@ -46,6 +46,7 @@ export function storyStats(
   if (outcome === 'empty') {
     return {
       ...busy,
+      allTime: { claims: 0, paidEth: 0 },
       last24h: { claims: 0, claimedEth: 0, capEth: SITE.dailyCapEth, leftEth: SITE.dailyCapEth },
       ensToday: { capEth: SITE.ensDailyCapEth, leftEth: SITE.ensDailyCapEth },
       daily: busy.daily.map(day => ({ ...day, eth: 0 })),

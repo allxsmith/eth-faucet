@@ -34,6 +34,8 @@ export function demoStats(now: number): FaucetStats {
     day: new Date((today - 29 + i) * 86_400_000).toISOString().slice(0, 10),
     eth: Math.round(maxClaims * (0.48 + rand() * 0.52)) * SITE.dropEth,
   }));
+  // The last 30 days and a thousand claims before them.
+  const allClaims = 1_000 + daily.reduce((sum, day) => sum + day.eth, 0) / SITE.dropEth;
   const byHour = Array.from({ length: 7 * 24 }, (_, i) => ({
     weekday: Math.floor(i / 24),
     hour: i % 24,
@@ -52,6 +54,7 @@ export function demoStats(now: number): FaucetStats {
     faucetAddress: DEMO_FAUCET_ADDRESS,
     balanceEth: 1_250,
     dropEth: SITE.dropEth,
+    allTime: { claims: allClaims, paidEth: allClaims * SITE.dropEth },
     last24h: { claims, claimedEth, capEth: SITE.dailyCapEth, leftEth: (maxClaims - claims) * SITE.dropEth },
     ensToday: { capEth: SITE.ensDailyCapEth, leftEth: ensLeft * SITE.dropEth },
     daily,
