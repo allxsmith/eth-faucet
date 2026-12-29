@@ -92,11 +92,11 @@ export const ReturnedEmailAlreadyClaimed: Story = {
   ...returnedFromSignIn({ auth: 'email-cooldown', provider: 'x', next: String(STORY_NEXT_CLAIM_AT) }),
 };
 
-/** A GitHub account with more verified emails than the once-a-day check can hold. */
+/** A GitHub account with more emails than the once-a-day check can hold. */
 export const ReturnedTooManyEmails: Story = {
   ...returnedFromSignIn({ auth: 'too-many-emails', provider: 'github' }),
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByText(/too many verified emails/i)).toBeInTheDocument();
+    await expect(await within(canvasElement).findByText(/too many emails/i)).toBeInTheDocument();
   },
 };
 

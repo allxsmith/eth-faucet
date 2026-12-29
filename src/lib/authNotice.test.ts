@@ -29,7 +29,7 @@ describe('authNotice', () => {
   it('says when a GitHub account has too many emails to check, and what to do instead', () => {
     const notice = authNotice('?auth=too-many-emails&provider=github');
     expect(notice?.color).toBe('warning');
-    expect(notice?.text).toMatch(/too many verified emails.*another way to sign in/);
+    expect(notice?.text).toMatch(/too many emails.*another way to sign in/);
   });
 
   it('says when sign-in is busy, without blaming the account', () => {

@@ -207,6 +207,13 @@ export function PrivacySection() {
                   wallet got ETH today.
                 </li>
                 <li>
+                  The fingerprints kept for one claim (the account, its emails
+                  or the ENS wallet that signed) share the same time. Someone
+                  with access to our database could tell they belong together
+                  and how many emails the account has, though not whose they
+                  are, and could line that time up with a transfer on-chain.
+                </li>
+                <li>
                   ENS ownership is public. If you claim to the same wallet that
                   owns your .eth name, anyone can see that your name's wallet
                   received faucet ETH. Claim to a different address to avoid

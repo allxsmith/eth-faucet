@@ -159,14 +159,17 @@ in any 24 hours, whichever comes first.
   aren't stored, logged or put in a cookie. Email rows don't count toward the
   daily cap.
 - Known gaps, accepted: GitHub and X accounts that share no verified email
-  still get a claim each, so do ones where the shared email was taken off the
-  GitHub account first, an X account that gives no email skips the check, and
-  ENS still adds a claim of its own. The email rows and the account's row
-  share a claim time, so whoever holds the D1 data could pair an account
-  fingerprint with its email fingerprints, and see how many emails it has.
-  None of them says anything about the wallet. A session opened before
-  every email was checked holds only the one it had then, until it expires (15
-  minutes at most).
+  still get a claim each, and so do ones where the shared email was taken off the
+  GitHub account first. Two names for one inbox outside Gmail (proton.me and
+  pm.me, icloud.com and me.com) count as two emails. An X account that gives
+  no email skips the check, and ENS still adds a claim of its own.
+- The email rows and the account's row share a claim time, so whoever holds
+  the D1 data could pair an account fingerprint with its email fingerprints,
+  see how many emails it has, and line that time up with a transfer on-chain.
+  The rows themselves say nothing about the wallet. The Privacy section says
+  so.
+- A session opened before every email was checked holds only the one it had
+  then, until it expires (15 minutes at most).
 
 ### One ENS claim a day per signing wallet
 
@@ -195,7 +198,9 @@ in any 24 hours, on top of one per name.
 - Known gaps, accepted: names held in separate wallets still get a claim each,
   and so does a name moved to another wallet before it has claimed. The signer
   row and the name's row share a claim time, so whoever holds the D1 data
-  could pair the two fingerprints. Who owns a name is public anyway. A session
+  could pair the two fingerprints and line the time up with a transfer
+  on-chain, as they already could with the name's row. Who owns a name is
+  public anyway. A session
   opened before this shipped has no signer fingerprint and skips the check
   until it expires (15 minutes at most).
 
@@ -603,8 +608,8 @@ limit comes back as `/?auth=busy&provider=…` (wait a minute),
 `/?auth=too-new&provider=…` (account under `MIN_ACCOUNT_AGE_DAYS`),
 `/?auth=email-cooldown&provider=…&next=…` (a verified email on the account
 claimed in the last 24 hours),
-`/?auth=too-many-emails&provider=github` (more verified emails than the check
-can hold),
+`/?auth=too-many-emails&provider=github` (more emails than the check can
+hold),
 `/?auth=human&provider=x` (the human check didn't pass),
 `/?auth=paused&provider=…` (the pause switch is on) or
 `/?auth=browser&provider=…&next=…` (this browser claimed in the last 24

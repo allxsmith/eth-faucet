@@ -39,6 +39,13 @@ describe('PrivacySection', () => {
     );
   });
 
+  it("says one claim's fingerprints share a time, so they can be told to belong together", () => {
+    render(<PrivacySection />);
+    expect(screen.getByText(/The fingerprints kept for one claim/)).toHaveTextContent(
+      /share the same time\..*how many emails the account has, though not whose they are, and could line that time up with a transfer on-chain\./
+    );
+  });
+
   it('names the email permissions for GitHub and X when X email is on', () => {
     render(<PrivacySection />);
     expect(screen.getByText(/with the user:email permission/)).toBeInTheDocument();
